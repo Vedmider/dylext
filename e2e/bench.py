@@ -58,8 +58,26 @@ def java_files(root):
     return [l for l in out.splitlines() if l]
 
 
+def interfaces_of(root, cls):
+    """Project interfaces the class implements: callers often reference only the port (the task's real blast radius)."""
+    p = subprocess.run(["grep", "-rlw", "--include=%s.java" % cls, "-e", cls, "src/main"], cwd=root,
+                       stdout=subprocess.PIPE, universal_newlines=True)
+    out = set()
+    for f in p.stdout.split():
+        src = open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
+        m = re.search(r"class\s+%s\b[^{]*?\bimplements\s+([^{]+)\{" % cls, src)
+        for n in (m.group(1).split(",") if m else []):
+            n = re.sub(r"<.*", "", n.strip())
+            if n and subprocess.run(["grep", "-rlw", "--include=%s.java" % n, "-e", n, "src/main"], cwd=root,
+                                    stdout=subprocess.PIPE, universal_newlines=True).stdout.strip():
+                out.add(n)
+    return sorted(out)
+
+
 def grep_hits(root, name):
-    p = subprocess.run(["grep", "-rnw", "--include=*.java", name, "src"], cwd=root,
+    names = [name] + interfaces_of(root, name)
+    cmd = ["grep", "-rnw", "--include=*.java"] + [x for n in names for x in ("-e", n)] + ["src"]
+    p = subprocess.run(cmd, cwd=root,
                        stdout=subprocess.PIPE, universal_newlines=True)
     lines = [l for l in p.stdout.splitlines() if l]
     return lines
@@ -114,10 +132,11 @@ def main():
     a = ap.parse_args()
     rows = []
     for repo, root, cls in TASKS:
+        own = {"%s.java" % n for n in [cls] + interfaces_of(root, cls)}
         truth = {f for f in {h.split(":", 1)[0] for h in grep_hits(root, cls)}
-                 if not f.endswith("/%s.java" % cls)}
+                 if os.path.basename(f) not in own}
         full, win, dx = stock(root, cls, False), stock(root, cls, True), dylext(a.port, repo, cls)
-        dfiles = {f for f in dx["files"] if not f.endswith("/%s.java" % cls)}
+        dfiles = {f for f in dx["files"] if os.path.basename(f) not in own}
         rows.append({"repo": repo, "class": cls, "truthFiles": len(truth),
                      "stockFull": {k: full[k] for k in ("calls", "tokens")},
                      "stockWindowed": {k: win[k] for k in ("calls", "tokens")},

@@ -47,21 +47,21 @@
   {
    "repo": "dylext",
    "class": "LedgerService",
-   "truthFiles": 0,
+   "truthFiles": 8,
    "stockFull": {
-    "calls": 2,
-    "tokens": 457
+    "calls": 9,
+    "tokens": 24727
    },
    "stockWindowed": {
-    "calls": 2,
-    "tokens": 326
+    "calls": 9,
+    "tokens": 2641
    },
    "dylext": {
     "calls": 1,
     "tokens": 861
    },
-   "dylextRecall": 1.0,
-   "dylextPrecision": 0.0,
+   "dylextRecall": 0.88,
+   "dylextPrecision": 1.0,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null
@@ -69,21 +69,21 @@
   {
    "repo": "dylext",
    "class": "SessionService",
-   "truthFiles": 1,
+   "truthFiles": 4,
    "stockFull": {
-    "calls": 3,
-    "tokens": 3555
+    "calls": 7,
+    "tokens": 22324
    },
    "stockWindowed": {
-    "calls": 3,
-    "tokens": 751
+    "calls": 7,
+    "tokens": 2443
    },
    "dylext": {
     "calls": 1,
     "tokens": 1129
    },
    "dylextRecall": 1.0,
-   "dylextPrecision": 0.25,
+   "dylextPrecision": 1.0,
    "dylextStatus": "partial",
    "dylextOmitted": 4,
    "note": null
@@ -94,7 +94,7 @@
    "truthFiles": 10,
    "stockFull": {
     "calls": 9,
-    "tokens": 19317
+    "tokens": 19293
    },
    "stockWindowed": {
     "calls": 9,
@@ -157,21 +157,21 @@
   {
    "repo": "sestacon",
    "class": "RetrievalService",
-   "truthFiles": 1,
+   "truthFiles": 10,
    "stockFull": {
-    "calls": 3,
-    "tokens": 1921
+    "calls": 9,
+    "tokens": 11616
    },
    "stockWindowed": {
-    "calls": 3,
-    "tokens": 1013
+    "calls": 9,
+    "tokens": 3027
    },
    "dylext": {
     "calls": 1,
     "tokens": 834
    },
-   "dylextRecall": 1.0,
-   "dylextPrecision": 0.17,
+   "dylextRecall": 0.6,
+   "dylextPrecision": 1.0,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null
@@ -179,21 +179,21 @@
   {
    "repo": "sestacon",
    "class": "RedisAnswerCache",
-   "truthFiles": 2,
+   "truthFiles": 11,
    "stockFull": {
-    "calls": 4,
-    "tokens": 5359
+    "calls": 9,
+    "tokens": 11841
    },
    "stockWindowed": {
-    "calls": 4,
-    "tokens": 1702
+    "calls": 9,
+    "tokens": 3989
    },
    "dylext": {
     "calls": 1,
     "tokens": 855
    },
-   "dylextRecall": 1.0,
-   "dylextPrecision": 0.33,
+   "dylextRecall": 0.55,
+   "dylextPrecision": 1.0,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null
@@ -223,34 +223,34 @@
  ],
  "summary": {
   "stockWindowed": {
-   "tokenReductionPct": 15.9,
+   "tokenReductionPct": 57.8,
    "tokenCI95": [
-    -32.9,
-    54.1
+    40.9,
+    69.8
    ],
-   "callReductionPct": 76.5,
+   "callReductionPct": 85.9,
    "callCI95": [
-    68.5,
-    83.1
+    83.6,
+    88.0
    ]
   },
   "stockFull": {
-   "tokenReductionPct": 66.0,
+   "tokenReductionPct": 91.7,
    "tokenCI95": [
-    29.0,
-    88.4
+    89.2,
+    93.9
    ],
-   "callReductionPct": 76.5,
+   "callReductionPct": 85.9,
    "callCI95": [
-    68.5,
-    83.1
+    83.6,
+    88.0
    ]
   },
-  "sufficiencyRate": 0.8,
-  "meanRecall": 0.95,
+  "sufficiencyRate": 0.6,
+  "meanRecall": 0.86,
   "gate": {
    "rule": ">=20% tokens AND >=30% fewer discovery calls vs the stronger (windowed) stock arm",
-   "pass": false,
+   "pass": true,
    "provisional": "emulated deterministic arms; confirm with real agent runs"
   }
  }

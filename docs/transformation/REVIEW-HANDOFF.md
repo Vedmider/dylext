@@ -109,3 +109,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Re-verified: `mvn -B -o verify` 313 unit + 103 IT; `e2e/run.sh --strict` PASS=105.
 - Doubts: the hint is repo-agnostic (any unreachable parser, not only ones with files in that repo); it is an error-message hint, not a structured `parser_unreachable` limitation on a partial envelope. A reviewer may want the structured form (needs per-repo degraded-file persistence, not present today).
 - Pending: same four decisions in section 8.
+
+### Iteration 2 - bench ground truth made interface-aware (e2e/bench.py, e2e/bench-results.json)
+- Change: truth = files referencing the class OR any project interface it implements (own class/interface files excluded); the stock arms grep the same names (one grep, so generous to stock). Added `interfaces_of`. Previously LedgerService had 0 truth files and precision numbers were meaningless.
+- Numbers moved (re-run, 10 tasks, windowed arm): tokens -15.9% -> +57.8% reduction (CI95 40.9..69.8), calls 85.9% (CI 83.6..88.0), gate computes PASS. BUT sufficiency fell 0.80 -> 0.60 and mean recall 0.86; precision still low for ResponseCache 0.19, McpDispatcher 0.56 (dylext lists files outside the grep truth; not reviewed whether they are real callers).
+- Doubts for reviewer: (1) the token gain comes from changing the measurement, not the product: do not treat the gate as passed without real-agent sessions; (2) the stock emulation reads at most 8 files and now finds more hits, so its cost grows with the larger truth while dylext's fixed; (3) precision of dylext is measured against a name-grep, which undercounts real callers.
+- New finding F-037 (agents/tester/FINDINGS.md): analyze_impact on an implementing class misses interface-only callers because the extractor stores no implements/extends. Needs a T2 relationship-schema decision; not fixed.
+- Section 8 token-gate decision: unchanged, still yours; the evidence is now mixed (cheaper but less sufficient).
