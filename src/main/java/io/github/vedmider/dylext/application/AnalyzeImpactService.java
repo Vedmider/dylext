@@ -92,6 +92,13 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this.activity = activity;
     }
 
+    private SnapshotParityCheck parity;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setParity(SnapshotParityCheck parity) {
+        this.parity = parity;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
         metricsRecorder.use(store);
@@ -175,6 +182,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
         metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
                 shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
+        if (parity != null) {
+            parity.afterAnalyze(result.analysisId(), repo, epoch.commit(), symbolId);
+        }
         return result;
     }
 

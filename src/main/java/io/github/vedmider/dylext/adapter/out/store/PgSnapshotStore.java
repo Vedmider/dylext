@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.adapter.out.store;
 
 import io.github.vedmider.dylext.domain.analysis.UuidV7;
 import io.github.vedmider.dylext.domain.model.FileRow;
+import io.github.vedmider.dylext.domain.model.ParityResult;
 import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.model.SnapshotEdge;
 import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
@@ -321,6 +322,27 @@ public class PgSnapshotStore implements SnapshotStore {
         return jdbc.query("SELECT " + COLS + " FROM snapshots WHERE repo = ? AND base_revision = ? "
                         + "AND worktree_fingerprint = ?", MAPPER, repo, baseRevision,
                 fingerprintColumn(worktreeFingerprint)).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Snapshot> latest(String repo) {
+        return jdbc.query("SELECT " + COLS + " FROM snapshots WHERE repo = ? "
+                + "ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1", MAPPER, repo).stream().findFirst();
+    }
+
+    @Override
+    public List<String> callersOf(String snapshotId, String symbolId) {
+        return jdbc.queryForList("SELECT DISTINCT x.src_id COLLATE \"C\" AS src FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? ORDER BY src",
+                String.class, snapshotId, symbolId);
+    }
+
+    @Override
+    public void recordParity(ParityResult r) {
+        jdbc.update("INSERT INTO snapshot_parity (analysis_id, repo, symbol_id, snapshot_id, outcome, global_count, "
+                        + "snapshot_count, missing_sample, extra_sample) VALUES (?,?,?,?,?,?,?,?,?)",
+                r.analysisId(), r.repo(), r.symbolId(), r.snapshotId(), r.outcome(), r.globalCount(),
+                r.snapshotCount(), r.missingSample().toArray(String[]::new), r.extraSample().toArray(String[]::new));
     }
 
     @Override

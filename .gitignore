@@ -10,3 +10,4 @@ target/
 __pycache__/
 *.bak
 parsers/*/node_modules/
+agents/tester/*.bak

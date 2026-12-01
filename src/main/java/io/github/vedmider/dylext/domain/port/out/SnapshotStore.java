@@ -1,6 +1,7 @@
 package io.github.vedmider.dylext.domain.port.out;
 
 import io.github.vedmider.dylext.domain.model.FileRow;
+import io.github.vedmider.dylext.domain.model.ParityResult;
 import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.model.SnapshotEdge;
 import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
@@ -55,4 +56,12 @@ public interface SnapshotStore {
     void captureEdges(String snapshotId);
 
     List<SnapshotEdge> edges(String snapshotId);
+
+    /** The repo's most recently touched snapshot in any state. */
+    Optional<Snapshot> latest(String repo);
+
+    /** Distinct sources of the snapshot's edges resolved to {@code symbolId}, byte-ordered. */
+    List<String> callersOf(String snapshotId, String symbolId);
+
+    void recordParity(ParityResult result);
 }
