@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `e85d835` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `b0c1425` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -95,7 +95,7 @@ Decisions / measurement
 - WATCH WF09 threshold was changed after measurement [baseline].
 
 Snapshots (T2)
-- ACCEPTED `snapshots.read=on` and `sync.worktree-overlay` default OFF; flipping them is a product decision; parity evidence covers 2 repos (8 targets, all identical) [21, 22].
+- [RESOLVED in Iteration 31: both ON by default by user decision] ACCEPTED `snapshots.read=on` and `sync.worktree-overlay` default OFF; flipping them is a product decision; parity evidence covers 2 repos (8 targets, all identical) [21, 22].
 - ACCEPTED only the call graph is read from snapshots; digests/search/outline stay global [22].
 - OPEN snapshot read latency for large classes not measured; overlay's working-tree check on read (~0.3-0.5 s on 20k files, rate-limited 2 s) not in p95 [21, 22].
 - OPEN membership is a full per-snapshot copy (background, O(symbols)); edge capture ~3.9 s per commit on the 475k-edge repo, ~10.4 s first time [15, 19].
@@ -391,3 +391,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Re-verified: `mvn verify` 356 unit + 162 IT; e2e strict default PASS=105 + GAP O18 (166 files/s vs 167 budget, the known WATCH noise); with `on`+overlay PASS=106 (O18 174 files/s).
 - Doubts: (1) partial answers during a cold index usually have NO callers (edges resolve at the end of the walk), so the first call is "symbol facts, impact pending" - useful but thin; an intermediate edge resolution for the prioritized name would make it richer (not built); (2) the bounded wait holds a request thread up to 3 s; (3) name-based targeting (`repo` + `symbol`) during a cold index cannot prioritize (no path known) and returns INDEX_NOT_READY via the resolver path only if the name is absent - not separately tested.
 - T2 status: S2.1-S2.11 all DONE (S2.6 in two parts; S2.9 moved before S2.6 part 2). Flags `snapshots.read=on` and `sync.worktree-overlay` remain default OFF (product decision).
+
+### Iteration 31 - snapshot reads and the dirty-tree overlay ON by default (user decision: "I want on") (dylext b0c1425)
+- `application.yml`: `dylext.snapshots.read: ${SNAPSHOTS_READ:on}`, `dylext.sync.worktree-overlay: ${WORKTREE_OVERLAY:true}`; the tester harness default is `on` too. Code-level `@Value` defaults stay `off`/`false`, so hand-constructed beans in unit tests keep the old behaviour; every Spring context now gets ON.
+- REAL BUG FOUND BY THE FLIP: with snapshot reads on, a deferred hot-name reopen (S2.10) was not reported (`pendingReopen` was only checked for the global reader), so `analyze_impact` answered `confirmed`/`complete` from a snapshot whose bindings were queued for re-resolution. Fixed: the pending check applies to every reader (`HotNameReopenFromSpecIT` caught it).
+- Three ITs encode the overlay-OFF contract (sync ignores uncommitted files): `SnapshotSyncFromSpecIT`, `SyncServiceIT` now pin `dylext.sync.worktree-overlay=false` explicitly (behaviour still supported, now opt-out).
+- Re-verified: `mvn verify` 356 unit + 162 IT; e2e strict PASS=106 with the new defaults (async capture). Live same-time A/B on the 8 bench targets: 8/8 answered from the snapshot, 8/8 payloads byte-identical to `SNAPSHOTS_READ=off` (an earlier comparison against hours-old off-mode payloads showed differences only because the dylext repo itself had changed meanwhile).
+- Opt-out: `SNAPSHOTS_READ=off` / `WORKTREE_OVERLAY=false`. Consequences of the defaults that users will notice: uncommitted and untracked code is visible to every tool; workflow envelopes carry `snapshotId`; reads may run a rate-limited working-tree status (2 s per repo).
