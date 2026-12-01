@@ -421,3 +421,15 @@ Open: vector mode store has no lock (default no-op).
 - Dylext: search_symbols ~150 rps (c=50 p95 0.6 s); outline 315 rps; impact_of(class) saturates ~52 rps (c=50 p95 1.7 s:
   per-member caller queries + whole-file reads for the ledger baseline) — open. 3 concurrent indexers of one repo: identical
   symbol count, no duplicates. First read after new commits blocks on the on-read sync (~5 s here) — open (sync is inline).
+
+
+## F-035 Deleting a symbol or file left its outgoing call edges behind -> phantom callers in impact_of   [status: FIXED] [sev: H] [app: dylext]
+Scenario: found live while verifying S1.6 (prepare_implementation_context returned `partial/index_partial`).
+Repro: `impact_of` on `McpDispatcher` listed callers (e.g. `SyncService#sync`) that `get_digest` reports as unknown symbol;
+SQL: 3795 of 12027 `dylext` edges had a `src_id` matching no symbol (both `SyncService#sync` and `#sync(String,String)` present).
+Expected: callers/tests of a symbol are real, digest-able symbols.   Actual: ~31% of edges were orphans; blast radius inflated.
+Root cause: `PgDigestStore.deleteSymbol`/`deleteFile` removed symbols only; `edges.src_id` has no FK, so edges of removed,
+renamed or overload-changed symbols (F-014 id change) survived re-index. Only `replaceEdgesFrom` cleared a live symbol's edges.
+Fix: both deletes now remove the symbol's outgoing edges first; V9 migration drops existing orphans (derived data).
+Tests: PgDigestStoreIT.f035_deletingASymbolRemovesItsOutgoingEdges, f035_deletingAFileRemovesTheOutgoingEdgesOfItsSymbols (red first).
+Verified live: dangling edges 3795 -> 0; S1.6 call went partial -> complete. Full verify green (235 unit + 98 IT).

@@ -176,11 +176,14 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public void deleteSymbol(String symbolId) {
+        jdbc.update("DELETE FROM edges WHERE src_id=?", symbolId);
         jdbc.update("DELETE FROM symbols WHERE id=?", symbolId);
     }
 
     @Override
     public void deleteFile(String repo, String filePath) {
+        jdbc.update("DELETE FROM edges WHERE repo=? AND src_id IN "
+                + "(SELECT id FROM symbols WHERE repo=? AND file_path=?)", repo, repo, filePath);
         jdbc.update("DELETE FROM symbols WHERE repo=? AND file_path=?", repo, filePath);
     }
 

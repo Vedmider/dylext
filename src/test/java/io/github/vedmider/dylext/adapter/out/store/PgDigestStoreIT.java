@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
+import io.github.vedmider.dylext.domain.model.CodeEdge;
 import io.github.vedmider.dylext.domain.model.Skeleton;
 import io.github.vedmider.dylext.domain.model.Summary;
 import io.github.vedmider.dylext.domain.model.Symbol;
@@ -100,5 +101,40 @@ class PgDigestStoreIT {
         assertThat(store.findSymbol(s.id())).isEmpty();
         assertThat(store.findSkeleton(s.id())).isEmpty();
         assertThat(store.findSummary(s.id())).isEmpty();
+    }
+
+    private static Symbol symbolIn(String repo, String file, String path) {
+        return new Symbol(Symbol.idOf(repo, file, path), repo, file, "java", SymbolKind.METHOD, "m", path,
+                "void m()", "", 1, 2, List.of(), "h");
+    }
+
+    private void callEdge(Symbol caller, Symbol target) {
+        store.upsert(caller, new Skeleton(caller.id(), "h", "void m()", 1));
+        store.upsert(target, new Skeleton(target.id(), "h", "void m()", 1));
+        store.replaceEdgesFrom(caller.id(), List.of(new CodeEdge(caller.repo(), caller.id(), target.id(),
+                target.name(), "calls", null, null, null)));
+        assertThat(store.callersOf(target.id())).containsExactly(caller.id());
+    }
+
+    @Test
+    void f035_deletingASymbolRemovesItsOutgoingEdges() {
+        Symbol caller = symbolIn("f035a", "C.java", "C.run()");
+        Symbol target = symbolIn("f035a", "T.java", "T.hit()");
+        callEdge(caller, target);
+
+        store.deleteSymbol(caller.id());
+
+        assertThat(store.callersOf(target.id())).isEmpty();
+    }
+
+    @Test
+    void f035_deletingAFileRemovesTheOutgoingEdgesOfItsSymbols() {
+        Symbol caller = symbolIn("f035b", "C.java", "C.run()");
+        Symbol target = symbolIn("f035b", "T.java", "T.hit()");
+        callEdge(caller, target);
+
+        store.deleteFile("f035b", "C.java");
+
+        assertThat(store.callersOf(target.id())).isEmpty();
     }
 }
