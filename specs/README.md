@@ -1,8 +1,11 @@
 # Specs — spec-first, coverage-first conventions
 
 Every code-behavior step in the transformation plan
-(`dylext-gateway/docs/IMPLEMENTATION-PLAN.md`) begins with a spec here, then
-spec-derived failing tests, then the smallest implementation.
+(`docs/transformation/IMPLEMENTATION-PLAN.md`) begins with a spec here, then
+spec-derived failing tests, then the smallest implementation. The target
+architecture it transforms toward is `docs/transformation/Dylext_Sestacon_Architecture_Reference.md`.
+This repo is the single implementation hub: architecture reference, plan, and all
+specs live here together.
 
 ## Rules
 
@@ -28,10 +31,12 @@ spec-derived failing tests, then the smallest implementation.
 - Measurement/benchmark steps (Phase T0) have NO behavior spec; their acceptance
   is the §10 benchmark methodology and the step's gate.
 
-## Repo homes
+## Spec home
 
-- Engine / core / orchestrator behavior → specs in this repo (`dylext/specs`).
-- Gateway / routing behavior → `dylext-gateway/specs`.
+- All transformation specs — engine/core/orchestrator AND gateway/routing — live
+  here (`dylext/specs`), co-located with the plan and architecture reference under
+  `docs/transformation/`, so implementation has one place. Gateway/routing steps
+  are implemented in the `dylext-gateway` repo but specified here.
 
 See `S0.0-example.md` for a worked example and
 `src/test/java/io/github/vedmider/dylext/specdemo/SpecScaffoldingDemoFromSpecTest.java`
