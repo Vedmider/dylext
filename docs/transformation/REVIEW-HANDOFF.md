@@ -95,3 +95,11 @@ Hard rule "apps first" was followed for grounding (dx search/outline/impact) but
 
 ## 8. Open decisions waiting for the human
 (a) accept or rework the token gate result (+15.9%, CI spans 0; calls pass); (b) overhead criterion: raise ceiling, redefine, or add snippets to rows; (c) whether to run real-agent sessions for S0.2/S0.3/S1.15; (d) merge/PR strategy for the three repos (nothing pushed).
+
+## 9. Iteration log (append-only; newest last)
+Standing rule from the user: after EVERY iteration, update this file in the same commit as the work: refresh section 0 (HEADs), section 2 (numbers actually re-run), sections 4-5 (decisions/doubts added or resolved) and append an entry here. Each entry: what changed (commit hashes), what was re-verified and how, numbers that moved, doubts opened/closed, decisions still pending.
+
+### Iteration 0 - baseline (this document created, dylext `cc78a40`)
+- Covers T0/T1 work above. Verified at that point: dylext 311 unit + 103 IT, full e2e 104 PASS (strict), gateway 45, sestacon 203 (+ store IT 17).
+- Pending: the four decisions in section 8; no reviewer verdict yet.
+- No code changed in this entry.
