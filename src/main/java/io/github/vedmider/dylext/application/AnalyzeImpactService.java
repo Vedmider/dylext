@@ -51,6 +51,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
     private final MetricsRecorder metricsRecorder = new MetricsRecorder();
+    private IndexActivity activity = new IndexActivity();
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
     private final EvidenceAssembler assembler;
@@ -87,6 +88,11 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setActivity(IndexActivity activity) {
+        this.activity = activity;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
         metricsRecorder.use(store);
     }
@@ -97,6 +103,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             throw new IllegalArgumentException("missing required argument: symbolId");
         }
         String repo = repoOf(symbolId);
+        IndexNotReady.check(activity, repo);
         EpochRef epoch = repo == null ? null : catalog.epochFor(repo);
         if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);

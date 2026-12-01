@@ -47,6 +47,7 @@ public class IndexService implements IndexUseCase {
     private final Tokenizer tokenizer;
     private final VcsClient vcs;
     private final io.micrometer.core.instrument.MeterRegistry metrics;
+    private IndexActivity activity = new IndexActivity();
 
     public IndexService(LanguageRouter router, DigestStore store, Tokenizer tokenizer, VcsClient vcs,
                         io.micrometer.core.instrument.MeterRegistry metrics) {
@@ -57,8 +58,22 @@ public class IndexService implements IndexUseCase {
         this.metrics = metrics;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setActivity(IndexActivity activity) {
+        this.activity = activity;
+    }
+
     @Override
     public IndexResult index(String repo, String root) {
+        activity.begin(repo);
+        try {
+            return doIndex(repo, root);
+        } finally {
+            activity.end(repo);
+        }
+    }
+
+    private IndexResult doIndex(String repo, String root) {
         Path base = RootPaths.requireDirectory(root);
         String rootStr = base.toString();
 
