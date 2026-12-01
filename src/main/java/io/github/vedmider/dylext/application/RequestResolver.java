@@ -77,6 +77,30 @@ public class RequestResolver {
                 + ": symbols in those files are not indexed)";
     }
 
+    private io.github.vedmider.dylext.domain.port.out.DigestStore digests;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDigests(io.github.vedmider.dylext.domain.port.out.DigestStore digests) {
+        this.digests = digests;
+    }
+
+    /** A {@code repo://} URI resolved through the stored identity to its legacy id; anything else unchanged. */
+    public String normalizeSymbolId(String symbolId) {
+        if (symbolId == null || !symbolId.startsWith("repo://")) {
+            return symbolId;
+        }
+        try {
+            io.github.vedmider.dylext.domain.analysis.SymbolUri.parse(symbolId);
+        } catch (RuntimeException e) {
+            throw invalid("malformed symbol_uri: " + symbolId);
+        }
+        if (symbolId.contains("/../") || symbolId.contains("/./")) {
+            throw invalid("symbol_uri escapes its repo: " + symbolId);
+        }
+        return (digests == null ? java.util.Optional.<String>empty() : digests.idForUri(symbolId))
+                .orElseThrow(() -> invalid("unknown symbol_uri " + symbolId + " (not indexed, or the repo moved on)"));
+    }
+
     public void checkRevision(String repo, String revision) {
         if (revision == null || revision.isBlank() || "HEAD".equalsIgnoreCase(revision)) {
             return;

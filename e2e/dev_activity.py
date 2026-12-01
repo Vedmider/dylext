@@ -1957,6 +1957,22 @@ def wf15(ctx, c):
                  "%s gave no parser/degraded/not-indexed signal for an unparsed python symbol" % tool)
 
 
+@case("WF16", "a canonical repo:// symbol_uri is accepted wherever a symbolId is (S2.7)", "M",
+      "get_digest/impact_of/analyze_impact by URI answer like by legacy id; unknown URI is INVALID_SCOPE")
+def wf16(ctx, c):
+    name, r = _callers_repo(ctx, "wf16", 2)
+    tgt = [s for s in sids(ctx.m, name, "hot") if "Target#hot" in s][0]
+    path, sym = tgt.split(":", 2)[1], tgt.split(":", 2)[2]
+    uri = "repo://%s/%s#%s" % (name, path, sym)
+    for tool in ("get_digest", "impact_of"):
+        a, b = ctx.m.call(tool, {"symbolId": tgt}), ctx.m.call(tool, {"symbolId": uri})
+        c.expect(b.ok and a.data == b.data, "%s by uri differs: %s" % (tool, show(b)))
+    a, b = ctx.m.call("analyze_impact", {"symbolId": tgt}), ctx.m.call("analyze_impact", {"symbolId": uri})
+    c.expect(b.ok and a.data["payload"] == b.data["payload"], "analyze_impact by uri differs: %s" % show(b))
+    bad = ctx.m.call("get_digest", {"symbolId": "repo://%s/nope/X.java#X" % name})
+    c.expect(not bad.ok and bad.code == -32001 and "unknown symbol_uri" in (bad.msg or ""), show(bad))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

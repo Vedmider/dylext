@@ -15,10 +15,10 @@ PORT="${PG_PORT:-55433}"
 # the jar needs JDK 21; use the repo's env.sh (same as the build) when present
 [ -f "$HERE/../env.sh" ] && source "$HERE/../env.sh"
 
-docker rm -f "$PG" >/dev/null 2>&1 || true
+docker rm -fv "$PG" >/dev/null 2>&1 || true
 docker run -d --name "$PG" -p "$PORT:5432" -e POSTGRES_DB=dylext -e POSTGRES_USER=dylext \
   -e POSTGRES_PASSWORD=dylext "$PGVECTOR_IMAGE" >/dev/null || { echo "could not start postgres"; exit 1; }
-trap 'docker rm -f "$PG" >/dev/null 2>&1' EXIT
+trap 'docker rm -fv "$PG" >/dev/null 2>&1' EXIT
 
 for _ in $(seq 1 40); do
   docker exec "$PG" pg_isready -U dylext >/dev/null 2>&1 && break

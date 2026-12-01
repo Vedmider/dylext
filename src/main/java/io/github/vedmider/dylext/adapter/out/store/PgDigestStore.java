@@ -202,6 +202,18 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public Optional<String> idForUri(String symbolUri) {
+        return jdbc.query("SELECT id FROM symbols WHERE symbol_uri = ?", (rs, i) -> rs.getString(1), symbolUri)
+                .stream().findFirst();
+    }
+
+    @Override
+    public Optional<String> uriForId(String symbolId) {
+        return jdbc.query("SELECT symbol_uri FROM symbols WHERE id = ?", (rs, i) -> rs.getString(1), symbolId)
+                .stream().findFirst();
+    }
+
+    @Override
     public List<String> dirtyPaths(String repo) {
         List<String[]> rows = jdbc.query("SELECT dirty_paths FROM repo_state WHERE repo = ?",
                 (rs, i) -> (String[]) rs.getArray(1).getArray(), repo);

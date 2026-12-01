@@ -75,6 +75,15 @@ public interface DigestStore {
 
     Optional<String> repoCursor(String repo);
 
+    /** Legacy id of the symbol stored under this canonical {@code repo://} URI (specs/S2.7). */
+    default Optional<String> idForUri(String symbolUri) {
+        return Optional.empty();
+    }
+
+    default Optional<String> uriForId(String symbolId) {
+        return Optional.empty();
+    }
+
     /** Uncommitted paths the index currently reflects (specs/S2.9); empty when none. */
     default List<String> dirtyPaths(String repo) {
         return List.of();

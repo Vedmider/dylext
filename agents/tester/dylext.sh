@@ -24,7 +24,7 @@ healthy() { [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "http://localhost:$
 
 pg_up() {
   docker ps --format '{{.Names}}' | grep -qx "$PG" && return 0
-  docker rm -f "$PG" >/dev/null 2>&1
+  docker rm -fv "$PG" >/dev/null 2>&1
   docker run -d --name "$PG" -p "$PG_PORT:5432" -e POSTGRES_DB=dylext -e POSTGRES_USER=dylext \
     -e POSTGRES_PASSWORD=dylext "${PGVECTOR_IMAGE:-$MIRROR/pgvector/pgvector:pg16}" >/dev/null || return 1
   for _ in $(seq 1 40); do docker exec "$PG" pg_isready -U dylext >/dev/null 2>&1 && return 0; sleep 1; done
@@ -59,7 +59,7 @@ up() {
 down() {
   running && kill "$(cat "$PIDF")" 2>/dev/null
   rm -f "$PIDF"
-  [ "${1:-}" = "--keep-db" ] || docker rm -f "$PG" >/dev/null 2>&1
+  [ "${1:-}" = "--keep-db" ] || docker rm -fv "$PG" >/dev/null 2>&1
   echo "down"
 }
 

@@ -251,7 +251,7 @@ public class McpDispatcher {
 
     private ObjectNode callTool(JsonNode params) {
         String name = params.path("name").asText("");
-        JsonNode args = params.path("arguments");
+        JsonNode args = normalizeSymbolUri(params.path("arguments"));
         io.github.vedmider.dylext.domain.model.EpochRef epoch = epochEnabled ? epochFor(name, args) : null;
         String cacheKey = cacheKey(name, args, epoch);
 
@@ -569,6 +569,17 @@ public class McpDispatcher {
         r.set("id", id == null ? null : id);
         r.set("result", result);
         return r.toString();
+    }
+
+    /** Lets every symbolId argument be a canonical {@code repo://} URI (specs/S2.7). */
+    private JsonNode normalizeSymbolUri(JsonNode args) {
+        JsonNode sid = args.get("symbolId");
+        if (sid == null || !sid.isTextual() || !sid.asText().startsWith("repo://") || !args.isObject()) {
+            return args;
+        }
+        ObjectNode copy = ((ObjectNode) args).deepCopy();
+        copy.put("symbolId", resolver.normalizeSymbolId(sid.asText()));
+        return copy;
     }
 
     private String toolError(JsonNode id, io.github.vedmider.dylext.domain.analysis.DylextToolException e) {
