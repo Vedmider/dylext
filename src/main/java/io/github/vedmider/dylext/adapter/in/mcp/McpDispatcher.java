@@ -38,6 +38,7 @@ public class McpDispatcher {
     private final io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact;
     private final io.github.vedmider.dylext.application.RequestResolver resolver;
     private final io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol;
+    private final io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics;
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -68,7 +69,8 @@ public class McpDispatcher {
                          io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext,
                          io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact,
                          io.github.vedmider.dylext.application.RequestResolver resolver,
-                         io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol) {
+                         io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol,
+                         io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics) {
         this.index = index;
         this.retrieve = retrieve;
         this.impact = impact;
@@ -87,6 +89,7 @@ public class McpDispatcher {
         this.analyzeImpact = analyzeImpact;
         this.resolver = resolver;
         this.explainSymbol = explainSymbol;
+        this.analysisMetrics = analysisMetrics;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
@@ -193,6 +196,10 @@ public class McpDispatcher {
         tools.add(tool("session_close", "Mark a session done.", "id"));
         tools.add(tool("session_purge", "Evict expired sessions (TTL sweep)."));  // no required args
         tools.add(tool("ledger", "Running token-savings totals.")); // no required args
+        tools.add(tool("analysis_metrics",
+                "First-response sufficiency and envelope overhead over all workflow analyses: analyses, how many "
+                + "needed a get_evidence follow-up, sufficiencyRate (target >= 0.8), median/p95 metadata overhead "
+                + "(target <= 0.2), and a per-workflow count."));
         tools.add(tool("savings",
                 "Combined token-savings summary: total saved, savedPercent, and the per-tool "
                         + "breakdown for the local code-context tools.")); // no required args
@@ -287,6 +294,7 @@ public class McpDispatcher {
             case "session_purge" -> java.util.Map.of("purged", session.purge());
             case "ledger" -> ledger.totals();
             case "savings" -> savingsSummary();
+            case "analysis_metrics" -> analysisMetrics.summary();
             default -> throw new IllegalArgumentException("unknown tool: " + name);
         };
     }
@@ -346,6 +354,7 @@ public class McpDispatcher {
         o.put("savedPercent", Math.round(t.savedPercent() * 10.0) / 10.0);
         o.set("byTool", json.valueToTree(t.byTool()));
         o.set("cache", json.valueToTree(cache.stats()));
+        o.set("analysis", json.valueToTree(analysisMetrics.summary()));
         return o;
     }
 

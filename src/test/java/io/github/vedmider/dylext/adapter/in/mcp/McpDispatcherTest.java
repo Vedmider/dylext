@@ -59,6 +59,8 @@ class McpDispatcherTest {
             mock(io.github.vedmider.dylext.application.RequestResolver.class);
     private final io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainUc =
             mock(io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase.class);
+    private final io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase metricsUc =
+            mock(io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase.class);
     private McpDispatcher dispatcher;
     private final io.github.vedmider.dylext.application.ResponseCache cache =
             new io.github.vedmider.dylext.application.ResponseCache(true, 2000);
@@ -68,15 +70,17 @@ class McpDispatcherTest {
         dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc);
         when(ledger.totals()).thenReturn(new Totals(3, 100, 400));
+        when(metricsUc.summary()).thenReturn(new io.github.vedmider.dylext.domain.analysis.AnalysisMetricsSummary(
+                3, 1, 0.67, 0.4, 0.5, java.util.Map.of("analyze_impact", 3L)));
         when(resolverUc.resolveRepo(any(), any())).thenAnswer(i -> i.getArgument(0));
         when(resolverUc.resolveSymbol(any(), any(), any())).thenAnswer(i -> i.getArgument(1));
     }
 
     private McpDispatcher withCache() {
         return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
-                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc);
+                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc);
     }
 
     private JsonNode handle(String req) throws Exception {
@@ -200,6 +204,20 @@ class McpDispatcherTest {
     }
 
     @Test
+    void analysisMetricsToolAndSavingsReportSufficiencyAndOverhead() throws Exception {
+        JsonNode m = handle("""
+                {"jsonrpc":"2.0","id":67,"method":"tools/call",
+                 "params":{"name":"analysis_metrics","arguments":{}}}""")
+                .path("result").path("content").get(0).path("json");
+        assertThat(m.path("sufficiencyRate").asDouble()).isEqualTo(0.67);
+        JsonNode sv = handle("""
+                {"jsonrpc":"2.0","id":68,"method":"tools/call",
+                 "params":{"name":"savings","arguments":{}}}""")
+                .path("result").path("content").get(0).path("json");
+        assertThat(sv.path("analysis").path("analyses").asInt()).isEqualTo(3);
+    }
+
+    @Test
     void toolExceptionMapsToStructuredErrorWithCanonicalCode() throws Exception {
         when(getEvidenceUc.getEvidence(org.mockito.ArgumentMatchers.eq("missing"),
                 org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt()))
@@ -220,7 +238,7 @@ class McpDispatcherTest {
         McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc);
         when(catalog.epochFor("r")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("r", "abc123"));
         when(dynamic.workingChanges(eq("r"), any())).thenReturn(List.of());

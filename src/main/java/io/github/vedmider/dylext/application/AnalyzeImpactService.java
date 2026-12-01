@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.application;
 
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
+import io.github.vedmider.dylext.domain.analysis.AnalysisMetric;
 import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
 import io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload;
 import io.github.vedmider.dylext.domain.analysis.DylextToolException;
@@ -49,6 +50,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private final ImpactUseCase impact;
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
+    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
     private final EvidenceAssembler assembler;
@@ -81,6 +83,12 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this.ttl = ttl;
         this.ringSize = ringSize;
         this.overheadCeiling = overheadCeiling;
+    }
+
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
+        metricsRecorder.use(store);
     }
 
     @Override
@@ -150,25 +158,25 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
         int shownCount = ((AnalyzeImpactPayload) fitted.payload()).evidence().size();
         List<Evidence> shown = candidates.subList(0, shownCount);
-        AnalysisEnvelope result = flagMetadataHeavy(fitted, shown, verbosity, targetUri);
+        int content = contentOf(shown, verbosity, targetUri);
+        AnalysisEnvelope result = shown.isEmpty() ? fitted
+                : EnvelopeFitter.flagOverhead(fitted, content, overheadCeiling, tokenizer);
         Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
         List<Evidence> persisted = evidence.stream().map(e -> EvidenceAssembler.withId(
                 e, e.evidenceId(), shownIds.contains(e.evidenceId()))).toList();
         persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
+        metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
+                shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
         return result;
     }
 
-    private AnalysisEnvelope flagMetadataHeavy(AnalysisEnvelope env, List<Evidence> shown, Verbosity v,
-                                               String targetUri) {
-        if (shown.isEmpty()) {
-            return env;
-        }
+    private int contentOf(List<Evidence> shown, Verbosity v, String targetUri) {
         int content = v == Verbosity.FULL ? tokenizer.count(targetUri) : 0;
         for (Evidence e : shown) {
             content += EvidenceView.contentTokens(e, v, tokenizer);
         }
-        return EnvelopeFitter.flagOverhead(env, content, overheadCeiling, tokenizer);
+        return content;
     }
 
     private static List<OmittedEntry> omitted(List<Evidence> all, List<Evidence> shown,

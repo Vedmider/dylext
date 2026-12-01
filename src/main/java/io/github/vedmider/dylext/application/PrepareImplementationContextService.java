@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.application;
 
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
+import io.github.vedmider.dylext.domain.analysis.AnalysisMetric;
 import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
 import io.github.vedmider.dylext.domain.analysis.Evidence;
@@ -45,6 +46,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private final ImpactUseCase impact;
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
+    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
     private final Tokenizer tokenizer;
     private final EvidenceAssembler assembler;
     private final AnalysisOrchestrator orchestrator;
@@ -78,6 +80,12 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         this.ttl = ttl;
         this.ringSize = ringSize;
         this.overheadCeiling = overheadCeiling;
+    }
+
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
+        metricsRecorder.use(store);
     }
 
     @Override
@@ -132,6 +140,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         }
         persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
+        metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
+                shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
         return result;
     }
 

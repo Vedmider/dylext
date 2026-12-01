@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.application;
 
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
+import io.github.vedmider.dylext.domain.analysis.AnalysisMetric;
 import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
 import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
@@ -51,6 +52,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
     private final DigestStore digests;
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
+    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
     private final EvidenceAssembler assembler;
@@ -76,6 +78,12 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         this.timeout = timeout;
         this.ttl = ttl;
         this.overheadCeiling = overheadCeiling;
+    }
+
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
+        metricsRecorder.use(store);
     }
 
     @Override
@@ -151,6 +159,8 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                 e, e.evidenceId(), shownIds.contains(e.evidenceId()))).toList();
         persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
+        metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
+                shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
         return result;
     }
 

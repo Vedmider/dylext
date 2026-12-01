@@ -22,9 +22,16 @@ import org.springframework.stereotype.Service;
 public class GetEvidenceService implements GetEvidenceUseCase {
 
     private final AnalysisStore store;
+    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
 
     public GetEvidenceService(AnalysisStore store) {
         this.store = store;
+    }
+
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
+        metricsRecorder.use(store);
     }
 
     @Override
@@ -33,6 +40,7 @@ public class GetEvidenceService implements GetEvidenceUseCase {
         AnalysisResult result = store.find(analysisId, now).orElseThrow(() -> new DylextToolException(
                 ErrorCode.ANALYSIS_EXPIRED, "analysis_id is unknown or expired: " + analysisId));
 
+        metricsRecorder.followup(analysisId);
         List<Evidence> found = store.findEvidence(analysisId, evidenceIds, now);
         Set<String> foundIds = new HashSet<>();
         found.forEach(e -> foundIds.add(e.evidenceId()));

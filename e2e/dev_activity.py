@@ -1805,6 +1805,22 @@ def wf11(ctx, c):
     c.expect(not bad.ok and (bad.data or {}).get("code") == "INVALID_SCOPE", "unknown -> %s %s" % (bad.code, bad.data))
 
 
+@case("WF12", "analysis_metrics counts analyses, follow-ups and overhead; savings carries the same block", "M",
+      "after 2 analyses and 1 get_evidence, analyses grew by 2, withFollowups by 1, overhead is a ratio in [0,1]")
+def wf12(ctx, c):
+    name, r = _callers_repo(ctx, "wf12", 3)
+    before = ctx.m.call("analysis_metrics").data
+    a = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Target", "limit": 1}).data
+    ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot"})
+    ctx.m.call("get_evidence", {"analysisId": a["analysisId"], "evidenceIds": [a["omitted"][0]["evidenceIds"][0]]})
+    after = ctx.m.call("analysis_metrics").data
+    c.expect(after["analyses"] - before["analyses"] == 2, "analyses %s -> %s" % (before["analyses"], after["analyses"]))
+    c.expect(after["withFollowups"] - before["withFollowups"] == 1, "followups %s -> %s" % (before["withFollowups"], after["withFollowups"]))
+    c.expect(0.0 <= after["medianOverhead"] <= 1.0 and 0.0 <= after["sufficiencyRate"] <= 1.0, "ratios out of range: %s" % after)
+    sv = ctx.m.call("savings").data
+    c.expect(sv.get("analysis", {}).get("analyses") == after["analyses"], "savings.analysis missing/stale: %s" % sv.get("analysis"))
+
+
 @case("WF08", "an ambiguous overload makes analyze_impact partial with potential_impact labels (INV-03)", "H",
       "certainty is disclosed, not silently confirmed")
 def wf08(ctx, c):
