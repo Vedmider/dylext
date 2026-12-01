@@ -1,19 +1,16 @@
 package io.github.vedmider.dylext.domain.scope;
 
-/** A tool input resolved or referenced a path outside the permitted workspace scope (§23). */
-public class InvalidScopeException extends RuntimeException {
+import io.github.vedmider.dylext.domain.analysis.DylextToolException;
+import io.github.vedmider.dylext.domain.analysis.ErrorCode;
 
-    public static final String CODE = "INVALID_SCOPE";
+/** A tool input resolved or referenced a path outside the permitted workspace scope (§23, §16.C). */
+public class InvalidScopeException extends DylextToolException {
 
     private final String offendingPath;
 
     public InvalidScopeException(String offendingPath, String reason) {
-        super("INVALID_SCOPE: " + reason + " [path=" + offendingPath + "]");
+        super(ErrorCode.INVALID_SCOPE, "INVALID_SCOPE: " + reason + " [path=" + offendingPath + "]");
         this.offendingPath = offendingPath;
-    }
-
-    public String code() {
-        return CODE;
     }
 
     public String offendingPath() {
