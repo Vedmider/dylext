@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `3c0d224` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `e85d835` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 160 IT green (iteration 29).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 162 IT green (iteration 30).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -112,6 +112,8 @@ Identity / API
 - ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
 - OPEN deferred-reopen drain runs `resolvePendingEdges(repo)`, which scans ALL unbound edges of the repo (pre-existing cost; seconds on rw-sec-certm) [29].
 - OPEN a queued hot name blocks snapshot publication up to 2 min; pending is per NAME, so unrelated same-named symbols read `index_partial` meanwhile [29].
+- OPEN partial answers during a cold index usually carry no callers (edges resolve at the end of the walk); an intermediate resolve for the prioritized name is not built [30].
+- OPEN the cold-start bounded wait holds a request thread up to `dylext.index.partial-wait-ms` (3 s) [30].
 - OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
 - OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
 - [PARTLY FIXED in Iteration 27: id format is versioned via `contractVersion`; other payload shapes are not] OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
@@ -133,7 +135,7 @@ Corrections of my own earlier claims (read these first; they show where my repor
 Sources: plan section 7, `agents/tester/FINDINGS.md` "open" notes, `agents/tester/CATALOG.md` `todo` rows, `TOOL-LOG.md`.
 
 Plan steps not done (in planned order)
-- [DONE in Iteration 28: S2.8; DONE in Iteration 29: S2.10] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
+- [DONE in Iteration 28: S2.8; DONE in Iteration 29: S2.10; DONE in Iteration 30: S2.11 - T2 complete] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
 - T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
 
 Re-measurements owed after T2 (numbers in section 2 predate the snapshot work)
@@ -382,3 +384,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Tests first: `HotNameReopenFromSpecIT` (4: hot name deferred with bindings kept while a cold name is reopened at once, analyze_impact partial/potential/index_partial with all 4 callers, drain restores `direct`; the sync cap defers the overflowing name smallest-first; a hot-name commit with synchronous capture leaves no queued names and a complete READY snapshot with correct bindings; reopen resets dimensions).
 - Re-verified: `mvn verify` 356 unit + 160 IT; e2e strict default PASS=106 (O18 171 files/s); with `on`+overlay+sync capture PASS=105 + GAP O18 at 165 files/s (budget 167). A/B in isolation: O18 is ~110-116 files/s for the S2.7, S2.8 and S2.10 builds alike, so no regression from these steps; O18 remains a WATCH item (noise around the budget).
 - Doubts: (1) the drain calls `resolvePendingEdges(repo)`, which (pre-existing) scans ALL unbound edges of the repo (131k unresolved_dynamic live), so each drain of a huge repo costs seconds in the background; (2) a queued name blocks snapshot publication for up to 2 min; under constant hot edits snapshots end FAILED; (3) "pending" is by NAME, so an unrelated symbol that shares a hot name also reads as `index_partial` until the drain.
+
+### Iteration 30 - S2.11 partial-ready serving while indexing, target-first (dylext e85d835) - T2 complete
+- Spec `specs/S2.11-partial-ready-cold-start.md` (ingested); S1.1c marked SUPERSEDED in place. While repo R is building: a workflow call that names a symbol asks the running index to take that symbol's file next (`IndexActivity.prioritize`; `IndexService` walks a queue where prioritized files jump ahead, each file still once), then waits up to `dylext.index.partial-wait-ms` (3000) for the symbol. If it appears, `analyze_impact`/`explain_symbol` answer `partial` + `index_partial` (edges resolve only at the end of the run, so callers may be missing); if not, `INDEX_NOT_READY` as before. `prepare_implementation_context` answers `partial` + `index_partial` without waiting. On a first-ever index the answer's `repoRevision` is the HEAD being built (recorded by `IndexActivity.begin(repo, head)`). Freshness-on-read no longer starts a sync for a repo that is building (it would race the running index).
+- Tests first: `PartialReadyColdStartFromSpecIT` (2: on an 800-file first index, a target in the LAST file of the walk is answered partial with the building HEAD while the index is still running, explain/prepare are partial too, after the run the answer is complete with all 800 callers and the target file was indexed once; an unknown symbol while building is INDEX_NOT_READY after the bounded wait). Discrimination checked: with prioritization disabled the first test fails (the target is not reached within the wait). `IndexNotReadyFromSpecTest` updated to the new contract (prepare answers partial; absent targets still refuse).
+- Re-verified: `mvn verify` 356 unit + 162 IT; e2e strict default PASS=105 + GAP O18 (166 files/s vs 167 budget, the known WATCH noise); with `on`+overlay PASS=106 (O18 174 files/s).
+- Doubts: (1) partial answers during a cold index usually have NO callers (edges resolve at the end of the walk), so the first call is "symbol facts, impact pending" - useful but thin; an intermediate edge resolution for the prioritized name would make it richer (not built); (2) the bounded wait holds a request thread up to 3 s; (3) name-based targeting (`repo` + `symbol`) during a cold index cannot prioritize (no path known) and returns INDEX_NOT_READY via the resolver path only if the name is absent - not separately tested.
+- T2 status: S2.1-S2.11 all DONE (S2.6 in two parts; S2.9 moved before S2.6 part 2). Flags `snapshots.read=on` and `sync.worktree-overlay` remain default OFF (product decision).
