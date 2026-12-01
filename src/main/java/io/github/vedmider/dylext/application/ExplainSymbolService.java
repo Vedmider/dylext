@@ -191,7 +191,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new ExplainSymbolPayload(facts.facts(verbosity == Verbosity.FULL ? targetUri : null),
                             callers.size(), tests.size(), callees.size(), otherCalls,
-                            shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))
+                            shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
                     .limitations(withIndexPartial(ran.limitations(), building)).build();
         });

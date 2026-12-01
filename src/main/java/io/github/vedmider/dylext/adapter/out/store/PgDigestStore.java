@@ -41,7 +41,7 @@ public class PgDigestStore implements DigestStore {
         atomically(() -> {
             jdbc.update("DELETE FROM edges WHERE repo=?", repo);
             jdbc.update("DELETE FROM symbols WHERE repo=?", repo);   // cascades skeletons + summaries
-            jdbc.update("UPDATE repo_state SET git_cursor=NULL WHERE repo=?", repo);
+            jdbc.update("UPDATE repo_state SET git_cursor=NULL, graph_version = graph_version + 1 WHERE repo=?", repo);
         });
     }
 
@@ -185,6 +185,7 @@ public class PgDigestStore implements DigestStore {
         jdbc.update("DELETE FROM edges WHERE repo=? AND src_id IN "
                 + "(SELECT id FROM symbols WHERE repo=? AND file_path=?)", repo, repo, filePath);
         jdbc.update("DELETE FROM symbols WHERE repo=? AND file_path=?", repo, filePath);
+        bumpGraphVersion(repo);
     }
 
     @Override
@@ -297,6 +298,9 @@ public class PgDigestStore implements DigestStore {
             }
         }
         reopenNow(repo, now);
+        if (!now.isEmpty()) {
+            bumpGraphVersion(repo);
+        }
         if (later.isEmpty()) {
             return 0;
         }
@@ -401,26 +405,37 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public void resolvePendingEdges(String repo) {
-        resolveByMode(repo);
-        classifyEdges(repo);
+        int changed = resolveByMode(repo);
+        changed += classifyCount(repo);
+        if (changed > 0) {
+            bumpGraphVersion(repo);
+        }
     }
 
-    private void resolveByMode(String repo) {
+    @Override
+    public long graphVersion(String repo) {
+        return jdbc.query("SELECT graph_version FROM repo_state WHERE repo = ?", (rs, i) -> rs.getLong(1), repo)
+                .stream().findFirst().orElse(0L);
+    }
+
+    private void bumpGraphVersion(String repo) {
+        jdbc.update("UPDATE repo_state SET graph_version = graph_version + 1 WHERE repo = ?", repo);
+    }
+
+    private int resolveByMode(String repo) {
         if ("name".equalsIgnoreCase(resolveMode)) {
-            jdbc.update("""
+            return jdbc.update("""
                     UPDATE edges e SET dst_id = s.id
                     FROM symbols s
                     WHERE e.dst_id IS NULL AND e.repo = ? AND s.repo = e.repo
                       AND s.name = e.dst_name AND s.symbol_path <> '<module>' AND s.kind <> 'FIELD'
                     """, repo);
-            return;
         }
         if ("type".equalsIgnoreCase(resolveMode)) {
-            resolveTypeAware(repo);
-            return;
+            return resolveTypeAware(repo);
         }
         // arity mode: resolve each pending edge to the best match (arity-exact, then receiver-match, then stable id)
-        jdbc.update("""
+        return jdbc.update("""
                 UPDATE edges e SET dst_id = (
                     SELECT s.id FROM symbols s
                     WHERE s.repo = e.repo AND s.symbol_path <> '<module>' AND s.name = e.dst_name
@@ -448,7 +463,13 @@ public class PgDigestStore implements DigestStore {
      */
     @Override
     public void classifyEdges(String repo) {
-        jdbc.update("""
+        if (classifyCount(repo) > 0) {
+            bumpGraphVersion(repo);
+        }
+    }
+
+    private int classifyCount(String repo) {
+        return jdbc.update("""
                 UPDATE edges e SET edge_type = 'CALLS', provider = 'dylext_ast', provider_version = ?,
                     resolution_status = k.status,
                     impact_certainty = CASE WHEN k.status LIKE 'unresolved%' THEN 'speculative'
@@ -476,7 +497,7 @@ public class PgDigestStore implements DigestStore {
                 """, "gen-" + io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT, repo);
     }
 
-    private void resolveTypeAware(String repo) {
+    private int resolveTypeAware(String repo) {
         List<PendingEdge> pending = jdbc.query(
                 "SELECT e.id, e.dst_name, e.dst_arity, e.dst_param_types, e.dst_recv, s.language, s.symbol_path "
                         + "FROM edges e "
@@ -488,6 +509,7 @@ public class PgDigestStore implements DigestStore {
                 repo);
         java.util.Map<String, List<Candidate>> byName = new java.util.HashMap<>();
         List<Object[]> resolved = new java.util.ArrayList<>();
+        int fannedOut = 0;
         for (PendingEdge e : pending) {
             List<Candidate> candidates = byName.computeIfAbsent(e.language() + "\u0000" + e.dstName(), k -> jdbc.query(
                     "SELECT id, symbol_path, arity, kind, signature FROM symbols WHERE repo = ? AND name = ? "
@@ -527,8 +549,10 @@ public class PgDigestStore implements DigestStore {
                 continue;
             }
             fanOutAmbiguous(e.id(), repo, pool);   // tier C: un-splittable tie
+            fannedOut++;
         }
         jdbc.batchUpdate("UPDATE edges SET dst_id = ? WHERE id = ?", resolved);
+        return resolved.size() + fannedOut;
     }
 
     /** Point the edge at the first candidate and clone an ambiguous edge for each remaining one. */

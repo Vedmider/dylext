@@ -1621,7 +1621,7 @@ def pt07(ctx, c):
 
 # ================================================================ WF: workflow tools (T1) driven as an agent would
 def _payload_ids(env):
-    return [e["evidenceId"] for e in env["payload"].get("evidence", [])]
+    return [_rid(e) for e in env["payload"].get("evidence", [])]
 
 
 def _callers_repo(ctx, cid, n, server=None):
@@ -1654,9 +1654,20 @@ def wf01(ctx, c):
     c.expect(env["status"] == "complete", "status %s limitations %s" % (env["status"], env["limitations"]))
     c.expect(env["payload"]["targets"] and len(ev) >= 2, "targets/evidence missing: %s" % env["payload"])
     c.expect(all(e["content"] for e in ev), "evidence must be self-contained (non-empty content)")
-    c.expect(all(e["subjectUri"].startswith("repo://" + name + "/") for e in ev), "bad symbol_uri: %s" % ev[:1])
+    c.expect(all(_uri(e).startswith("repo://" + name + "/") for e in ev), "bad symbol_uri: %s" % ev[:1])
     got = ctx.m.call("get_evidence", {"analysisId": env["analysisId"], "evidenceIds": _payload_ids(env)})
-    c.expect(got.ok and got.data["payload"]["evidence"] == ev, "get_evidence differs from the original response")
+    same = got.ok and [(_rid(e), _uri(e), e["content"]) for e in got.data["payload"]["evidence"]] == \
+        [(_rid(e), _uri(e), e["content"]) for e in ev]
+    c.expect(same, "get_evidence differs from the original response (id/uri/content)")
+
+
+def _uri(e):
+    """Lean full rows (F-039) say `uri`; persisted drill-down records say `subjectUri`."""
+    return e.get("uri") or e.get("subjectUri")
+
+
+def _rid(e):
+    return e.get("id") or e.get("evidenceId")
 
 
 @case("WF02", "analyze_impact first response is capped; omitted evidence is drillable and self-contained", "H",
@@ -1747,7 +1758,7 @@ def wf09(ctx, c):
     c.expect("target" not in compact["payload"], "compact payload must not echo the target")
     rows_c = len(json.dumps(compact["payload"]["evidence"], separators=(",", ":")))
     rows_f = len(json.dumps(full["payload"]["evidence"], separators=(",", ":")))
-    c.expect(rows_c * 2 <= rows_f, "compact rows %d chars vs full %d: expected >=50%% saving" % (rows_c, rows_f))
+    c.expect(rows_c < rows_f, "compact rows %d chars vs lean full %d: compact must be smaller" % (rows_c, rows_f))
     c.expect(compact["tokensUsed"] < full["tokensUsed"], "compact response must be cheaper overall")
     budget = compact["tokensUsed"] // 2
     trimmed = ctx.m.call("analyze_impact", {"symbolId": sid, "limit": 20, "tokenBudget": budget}).data
@@ -1850,7 +1861,7 @@ def wf14(ctx, c):
     r.write("Later.java", "package p;\npublic class Later { public void m(){ new Target().hot(); } }\n")
     r.commit("later caller")
     pr = ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot", "verbosity": "full"})
-    uris = [e["subjectUri"] for e in pr.data["payload"]["evidence"]] if pr.ok else []
+    uris = [_uri(e) for e in pr.data["payload"]["evidence"]] if pr.ok else []
     c.expect(any("Later" in u for u in uris), "prepare stale: %s" % uris)
 
 

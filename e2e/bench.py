@@ -42,7 +42,7 @@ TASKS = [  # (repo, root, class name)
     ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "CipherSuitesProvider"),
 ]
 ZONE_MIN_FILES = 3
-CONTENT_KEYS = ("sym", "at", "sig", "content")
+CONTENT_KEYS = ("sym", "at", "sig", "content", "uri")
 MAX_READS = 8
 WINDOW = 15
 GREP_LINE_CAP = 250

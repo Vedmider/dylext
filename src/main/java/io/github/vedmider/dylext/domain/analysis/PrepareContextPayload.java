@@ -14,6 +14,6 @@ public record PrepareContextPayload(List<SymbolDigest> targets, List<?> evidence
     /** The rows as persisted {@link Evidence} (verbosity {@code full}). */
     @SuppressWarnings("unchecked")
     public List<Evidence> fullEvidence() {
-        return (List<Evidence>) evidence;
+        return ((List<Object>) evidence).stream().map(FullEvidenceRow::unwrap).toList();
     }
 }

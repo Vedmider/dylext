@@ -75,6 +75,11 @@ public interface DigestStore {
 
     Optional<String> repoCursor(String repo);
 
+    /** Bumped whenever the repo's live call graph changes (F-040); a snapshot answers only at the version it captured. */
+    default long graphVersion(String repo) {
+        return 0L;
+    }
+
     /** True while some edge of the repo awaits a deferred (hot-name / over-cap) reopen (specs/S2.10). */
     default boolean hasPendingReopen(String repo) {
         return false;

@@ -131,11 +131,11 @@ class CompactEvidenceAndBudgetFromSpecTest {
     }
 
     @Test
-    void compactIsAtLeastHalfSmallerThanFullForTwentyRows() throws Exception {
+    void compactIsSmallerThanTheLeanFullRowsForTwentyRows() throws Exception {
         impactIs(callers(20), List.of());
         int compact = JSON.writeValueAsString(analyzer(1.0).analyze(TARGET, 20, 0, Verbosity.COMPACT)).length();
         int full = JSON.writeValueAsString(analyzer(1.0).analyze(TARGET, 20, 0, Verbosity.FULL)).length();
-        assertThat(compact).isLessThanOrEqualTo(full / 2);
+        assertThat(compact).isLessThan(full);
     }
 
     @Test

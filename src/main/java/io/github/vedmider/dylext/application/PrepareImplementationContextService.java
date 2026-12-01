@@ -145,7 +145,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new PrepareContextPayload(targets,
-                            shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))
+                            shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
                     .limitations(ExplainSymbolService.withIndexPartial(ran.limitations(), building)).build();
         });

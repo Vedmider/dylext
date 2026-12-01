@@ -78,4 +78,12 @@ public interface SnapshotStore {
     List<String> symbolIdsInFile(String snapshotId, String filePath);
 
     List<String> incomingCertainties(String snapshotId, String symbolId);
+
+    /** Graph version the snapshot was captured at (F-040); null for snapshots from before it was recorded. */
+    Long graphVersionOf(String snapshotId);
+
+    void setGraphVersion(String snapshotId, long graphVersion);
+
+    /** Removes a READY snapshot whose capture no longer matches the live graph, so its identity can be recaptured. */
+    void retire(String snapshotId);
 }

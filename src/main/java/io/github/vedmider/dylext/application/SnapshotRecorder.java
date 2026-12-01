@@ -65,6 +65,13 @@ public class SnapshotRecorder {
         }
         try {
             Snapshot s = store.begin(repo, head, worktreeFingerprint);
+            if (s.status() == Snapshot.Status.READY && pendingGate != null) {
+                Long captured = store.graphVersionOf(s.snapshotId());
+                if (captured == null || captured != pendingGate.graphVersion(repo)) {
+                    store.retire(s.snapshotId());
+                    s = store.begin(repo, head, worktreeFingerprint);
+                }
+            }
             store.prune(repo, keep);
             return s.status() == Snapshot.Status.BUILDING ? Optional.of(s.snapshotId()) : Optional.empty();
         } catch (RuntimeException e) {
@@ -150,6 +157,8 @@ public class SnapshotRecorder {
                 markFailed(snapshotId);
                 return;
             }
+            String repo = repoOf(snapshotId).orElse(null);
+            long graphBefore = pendingGate == null || repo == null ? 0L : pendingGate.graphVersion(repo);
             if (changedPaths == null) {
                 store.captureFiles(snapshotId);
                 store.captureSymbols(snapshotId);
@@ -159,7 +168,9 @@ public class SnapshotRecorder {
             } else {
                 store.captureIncremental(snapshotId, changedPaths);
             }
-            if (stillCurrent.getAsBoolean()) {
+            boolean graphStable = pendingGate == null || repo == null || pendingGate.graphVersion(repo) == graphBefore;
+            if (stillCurrent.getAsBoolean() && graphStable) {
+                store.setGraphVersion(snapshotId, graphBefore);
                 store.markReady(snapshotId);
             } else {
                 markFailed(snapshotId);

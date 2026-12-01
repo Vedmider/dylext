@@ -56,6 +56,10 @@ public class SnapshotResolver {
         if (!Objects.equals(ready.get().worktreeFingerprint(), indexed)) {
             return Optional.empty();
         }
+        Long captured = snapshots.graphVersionOf(ready.get().snapshotId());
+        if (captured == null || captured != digests.graphVersion(repo)) {
+            return Optional.empty();
+        }
         return snapshots.isComplete(ready.get().snapshotId()) ? ready : Optional.empty();
     }
 

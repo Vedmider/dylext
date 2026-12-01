@@ -15,7 +15,17 @@ final class EvidenceView {
     private EvidenceView() {}
 
     static Object row(Evidence e, Verbosity v) {
-        return v == Verbosity.FULL ? e : compact(e);
+        return row(e, v, null);
+    }
+
+    /** Full rows omit what the envelope already states (its revision, provider dylext_ast, freshness verified). */
+    static Object row(Evidence e, Verbosity v, String envelopeRevision) {
+        return v == Verbosity.FULL
+                ? io.github.vedmider.dylext.domain.analysis.FullEvidenceRow.of(e, envelopeRevision) : compact(e);
+    }
+
+    static Evidence unwrap(Object row) {
+        return io.github.vedmider.dylext.domain.analysis.FullEvidenceRow.unwrap(row);
     }
 
     static CompactEvidence compact(Evidence e) {

@@ -204,7 +204,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new AnalyzeImpactPayload(verbosity == Verbosity.FULL ? targetUri : null,
-                            shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList(),
+                            shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList(),
                             AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(List.copyOf(base))
                     .build();

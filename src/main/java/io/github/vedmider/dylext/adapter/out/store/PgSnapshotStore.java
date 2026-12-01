@@ -276,8 +276,9 @@ public class PgSnapshotStore implements SnapshotStore {
             return false;
         }
         String id = "bf-" + java.util.UUID.randomUUID();
-        jdbc.update("INSERT INTO snapshots (snapshot_id, repo, base_revision, worktree_fingerprint, status) "
-                + "VALUES (?,?,?,'','READY')", id, repo, baseRevision);
+        jdbc.update("INSERT INTO snapshots (snapshot_id, repo, base_revision, worktree_fingerprint, status, graph_version) "
+                + "VALUES (?,?,?,'','READY',(SELECT graph_version FROM repo_state WHERE repo = ?))", id, repo, baseRevision,
+                repo);
         copyManifest(id, repo);
         copySymbols(id, repo);
         copyEdges(id, repo);
@@ -355,6 +356,23 @@ public class PgSnapshotStore implements SnapshotStore {
         return jdbc.query("SELECT " + COLS + " FROM snapshots WHERE repo = ? AND base_revision = ? "
                         + "AND worktree_fingerprint = ?", MAPPER, repo, baseRevision,
                 fingerprintColumn(worktreeFingerprint)).stream().findFirst();
+    }
+
+    @Override
+    public Long graphVersionOf(String snapshotId) {
+        List<Long> v = jdbc.query("SELECT graph_version FROM snapshots WHERE snapshot_id = ?",
+                (rs, i) -> (Long) rs.getObject(1), snapshotId);
+        return v.isEmpty() ? null : v.get(0);
+    }
+
+    @Override
+    public void setGraphVersion(String snapshotId, long graphVersion) {
+        jdbc.update("UPDATE snapshots SET graph_version = ? WHERE snapshot_id = ?", graphVersion, snapshotId);
+    }
+
+    @Override
+    public void retire(String snapshotId) {
+        jdbc.update("DELETE FROM snapshots WHERE snapshot_id = ? AND status <> 'BUILDING'", snapshotId);
     }
 
     @Override
