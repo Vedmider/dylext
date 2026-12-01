@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `fd1aac0` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `d38a842` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a5fe6db` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -184,3 +184,12 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Re-ran the sweep (`e2e/mutate.py --n 40 --seed 7`): 40/40 killed = 1.00 (was 0.82/0.85). Caveat: same seed and operators, so this proves the earlier sample, not that all mutants die. `mutate.py` now has a 240 s per-mutant timeout (a hanging mutant counts as killed); one mutant had made a run stall for minutes.
 - Re-verified: full `mvn verify` 335 unit + 117 IT green; `e2e/run.sh --strict` PASS=105 on the repackaged jar.
 - Still open (not mine to decide): token gate S0.4 and the overhead target; also the fingerprint cost on a 20k-file repo is still unmeasured.
+
+### Iteration 13 - S2.3 snapshot-scoped file manifest (dylext d38a842)
+- Spec `specs/S2.3-snapshot-scoped-files.md` (ingested). Finding while specifying: there is NO files table today; a file exists only as its per-file MODULE symbol. So S2.3 adds a real `files` table (V12) keyed `(snapshot_id, repo_path)` with cascade delete, filled from the MODULE symbols when a snapshot becomes READY (`captureFiles`, BUILDING only, idempotent). It is a manifest COPY, not a re-key of existing data.
+- Tests first: `SnapshotFilesFromSpecIT` (4: immutability across an edit+delete commit, parse_error for `unparsed:` hashes + guards + idempotence, prune cascade, backfill) and two more in `SnapshotShadowWriteFromSpecTest` (capture before ready; a capture failure marks FAILED and indexing still returns).
+- Backfill: `SnapshotBackfill` (ApplicationRunner, `dylext.snapshots.backfill`, default on) adopts every indexed repo with a cursor and no snapshot as a READY snapshot with a `bf-<uuid>` id (Postgres 16 has no UUIDv7; documented in the spec). Live on the tester DB it adopted 51 repos (mostly e2e leftovers) and wrote 5666 file rows.
+- Test-harness finding (mine, not a product bug): the first IT run failed because JGit `add(".")` does not stage deletions, so the tree stayed dirty and the Iteration 11 rule correctly recorded no snapshot. The rule works as designed; the test now stages deletions.
+- Re-verified: full `mvn verify` (before the test fix) 336 unit + 120/121 IT; the one failure was the staging issue above, re-run green (4/4); `e2e/run.sh --strict` PASS=105 on the repackaged jar.
+- Doubts: (1) the manifest is `INSERT .. SELECT` over the whole repo on every READY transition = O(files) per moving sync (not measured on 20k files; copy-on-write/diff manifests would be the fix); (2) skipped binary/generated/unsupported files have NO row, so the manifest is smaller than the architecture's `files` (gap noted in the spec); (3) the manifest is captured from the global `symbols` table, so a concurrent index of the same repo can leak a later state into an earlier snapshot until S2.4 makes symbols snapshot-scoped; (4) backfilled snapshots claim `base_revision = cursor` although the index may include dirty files from earlier full indexes; (5) the backfill runs on every startup (cheap query, but one more thing in the boot path).
+- Next: S2.4 symbols snapshot-scoped and immutable - the big one: today `symbols.id = repo:path:symbolPath` is the PRIMARY KEY and edges/skeletons/summaries reference it, so this needs a careful migration and a dual-write period.
