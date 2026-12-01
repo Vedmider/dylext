@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `c003688` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `0d98d8f` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a5fe6db` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -152,3 +152,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Replaced the weak FULL-vs-COMPACT test by `fullVerbosityCountsTheTargetUriAsContentForTheMetadataHeavyFlag`: it computes the exact metadata ratio (tokensUsed minus URI length minus row content) from a probe call and sets the overhead ceiling 1e-9 above it; the correct code must NOT flag `metadata_heavy`. Hand-applied the mutant (`!=` FULL): test fails (killed); source restored (clean `git diff src/main`).
 - Mutation status of the 40-mutant sample: 6 survivors -> 4 (killed: Prepare:158, Analyze:182). Remaining: RequestResolver:112 (equivalent, argued), Prepare:111 / GetEvidence:80 / EnvelopeFitter:37 (budget<=0 vs <0 variants; equivalence suspected, not proven).
 - Re-verified: AnalyzeImpactFromSpecTest green. Not re-run: full verify/e2e/sweep. Caveat: the test depends on the (length-based) test tokenizer and on `contentTokens` staying consistent with the production `contentOf`; it is white-box on the §16.A overhead definition.
+
+### Iteration 9 - T2 started: S2.1 Snapshot entity + store (dylext 0d98d8f)
+- Decision context: the user said "continue implementation plan" after I recommended option a); S0.4 is still UNDECIDED. T2 touches storage only, not the payloads the gate measures. If the gate later fails, T2 is not wasted but the positioning changes.
+- Spec:  (also ingested into Sestacon). Tests authored from it before the code:  (7),  (5, mocks),  (2, real git repo). Code: , , , , V11 migration; IndexService/SyncService call the recorder (setter-injected, optional, swallows its own failures).
+- Re-verified: full  322 unit + 113 IT green; live  on dylext wrote a READY snapshot at HEAD. Full e2e NOT re-run (no reader or response changed; still owed since Iteration 1).
+- Doubts: (1) the head is read BEFORE indexing for the snapshot but the cursor uses the head AFTER, so a commit landing mid-index makes them differ (not handled); (2)  recency uses , re-touched by any , so a no-op sync on an old identity can reorder it; (3) clean fingerprint stored as '' with a unique key (null != null in SQL) and mapped back; (4) full-index path snapshots at the index level, so a SyncService full fallback gets one snapshot, not two (checked by the IT count==1); (5) no pruning of snapshots yet (retention is a later step); (6) parent = latest READY base at begin time, which is wrong if two indexers interleave.
+- Next in plan: S2.2 worktree fingerprint (dirty states get distinct snapshots).
