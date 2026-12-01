@@ -166,4 +166,5 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | S1.15 acceptance benchmark | PARTIAL | measured: warm p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms (<300 ms, after F-036); contract compliance covered by e2e (104 cases green); token/call gate and sufficiency >=80% need the S0.4 decision and a real-agent run; envelope overhead criterion not met (see S1.11). |
 | S1.16 routing policy | DONE | `docs/AI-USAGE.md`, `AGENTS.md`, tester prompt. Smoke check is emulated (the driver is an LLM): `analyze_impact` chosen first on all 10 tasks. |
 | S1.17 harness migration | DONE | WF group on the workflow tools alongside the untouched engine-tool cases; tester prompt migrated. |
-| T2-T4 | NOT STARTED | out of scope for this pass; T2 starts only after the T0/S1.15 gate is decided. |
+| S2.1 Snapshot + SnapshotStore (shadow-written) | DONE | spec `specs/S2.1-snapshot-entity-and-store.md`; V11 `snapshots`; written on index and incremental sync; no reader uses it yet. Identity key `(repo, base_revision, worktree_fingerprint)` is in the contract; fingerprint computation is S2.2. Started on the user's go-ahead with the S0.4 gate still UNDECIDED (T2 is storage-only; it does not change the payloads the gate measures). |
+| S2.2-S2.11, T3, T4 | NOT STARTED | in order, each spec-first. |

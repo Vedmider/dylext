@@ -58,6 +58,13 @@ public class IndexService implements IndexUseCase {
         this.metrics = metrics;
     }
 
+    private SnapshotRecorder snapshots = new SnapshotRecorder(null);
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshots(SnapshotRecorder snapshots) {
+        this.snapshots = snapshots;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setActivity(IndexActivity activity) {
         this.activity = activity;
@@ -66,10 +73,24 @@ public class IndexService implements IndexUseCase {
     @Override
     public IndexResult index(String repo, String root) {
         activity.begin(repo);
+        java.util.Optional<String> snapshot = snapshots.begin(repo, safeHead(root));
         try {
-            return doIndex(repo, root);
+            IndexResult result = doIndex(repo, root);
+            snapshots.ready(snapshot);
+            return result;
+        } catch (RuntimeException e) {
+            snapshots.failed(snapshot);
+            throw e;
         } finally {
             activity.end(repo);
+        }
+    }
+
+    private String safeHead(String root) {
+        try {
+            return vcs.headSha(root);
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

@@ -25,6 +25,13 @@ public class SyncService implements SyncUseCase {
     private final VcsClient vcs;
     private final LanguageRouter router;
 
+    private SnapshotRecorder snapshots = new SnapshotRecorder(null);
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshots(SnapshotRecorder snapshots) {
+        this.snapshots = snapshots;
+    }
+
     public SyncService(IndexUseCase index, DigestStore store, VcsClient vcs, LanguageRouter router) {
         this.index = index;
         this.store = store;
@@ -49,16 +56,22 @@ public class SyncService implements SyncUseCase {
             return new SyncResult(repo, null, head, changed, true, branch);
         }
 
-        List<String> changed = vcs.changedFilesSince(root, cursor.get()).stream()
-                .filter(router::supports)
-                .toList();
-        for (String rel : changed) {
-            if (Files.exists(Path.of(root).resolve(rel))) {
-                index.indexFile(repo, root, rel);
-            } else {
-                store.deleteFile(repo, rel);
+        Optional<String> snapshot = snapshots.begin(repo, head);
+        List<String> changed;
+        try {
+            changed = vcs.changedFilesSince(root, cursor.get()).stream().filter(router::supports).toList();
+            for (String rel : changed) {
+                if (Files.exists(Path.of(root).resolve(rel))) {
+                    index.indexFile(repo, root, rel);
+                } else {
+                    store.deleteFile(repo, rel);
+                }
             }
+        } catch (RuntimeException e) {
+            snapshots.failed(snapshot);
+            throw e;
         }
+        snapshots.ready(snapshot);
         if (head != null) {
             store.saveRepoCursor(repo, head);
         }
