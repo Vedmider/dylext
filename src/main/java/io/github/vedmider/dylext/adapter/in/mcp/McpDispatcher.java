@@ -33,6 +33,7 @@ public class McpDispatcher {
     private final io.github.vedmider.dylext.application.ResponseCache cache;
     private final io.github.vedmider.dylext.domain.port.in.SignalUseCase signals;
     private final io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate;
+    private final io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence;
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -58,7 +59,8 @@ public class McpDispatcher {
                                  "${dylext.epoch.enabled:true}") boolean epochEnabled,
                          io.github.vedmider.dylext.application.ResponseCache cache,
                          io.github.vedmider.dylext.domain.port.in.SignalUseCase signals,
-                         io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate) {
+                         io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate,
+                         io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence) {
         this.index = index;
         this.retrieve = retrieve;
         this.impact = impact;
@@ -72,6 +74,7 @@ public class McpDispatcher {
         this.cache = cache;
         this.signals = signals;
         this.annotate = annotate;
+        this.getEvidence = getEvidence;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
@@ -92,6 +95,8 @@ public class McpDispatcher {
                 case "" -> error(idNode, -32600, "invalid request: missing method");
                 default -> idNode == null ? null : error(idNode, -32601, "method not found: " + method);
             };
+        } catch (io.github.vedmider.dylext.domain.analysis.DylextToolException tool) {
+            return toolError(idNode, tool);
         } catch (IllegalArgumentException | java.util.NoSuchElementException bad) {
             // unknown repo/symbol/session ids are caller mistakes, not server faults
             return error(idNode, -32602, bad.getMessage());
@@ -135,6 +140,11 @@ public class McpDispatcher {
         tools.add(tool("verify_claims",
                 "Ground an answer's code references against the symbol index: each cited symbol is marked VERIFIED (with its real signature+location) or UNVERIFIED (not found). Use to catch hallucinated code in an LLM/doc answer.",
                 "answer", "repo"));
+        tools.add(tool("get_evidence",
+                "Drill down into a prior analysis: fetch specific evidence items by analysisId + evidenceIds[] "
+                + "(optional maxTokens cap). Partial/over-budget items are reported, not errored; an unknown or "
+                + "expired analysisId returns ANALYSIS_EXPIRED.",
+                "analysisId", "evidenceIds"));
         tools.add(tool("ingest_signals",
                 "Push runtime signals (per-symbol coverage + call frequency) that weight impact_of ranking: hot-and-untested callers rank first. Args: repo, signals[{symbolId, coverage, callFrequency}].",
                 "repo", "signals"));
@@ -215,6 +225,8 @@ public class McpDispatcher {
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
+            case "get_evidence" -> getEvidence.getEvidence(
+                    req(args, "analysisId"), parseEvidenceIds(args), args.path("maxTokens").asInt(0));
             case "ingest_signals" -> signals.ingest(req(args, "repo"), parseSignals(args));
             case "session_start" -> session.start(req(args, "task"));
             case "session_fact" -> {
@@ -318,6 +330,16 @@ public class McpDispatcher {
             return null;
         }
         return io.github.vedmider.dylext.domain.model.Session.Status.valueOf(s.toUpperCase());
+    }
+
+    private java.util.List<String> parseEvidenceIds(JsonNode args) {
+        JsonNode arr = args.get("evidenceIds");
+        if (arr == null || !arr.isArray()) {
+            throw new IllegalArgumentException("missing required argument: evidenceIds (array)");
+        }
+        java.util.List<String> out = new java.util.ArrayList<>();
+        arr.forEach(n -> out.add(n.asText()));
+        return out;
     }
 
     private java.util.List<io.github.vedmider.dylext.domain.model.SymbolSignal> parseSignals(JsonNode args) {
@@ -440,6 +462,19 @@ public class McpDispatcher {
         r.put("jsonrpc", "2.0");
         r.set("id", id == null ? null : id);
         r.set("result", result);
+        return r.toString();
+    }
+
+    private String toolError(JsonNode id, io.github.vedmider.dylext.domain.analysis.DylextToolException e) {
+        ObjectNode r = json.createObjectNode();
+        r.put("jsonrpc", "2.0");
+        r.set("id", id == null ? null : id);
+        ObjectNode err = r.putObject("error");
+        err.put("code", -32001);
+        err.put("message", e.getMessage());
+        ObjectNode data = err.putObject("data");
+        data.put("code", e.code());
+        data.put("recovery", e.recoveryHint());
         return r.toString();
     }
 

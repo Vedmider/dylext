@@ -49,6 +49,8 @@ class McpDispatcherTest {
             mock(io.github.vedmider.dylext.domain.port.in.SignalUseCase.class);
     private final io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotateUc =
             mock(io.github.vedmider.dylext.domain.port.in.AnnotateUseCase.class);
+    private final io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidenceUc =
+            mock(io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase.class);
     private McpDispatcher dispatcher;
     private final io.github.vedmider.dylext.application.ResponseCache cache =
             new io.github.vedmider.dylext.application.ResponseCache(true, 2000);
@@ -57,13 +59,14 @@ class McpDispatcherTest {
     void setup() {
         dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
-                new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc);
+                new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
+                getEvidenceUc);
         when(ledger.totals()).thenReturn(new Totals(3, 100, 400));
     }
 
     private McpDispatcher withCache() {
         return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
-                session, verify, catalog, true, cache, signalsUc, annotateUc);
+                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc);
     }
 
     private JsonNode handle(String req) throws Exception {
@@ -127,10 +130,27 @@ class McpDispatcherTest {
     }
 
     @Test
+    void toolExceptionMapsToStructuredErrorWithCanonicalCode() throws Exception {
+        when(getEvidenceUc.getEvidence(org.mockito.ArgumentMatchers.eq("missing"),
+                org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenThrow(new io.github.vedmider.dylext.domain.analysis.DylextToolException(
+                        io.github.vedmider.dylext.domain.analysis.ErrorCode.ANALYSIS_EXPIRED, "gone"));
+
+        JsonNode err = handle("""
+                {"jsonrpc":"2.0","id":60,"method":"tools/call",
+                 "params":{"name":"get_evidence","arguments":{"analysisId":"missing","evidenceIds":["e1"]}}}""")
+                .path("error");
+
+        assertThat(err.path("data").path("code").asText()).isEqualTo("ANALYSIS_EXPIRED");
+        assertThat(err.path("data").path("recovery").asText()).isNotBlank();
+    }
+
+    @Test
     void epochIsOmittedWhenDisabled() throws Exception {
         McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
-                new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc);
+                new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
+                getEvidenceUc);
         when(catalog.epochFor("r")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("r", "abc123"));
         when(dynamic.workingChanges(eq("r"), any())).thenReturn(List.of());
