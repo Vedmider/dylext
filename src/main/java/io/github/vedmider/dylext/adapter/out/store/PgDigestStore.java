@@ -84,7 +84,7 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public List<Symbol> symbolsInFile(String repo, String filePath) {
-        return jdbc.query("SELECT * FROM symbols WHERE repo=? AND file_path=? ORDER BY start_line",
+        return jdbc.query("SELECT * FROM symbols WHERE repo=? AND file_path=? ORDER BY start_line, id",
                 SYMBOL, repo, filePath);
     }
 

@@ -87,7 +87,8 @@ class SnapshotReadParityFromSpecIT {
             assertThat(snapshots.callersOf(s1.snapshotId(), hot)).hasSize(1);
             assertThat(snapshots.callersOf(s2.snapshotId(), hot)).isEqualTo(digests.callersOf(hot)).hasSize(2);
 
-            analyze.analyze(hot, 20, 0, Verbosity.COMPACT);
+            var env = analyze.analyze(hot, 20, 0, Verbosity.COMPACT);
+            assertThat(env.snapshotId()).isNull();
             Map<String, Object> row = awaitParity(hot);
             assertThat(row.get("outcome")).isEqualTo("match");
             assertThat(row.get("global_count")).isEqualTo(2);
@@ -117,6 +118,29 @@ class SnapshotReadParityFromSpecIT {
             Map<String, Object> row = awaitParity(hot, 2);
 
             assertThat(after).isEqualTo(before);
+            assertThat(row.get("outcome")).isEqualTo("mismatch");
+            assertThat(row.get("missing_sample").toString()).contains("A.java");
+        }
+    }
+
+    @Test
+    void parityComparesTheRolledUpImpactSoAMissingMemberCallerOfAClassIsAMismatch(@TempDir Path dir)
+            throws Exception {
+        String repo = "snapread3";
+        Files.writeString(dir.resolve("T.java"), "public class T { public static void hot() {} }\n");
+        Files.writeString(dir.resolve("A.java"), "public class A { void a() { T.hot(); } }\n");
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            commit(git, "one");
+            sync.sync(repo, dir.toString());
+            String classId = digests.symbolsInFile(repo, "T.java").stream().filter(s -> s.name().equals("T"))
+                    .findFirst().orElseThrow().id();
+            Snapshot s = snapshots.latestReady(repo).orElseThrow();
+            jdbc.update("DELETE FROM snapshot_edge_files WHERE snapshot_id = ? AND file_path = 'A.java'",
+                    s.snapshotId());
+
+            analyze.analyze(classId, 20, 0, Verbosity.COMPACT);
+
+            Map<String, Object> row = awaitParity(classId);
             assertThat(row.get("outcome")).isEqualTo("mismatch");
             assertThat(row.get("missing_sample").toString()).contains("A.java");
         }

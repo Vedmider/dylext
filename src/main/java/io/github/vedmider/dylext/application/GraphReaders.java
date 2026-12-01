@@ -1,0 +1,71 @@
+package io.github.vedmider.dylext.application;
+
+import io.github.vedmider.dylext.domain.model.Symbol;
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.GraphReader;
+import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
+import java.util.List;
+
+/** The two {@link GraphReader}s: the live index and one snapshot (specs/S2.6b). */
+public final class GraphReaders {
+
+    private GraphReaders() {}
+
+    public static GraphReader global(DigestStore store) {
+        return new GraphReader() {
+            @Override
+            public String snapshotId() {
+                return null;
+            }
+
+            @Override
+            public List<String> callersOf(String symbolId) {
+                return store.callersOf(symbolId);
+            }
+
+            @Override
+            public List<String> testsFor(String symbolId) {
+                return store.testsFor(symbolId);
+            }
+
+            @Override
+            public boolean hasAmbiguousCallers(String symbolId) {
+                return store.hasAmbiguousCallers(symbolId);
+            }
+
+            @Override
+            public List<String> symbolIdsInFile(String repo, String filePath) {
+                return store.symbolsInFile(repo, filePath).stream().map(Symbol::id).toList();
+            }
+        };
+    }
+
+    public static GraphReader snapshot(SnapshotStore snapshots, String snapshotId) {
+        return new GraphReader() {
+            @Override
+            public String snapshotId() {
+                return snapshotId;
+            }
+
+            @Override
+            public List<String> callersOf(String symbolId) {
+                return snapshots.callersOf(snapshotId, symbolId);
+            }
+
+            @Override
+            public List<String> testsFor(String symbolId) {
+                return snapshots.testsFor(snapshotId, symbolId);
+            }
+
+            @Override
+            public boolean hasAmbiguousCallers(String symbolId) {
+                return snapshots.hasAmbiguousCallers(snapshotId, symbolId);
+            }
+
+            @Override
+            public List<String> symbolIdsInFile(String repo, String filePath) {
+                return snapshots.symbolIdsInFile(snapshotId, filePath);
+            }
+        };
+    }
+}

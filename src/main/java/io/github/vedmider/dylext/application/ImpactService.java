@@ -36,6 +36,11 @@ public class ImpactService implements ImpactUseCase {
 
     @Override
     public Impact impactOf(String symbolId, int limit) {
+        return impactOf(symbolId, limit, GraphReaders.global(store));
+    }
+
+    @Override
+    public Impact impactOf(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         freshness.ensureFresh(repoOf(symbolId));
         Symbol sym = store.findSymbol(symbolId).orElse(null);
         io.github.vedmider.dylext.domain.model.CapabilityTier tier =
@@ -46,12 +51,22 @@ public class ImpactService implements ImpactUseCase {
             return new Impact(symbolId, List.of(), List.of(), false, note);
         }
         Impact impact = capToLimit(rankBySignal(sym != null && isAggregate(sym.kind())
-                ? aggregate(symbolId, sym)
-                : new Impact(symbolId, store.callersOf(symbolId), store.testsFor(symbolId),
-                        store.hasAmbiguousCallers(symbolId))), limit);
+                ? aggregate(symbolId, sym, graph)
+                : new Impact(symbolId, graph.callersOf(symbolId), graph.testsFor(symbolId),
+                        graph.hasAmbiguousCallers(symbolId))), limit);
         String served = String.join("\n", impact.callers()) + "\n" + String.join("\n", impact.tests());
         ledger.recordServed(null, "impact_of", served, wholeFilesOf(impact));
         return impact;
+    }
+
+    /** Callers and tests (rolled up over members for a type) read through {@code graph}; no side effects. */
+    public Set<String> blastRadius(String symbolId, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
+        Symbol sym = store.findSymbol(symbolId).orElse(null);
+        Impact i = sym != null && isAggregate(sym.kind()) ? aggregate(symbolId, sym, graph)
+                : new Impact(symbolId, graph.callersOf(symbolId), graph.testsFor(symbolId), false);
+        Set<String> out = new LinkedHashSet<>(i.callers());
+        out.addAll(i.tests());
+        return out;
     }
 
     /** Keep only the top {@code limit} callers (after ranking) for big blast radii; flags truncation. */
@@ -113,16 +128,16 @@ public class ImpactService implements ImpactUseCase {
     }
 
     /** A type has no direct call edges; roll its members' blast radius up, excluding internal members. */
-    private Impact aggregate(String classId, Symbol sym) {
+    private Impact aggregate(String classId, Symbol sym, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         String memberPrefix = classId + "#";
-        Set<String> callers = new LinkedHashSet<>(store.callersOf(classId));
-        Set<String> tests = new LinkedHashSet<>(store.testsFor(classId));
-        boolean ambiguous = store.hasAmbiguousCallers(classId);
-        for (Symbol member : store.symbolsInFile(sym.repo(), sym.filePath())) {
-            if (member.id().startsWith(memberPrefix)) {
-                callers.addAll(store.callersOf(member.id()));
-                tests.addAll(store.testsFor(member.id()));
-                ambiguous = ambiguous || store.hasAmbiguousCallers(member.id());
+        Set<String> callers = new LinkedHashSet<>(graph.callersOf(classId));
+        Set<String> tests = new LinkedHashSet<>(graph.testsFor(classId));
+        boolean ambiguous = graph.hasAmbiguousCallers(classId);
+        for (String member : graph.symbolIdsInFile(sym.repo(), sym.filePath())) {
+            if (member.startsWith(memberPrefix)) {
+                callers.addAll(graph.callersOf(member));
+                tests.addAll(graph.testsFor(member));
+                ambiguous = ambiguous || graph.hasAmbiguousCallers(member);
             }
         }
         callers.removeIf(id -> id.startsWith(memberPrefix) || id.equals(classId));

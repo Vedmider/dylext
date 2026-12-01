@@ -87,6 +87,21 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         this.activity = activity;
     }
 
+    private SnapshotResolver snapshotReads;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshotReads(SnapshotResolver snapshotReads) {
+        this.snapshotReads = snapshotReads;
+    }
+
+    private io.github.vedmider.dylext.domain.port.out.GraphReader graphFor(String repo, String commit) {
+        return snapshotReads == null ? null : snapshotReads.readerFor(repo, commit);
+    }
+
+    private Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
+        return graph == null ? impact.impactOf(id, limit) : impact.impactOf(id, limit, graph);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
         metricsRecorder.use(store);
@@ -108,7 +123,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
         int budget = Math.max(tokenBudget, 0);
 
-        Impact im = impact.impactOf(symbolId, 0);
+        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
+        String snapshotId = graph == null ? null : graph.snapshotId();
+        Impact im = impactVia(graph, symbolId, 0);
         Set<String> testIds = new LinkedHashSet<>(im.tests());
         List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
         List<String> tests = List.copyOf(testIds);
@@ -146,7 +163,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                     : (!omitted.isEmpty() || ran.status() != AnalysisStatus.COMPLETE)
                             ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
-                    .repoRevision(epoch.commit()).status(status)
+                    .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new ExplainSymbolPayload(facts.facts(verbosity == Verbosity.FULL ? targetUri : null),
                             callers.size(), tests.size(), callees.size(), otherCalls,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))

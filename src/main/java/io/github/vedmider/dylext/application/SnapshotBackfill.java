@@ -38,7 +38,7 @@ public class SnapshotBackfill implements ApplicationRunner {
         int adopted = 0;
         for (DigestStore.RepoRow r : digests.listRepos()) {
             try {
-                snapshots.dropReadyWithoutSymbols(r.repo());
+                snapshots.dropIncompleteReady(r.repo());
                 if (r.cursor() != null && snapshots.backfill(r.repo(), r.cursor())) {
                     adopted++;
                 }

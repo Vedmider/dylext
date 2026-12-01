@@ -89,6 +89,21 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         this.activity = activity;
     }
 
+    private SnapshotResolver snapshotReads;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshotReads(SnapshotResolver snapshotReads) {
+        this.snapshotReads = snapshotReads;
+    }
+
+    private io.github.vedmider.dylext.domain.port.out.GraphReader graphFor(String repo, String commit) {
+        return snapshotReads == null ? null : snapshotReads.readerFor(repo, commit);
+    }
+
+    private ImpactUseCase.Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
+        return graph == null ? impact.impactOf(id, limit) : impact.impactOf(id, limit, graph);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
         metricsRecorder.use(store);
@@ -111,10 +126,12 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         int budget = Math.max(tokenBudget, 0);
         List<SymbolDigest> targets = retrieve.searchSymbols(repo, query, k);
 
+        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
+        String snapshotId = graph == null ? null : graph.snapshotId();
         List<WorkflowStep> steps = new ArrayList<>();
         for (SymbolDigest t : targets) {
             steps.add(new WorkflowStep("impact:" + t.id(), Limitation.INDEX_PARTIAL,
-                    () -> impactEvidence(t.id(), epoch.commit())));
+                    () -> impactEvidence(graph, t.id(), epoch.commit())));
         }
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(
                 repo, epoch.commit(), WORKFLOW, budget, timeout, steps));
@@ -126,7 +143,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : !omitted.isEmpty() ? AnalysisStatus.PARTIAL : ran.status();
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
-                    .repoRevision(epoch.commit()).status(status)
+                    .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new PrepareContextPayload(targets,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(ran.limitations())
@@ -163,8 +180,9 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         return out;
     }
 
-    private List<Evidence> impactEvidence(String targetId, String revision) {
-        ImpactUseCase.Impact im = impact.impactOf(targetId, PER_TARGET_LIMIT);
+    private List<Evidence> impactEvidence(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String targetId,
+                                          String revision) {
+        ImpactUseCase.Impact im = impactVia(graph, targetId, PER_TARGET_LIMIT);
         List<Evidence> out = new ArrayList<>();
         for (String id : cap(im.callers())) {
             out.add(assembler.draft(id, EvidenceCategory.CALLER, revision));

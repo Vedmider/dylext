@@ -32,30 +32,41 @@ public class SnapshotParityCheck {
     private final boolean shadow;
     private final double sample;
     private final Executor executor;
+    private final SnapshotResolver resolver;
+    private final java.util.function.BiFunction<String, io.github.vedmider.dylext.domain.port.out.GraphReader,
+            Set<String>> blastRadius;
 
     @Autowired
     public SnapshotParityCheck(SnapshotStore snapshots, DigestStore digests, MeterRegistry meters,
+                               ImpactService impact,
                                @Value("${dylext.snapshots.read:off}") String mode,
                                @Value("${dylext.snapshots.parity-sample:1.0}") double sample) {
         this(snapshots, digests, meters, mode, sample, Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "dylext-snapshot-parity");
             t.setDaemon(true);
             return t;
-        }));
+        }), impact::blastRadius);
     }
 
     SnapshotParityCheck(SnapshotStore snapshots, DigestStore digests, MeterRegistry meters, String mode,
                         double sample, Executor executor) {
-        if (!"off".equals(mode) && !"shadow".equals(mode)) {
-            throw new IllegalArgumentException("dylext.snapshots.read must be off|shadow, was: " + mode);
-        }
+        this(snapshots, digests, meters, mode, sample, executor, (id, graph) -> new LinkedHashSet<>(graph.callersOf(id)));
+    }
+
+    SnapshotParityCheck(SnapshotStore snapshots, DigestStore digests, MeterRegistry meters, String mode,
+                        double sample, Executor executor,
+                        java.util.function.BiFunction<String, io.github.vedmider.dylext.domain.port.out.GraphReader,
+                                Set<String>> blastRadius) {
+        this.blastRadius = blastRadius;
+        SnapshotResolver.Mode parsed = SnapshotResolver.parse(mode);
         if (sample < 0 || sample > 1) {
             throw new IllegalArgumentException("dylext.snapshots.parity-sample must be in [0,1], was: " + sample);
         }
         this.snapshots = snapshots;
         this.digests = digests;
         this.meters = meters;
-        this.shadow = "shadow".equals(mode);
+        this.shadow = parsed != SnapshotResolver.Mode.OFF;
+        this.resolver = new SnapshotResolver(snapshots, digests, mode);
         this.sample = sample;
         this.executor = executor;
     }
@@ -69,17 +80,14 @@ public class SnapshotParityCheck {
 
     private ParityResult compare(String analysisId, String repo, String epochCommit, String symbolId) {
         try {
-            Optional<Snapshot> ready = snapshots.latestReady(repo);
-            Optional<Snapshot> latest = snapshots.latest(repo);
-            boolean newerBuilding = latest.isPresent() && latest.get().status() == Snapshot.Status.BUILDING
-                    && (ready.isEmpty() || latest.get().updatedAt().isAfter(ready.get().updatedAt()));
-            if (ready.isEmpty() || !ready.get().baseRevision().equals(epochCommit) || newerBuilding) {
-                return new ParityResult(analysisId, repo, symbolId, ready.map(Snapshot::snapshotId).orElse(null),
-                        "lag", 0, 0, null, null);
+            Optional<Snapshot> ready = resolver.comparable(repo, epochCommit);
+            if (ready.isEmpty()) {
+                return new ParityResult(analysisId, repo, symbolId, snapshots.latestReady(repo)
+                        .map(Snapshot::snapshotId).orElse(null), "lag", 0, 0, null, null);
             }
             String sid = ready.get().snapshotId();
-            Set<String> global = new LinkedHashSet<>(digests.callersOf(symbolId));
-            Set<String> snap = new LinkedHashSet<>(snapshots.callersOf(sid, symbolId));
+            Set<String> global = blastRadius.apply(symbolId, GraphReaders.global(digests));
+            Set<String> snap = blastRadius.apply(symbolId, GraphReaders.snapshot(snapshots, sid));
             List<String> missing = diff(global, snap);
             List<String> extra = diff(snap, global);
             String outcome = missing.isEmpty() && extra.isEmpty() ? "match" : "mismatch";

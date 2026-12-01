@@ -13,7 +13,8 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
                                AnalysisStatus status, Object payload, int tokensUsed,
                                @JsonInclude(JsonInclude.Include.NON_DEFAULT) int tokenBudget,
                                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<OmittedEntry> omitted,
-                               @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Limitation> limitations) {
+                               @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Limitation> limitations,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) String snapshotId) {
 
     public AnalysisEnvelope {
         Objects.requireNonNull(analysisId, "analysisId");
@@ -38,6 +39,13 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         return List.copyOf(out);
     }
 
+    /** Pre-S2.6 shape: no snapshot recorded. */
+    public AnalysisEnvelope(String analysisId, String repoId, String repoRevision, AnalysisStatus status,
+                            Object payload, int tokensUsed, int tokenBudget, List<OmittedEntry> omitted,
+                            List<Limitation> limitations) {
+        this(analysisId, repoId, repoRevision, status, payload, tokensUsed, tokenBudget, omitted, limitations, null);
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -52,6 +60,7 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         private int tokenBudget;
         private List<OmittedEntry> omitted;
         private List<Limitation> limitations;
+        private String snapshotId;
 
         public Builder analysisId(String v) { this.analysisId = v; return this; }
         public Builder repoId(String v) { this.repoId = v; return this; }
@@ -62,11 +71,12 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         public Builder tokenBudget(int v) { this.tokenBudget = v; return this; }
         public Builder omitted(List<OmittedEntry> v) { this.omitted = v; return this; }
         public Builder limitations(List<Limitation> v) { this.limitations = v; return this; }
+        public Builder snapshotId(String v) { this.snapshotId = v; return this; }
 
         public AnalysisEnvelope build() {
             String id = analysisId != null ? analysisId : UuidV7.generate().toString();
             return new AnalysisEnvelope(id, repoId, repoRevision, status, payload,
-                    tokensUsed, tokenBudget, omitted, limitations);
+                    tokensUsed, tokenBudget, omitted, limitations, snapshotId);
         }
     }
 }

@@ -61,7 +61,24 @@ public class PgSnapshotStore implements SnapshotStore {
         copyManifest(snapshotId, s.repo());
     }
 
+    private void captured(String snapshotId, int bit) {
+        jdbc.update("UPDATE snapshots SET captured = captured | ? WHERE snapshot_id = ?", bit, snapshotId);
+    }
+
+    @Override
+    public boolean isComplete(String snapshotId) {
+        Integer c = jdbc.query("SELECT captured FROM snapshots WHERE snapshot_id = ?", (rs, i) -> rs.getInt(1),
+                snapshotId).stream().findFirst().orElse(0);
+        return c == COMPLETE;
+    }
+
+    private static final int FILES = 1;
+    private static final int SYMBOLS = 2;
+    private static final int EDGES = 4;
+    private static final int COMPLETE = FILES | SYMBOLS | EDGES;
+
     private void copyManifest(String snapshotId, String repo) {
+        captured(snapshotId, FILES);
         jdbc.update("DELETE FROM files WHERE snapshot_id = ?", snapshotId);
         jdbc.update("""
                 INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status)
@@ -100,6 +117,7 @@ public class PgSnapshotStore implements SnapshotStore {
         }
         String parentId = parent.get().snapshotId();
         String[] paths = changedPaths.toArray(String[]::new);
+        captured(snapshotId, FILES | SYMBOLS);
         jdbc.update("DELETE FROM files WHERE snapshot_id = ?", snapshotId);
         jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status) "
                 + "SELECT ?, repo_path, language, content_hash, parse_status FROM files "
@@ -132,6 +150,7 @@ public class PgSnapshotStore implements SnapshotStore {
             + "kind COLLATE \"C\", dst_arity, dst_recv COLLATE \"C\", dst_param_types COLLATE \"C\", ambiguous";
 
     private void copyEdges(String snapshotId, String repo) {
+        captured(snapshotId, EDGES);
         jdbc.update("DELETE FROM snapshot_edge_files WHERE snapshot_id = ?", snapshotId);
         jdbc.update("""
                 WITH h AS (
@@ -179,6 +198,7 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     private void copySymbols(String snapshotId, String repo) {
+        captured(snapshotId, SYMBOLS);
         jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", snapshotId);
         insertSymbols(snapshotId, repo, null);
     }
@@ -259,13 +279,10 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
-    public int dropReadyWithoutSymbols(String repo) {
-        return jdbc.update("""
-                DELETE FROM snapshots s WHERE s.repo = ? AND s.status = 'READY'
-                  AND NOT EXISTS (SELECT 1 FROM snapshot_symbols m WHERE m.snapshot_id = s.snapshot_id)
-                  AND EXISTS (SELECT 1 FROM symbols y WHERE y.repo = s.repo)
-                """, repo);
+    public int dropIncompleteReady(String repo) {
+        return jdbc.update("DELETE FROM snapshots WHERE repo = ? AND status = 'READY' AND captured <> ?", repo, COMPLETE);
     }
+
 
     @Override
     @org.springframework.transaction.annotation.Transactional
@@ -342,9 +359,31 @@ public class PgSnapshotStore implements SnapshotStore {
 
     @Override
     public List<String> callersOf(String snapshotId, String symbolId) {
-        return jdbc.queryForList("SELECT DISTINCT x.src_id COLLATE \"C\" AS src FROM snapshot_edge_files f "
-                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? ORDER BY src",
-                String.class, snapshotId, symbolId);
+        return jdbc.queryForList("SELECT DISTINCT x.src_id FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "ORDER BY x.src_id", String.class, snapshotId, symbolId);
+    }
+
+    @Override
+    public List<String> testsFor(String snapshotId, String symbolId) {
+        return jdbc.queryForList("SELECT DISTINCT x.src_id FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND lower(f.file_path) LIKE '%test%' ORDER BY x.src_id", String.class, snapshotId, symbolId);
+    }
+
+    @Override
+    public boolean hasAmbiguousCallers(String snapshotId, String symbolId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.ambiguous)", Boolean.class, snapshotId, symbolId));
+    }
+
+    @Override
+    public List<String> symbolIdsInFile(String snapshotId, String filePath) {
+        return jdbc.queryForList("SELECT m.symbol_id FROM snapshot_symbols m JOIN symbol_versions v "
+                + "ON v.symbol_id = m.symbol_id AND v.version_hash = m.version_hash "
+                + "WHERE m.snapshot_id = ? AND m.file_path = ? ORDER BY v.start_line, m.symbol_id",
+                String.class, snapshotId, filePath);
     }
 
     @Override

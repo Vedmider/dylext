@@ -8,6 +8,11 @@ public interface ImpactUseCase {
     /** @param limit max callers to return (after ranking); <= 0 means unlimited. */
     Impact impactOf(String symbolId, int limit);
 
+    /** Same, with the call graph read through {@code graph} (live index or a snapshot). */
+    default Impact impactOf(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
+        return impactOf(symbolId, limit);
+    }
+
     default Impact impactOf(String symbolId) {
         return impactOf(symbolId, 0);
     }

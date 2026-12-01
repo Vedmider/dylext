@@ -231,14 +231,19 @@ class SnapshotSymbolsFromSpecIT {
         String repo = "snapkeep-" + UUID.randomUUID();
         insertSymbol(repo, "A.java", "one", "sig");
         Snapshot ok = snapshots.begin(repo, "aaa111", null);
+        snapshots.captureFiles(ok.snapshotId());
         snapshots.captureSymbols(ok.snapshotId());
+        snapshots.captureEdges(ok.snapshotId());
         snapshots.markReady(ok.snapshotId());
         String empty = "snapempty-" + UUID.randomUUID();
         Snapshot e = snapshots.begin(empty, "aaa111", null);
+        snapshots.captureFiles(e.snapshotId());
+        snapshots.captureSymbols(e.snapshotId());
+        snapshots.captureEdges(e.snapshotId());
         snapshots.markReady(e.snapshotId());
 
-        assertThat(snapshots.dropReadyWithoutSymbols(repo)).isZero();
-        assertThat(snapshots.dropReadyWithoutSymbols(empty)).isZero();
+        assertThat(snapshots.dropIncompleteReady(repo)).isZero();
+        assertThat(snapshots.dropIncompleteReady(empty)).isZero();
 
         assertThat(snapshots.find(ok.snapshotId())).isPresent();
         assertThat(snapshots.find(e.snapshotId())).isPresent();

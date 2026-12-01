@@ -49,8 +49,11 @@ public interface SnapshotStore {
      */
     boolean captureIncremental(String snapshotId, java.util.Collection<String> changedPaths);
 
-    /** Deletes READY snapshots of a repo that has symbols but no recorded membership (pre-V13 leftovers). */
-    int dropReadyWithoutSymbols(String repo);
+    /** Deletes READY snapshots that lack part of the current capture (files, symbols or edges; older schema). */
+    int dropIncompleteReady(String repo);
+
+    /** True when files, symbols and edges were all captured; only such snapshots may answer reads. */
+    boolean isComplete(String snapshotId);
 
     /** Records the repo's current (resolved) edges as content-addressed per-file sets; BUILDING only. */
     void captureEdges(String snapshotId);
@@ -67,4 +70,10 @@ public interface SnapshotStore {
 
     /** As {@link #captureIncremental(String, java.util.Collection)} against an explicit READY parent (null: full). */
     boolean captureIncremental(String snapshotId, String parentSnapshotId, java.util.Collection<String> changedPaths);
+
+    List<String> testsFor(String snapshotId, String symbolId);
+
+    boolean hasAmbiguousCallers(String snapshotId, String symbolId);
+
+    List<String> symbolIdsInFile(String snapshotId, String filePath);
 }

@@ -49,6 +49,7 @@ class SnapshotParityCheckFromSpecTest {
         when(snapshots.latestReady("r")).thenReturn(Optional.of(ready));
         when(snapshots.latest("r")).thenReturn(Optional.of(ready));
         when(digests.callersOf(SYM)).thenReturn(List.of("r:B.java:B#b()", "r:C.java:C#c()"));
+        when(snapshots.isComplete(anyString())).thenReturn(true);
     }
 
     @Test
@@ -85,6 +86,7 @@ class SnapshotParityCheckFromSpecTest {
         org.mockito.Mockito.reset(snapshots);
         when(snapshots.latestReady("r")).thenReturn(Optional.of(snap("s1", "abc", Snapshot.Status.READY, 10)));
         when(snapshots.latest("r")).thenReturn(Optional.of(snap("s2", "abc", Snapshot.Status.BUILDING, 20)));
+        when(snapshots.isComplete(anyString())).thenReturn(true);
         check("shadow", 1.0).afterAnalyze("A-2", "r", "abc", SYM);
         assertThat(recorded().outcome()).isEqualTo("lag");
         verify(snapshots, never()).callersOf(anyString(), anyString());
@@ -110,7 +112,7 @@ class SnapshotParityCheckFromSpecTest {
 
     @Test
     void anInvalidModeOrSampleIsRejected() {
-        assertThatThrownBy(() -> check("on", 1.0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> check("bogus", 1.0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> check("shadow", 1.5)).isInstanceOf(IllegalArgumentException.class);
     }
 }
