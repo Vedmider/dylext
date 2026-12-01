@@ -208,6 +208,12 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<String> incomingCertainties(String symbolId) {
+        return jdbc.queryForList("SELECT DISTINCT impact_certainty FROM edges WHERE dst_id = ? "
+                + "AND impact_certainty IS NOT NULL", String.class, symbolId);
+    }
+
+    @Override
     public java.util.Map<String, String> urisForIds(java.util.Collection<String> symbolIds) {
         java.util.Map<String, String> out = new java.util.HashMap<>();
         if (symbolIds.isEmpty()) {
@@ -301,6 +307,11 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public void resolvePendingEdges(String repo) {
+        resolveByMode(repo);
+        classifyEdges(repo);
+    }
+
+    private void resolveByMode(String repo) {
         if ("name".equalsIgnoreCase(resolveMode)) {
             jdbc.update("""
                     UPDATE edges e SET dst_id = s.id
@@ -337,6 +348,40 @@ public class PgDigestStore implements DigestStore {
      * exact overload when they match exactly one (A); an un-splittable same-arity tie fans out to all tied
      * candidates, each marked {@code ambiguous} (C) — so a real caller is never dropped as "missing".
      */
+    /**
+     * Assigns the four relationship dimensions (specs/S2.8) to edges that are new or whose binding changed since they
+     * were classified (bound <-> unbound), so the cost follows the changed edges, not the repo size.
+     */
+    @Override
+    public void classifyEdges(String repo) {
+        jdbc.update("""
+                UPDATE edges e SET edge_type = 'CALLS', provider = 'dylext_ast', provider_version = ?,
+                    resolution_status = k.status,
+                    impact_certainty = CASE WHEN k.status LIKE 'unresolved%' THEN 'speculative'
+                        WHEN k.status = 'resolved_interface' OR e.ambiguous THEN 'potential' ELSE 'direct' END,
+                    confidence = CASE WHEN k.status LIKE 'unresolved%' THEN 0.2
+                        WHEN k.status = 'resolved_interface' THEN 0.6 WHEN e.ambiguous THEN 0.5 ELSE 1.0 END
+                FROM (SELECT e2.id, CASE
+                        WHEN e2.dst_id IS NOT NULL AND (d.kind = 'INTERFACE' OR o.kind = 'INTERFACE'
+                             OR EXISTS (SELECT 1 FROM symbols r WHERE r.repo = e2.repo AND r.kind = 'INTERFACE'
+                                        AND r.name = regexp_replace(e2.dst_recv, '^.*[.]', '')))
+                            THEN 'resolved_interface'
+                        WHEN e2.dst_id IS NOT NULL THEN 'resolved_concrete'
+                        WHEN e2.dst_recv IS NOT NULL AND e2.dst_recv <> 'this' AND NOT EXISTS (
+                             SELECT 1 FROM symbols r WHERE r.repo = e2.repo
+                               AND r.kind IN ('CLASS','INTERFACE','ENUM','RECORD')
+                               AND r.name = regexp_replace(e2.dst_recv, '^.*[.]', ''))
+                            THEN 'unresolved_external'
+                        ELSE 'unresolved_dynamic' END AS status
+                      FROM edges e2
+                      LEFT JOIN symbols d ON d.id = e2.dst_id
+                      LEFT JOIN symbols o ON o.id = regexp_replace(e2.dst_id, '#[^#]*$', '')
+                      WHERE e2.repo = ? AND (e2.resolution_status IS NULL
+                            OR (e2.dst_id IS NULL) <> (e2.resolution_status LIKE 'unresolved%'))) k
+                WHERE k.id = e.id
+                """, "gen-" + io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT, repo);
+    }
+
     private void resolveTypeAware(String repo) {
         List<PendingEdge> pending = jdbc.query(
                 "SELECT e.id, e.dst_name, e.dst_arity, e.dst_param_types, e.dst_recv, s.language, s.symbol_path "

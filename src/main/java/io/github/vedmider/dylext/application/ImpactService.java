@@ -59,6 +59,26 @@ public class ImpactService implements ImpactUseCase {
         return impact;
     }
 
+    @Override
+    public String worstIncomingCertainty(String symbolId,
+                                         io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        io.github.vedmider.dylext.domain.port.out.GraphReader graph =
+                graphOrNull == null ? GraphReaders.global(store) : graphOrNull;
+        Symbol sym = store.findSymbol(symbolId).orElse(null);
+        java.util.List<String> ids = new java.util.ArrayList<>(List.of(symbolId));
+        if (sym != null && isAggregate(sym.kind())) {
+            graph.symbolIdsInFile(sym.repo(), sym.filePath()).stream()
+                    .filter(m -> m.startsWith(symbolId + "#")).forEach(ids::add);
+        }
+        String worst = null;
+        for (String id : ids) {
+            for (String c : graph.incomingCertainties(id)) {
+                worst = io.github.vedmider.dylext.domain.analysis.RelationshipProjection.worst(worst, c);
+            }
+        }
+        return worst;
+    }
+
     /** Callers and tests (rolled up over members for a type) read through {@code graph}; no side effects. */
     public Set<String> blastRadius(String symbolId, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         Symbol sym = store.findSymbol(symbolId).orElse(null);

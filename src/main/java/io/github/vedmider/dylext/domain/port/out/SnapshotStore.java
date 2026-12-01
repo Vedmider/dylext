@@ -76,4 +76,6 @@ public interface SnapshotStore {
     boolean hasAmbiguousCallers(String snapshotId, String symbolId);
 
     List<String> symbolIdsInFile(String snapshotId, String filePath);
+
+    List<String> incomingCertainties(String snapshotId, String symbolId);
 }

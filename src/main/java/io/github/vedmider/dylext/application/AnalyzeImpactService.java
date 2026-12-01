@@ -164,8 +164,10 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         }
 
         List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
-        ImpactCertainty certainty = im.ambiguousOverload()
-                ? ImpactCertainty.POTENTIAL_IMPACT : ImpactCertainty.CONFIRMED;
+        String worst = impact.worstIncomingCertainty(symbolId, graph);
+        ImpactCertainty certainty = im.ambiguousOverload() ? ImpactCertainty.POTENTIAL_IMPACT
+                : worst == null ? ImpactCertainty.CONFIRMED
+                : io.github.vedmider.dylext.domain.analysis.RelationshipProjection.certainty(worst);
         String targetUri = SymbolUri.fromId(symbolId);
         Set<Limitation> base = new LinkedHashSet<>(ran.limitations());
         if (im.ambiguousOverload()) {

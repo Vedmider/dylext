@@ -75,7 +75,8 @@ public class PgSnapshotStore implements SnapshotStore {
     private static final int FILES = 1;
     private static final int SYMBOLS = 2;
     private static final int EDGES = 4;
-    private static final int COMPLETE = FILES | SYMBOLS | EDGES;
+    private static final int EDGE_DIMENSIONS = 8;
+    private static final int COMPLETE = FILES | SYMBOLS | EDGES | EDGE_DIMENSIONS;
 
     private void copyManifest(String snapshotId, String repo) {
         captured(snapshotId, FILES);
@@ -150,14 +151,17 @@ public class PgSnapshotStore implements SnapshotStore {
             + "kind COLLATE \"C\", dst_arity, dst_recv COLLATE \"C\", dst_param_types COLLATE \"C\", ambiguous";
 
     private void copyEdges(String snapshotId, String repo) {
-        captured(snapshotId, EDGES);
+        captured(snapshotId, EDGES | EDGE_DIMENSIONS);
         jdbc.update("DELETE FROM snapshot_edge_files WHERE snapshot_id = ?", snapshotId);
         jdbc.update("""
                 WITH h AS (
                     SELECT y.file_path AS fp,
                            md5(string_agg(concat_ws(E'\\x1f', e.src_id, e.dst_name, e.kind, COALESCE(e.dst_id, '<null>'),
                                COALESCE(e.dst_arity::text, '<null>'), COALESCE(e.dst_recv, '<null>'),
-                               COALESCE(e.dst_param_types, '<null>'), e.ambiguous::text), E'\\x1e'
+                               COALESCE(e.dst_param_types, '<null>'), e.ambiguous::text, e.edge_type,
+                               COALESCE(e.resolution_status, '<null>'), COALESCE(e.impact_certainty, '<null>'),
+                               e.provider, COALESCE(e.provider_version, '<null>'),
+                               COALESCE(e.confidence::text, '<null>')), E'\\x1e'
                                ORDER BY""" + " " + qualified("e.") + """
                            )) AS sh
                     FROM edges e JOIN symbols y ON y.id = e.src_id WHERE e.repo = ? GROUP BY y.file_path),
@@ -165,10 +169,12 @@ public class PgSnapshotStore implements SnapshotStore {
                           SELECT 1 FROM edge_sets x WHERE x.set_hash = h.sh AND x.ord = 1)),
                 ins AS (
                     INSERT INTO edge_sets (set_hash, ord, src_id, dst_name, kind, dst_id, dst_arity, dst_recv,
-                                           dst_param_types, ambiguous)
+                                           dst_param_types, ambiguous, edge_type, resolution_status,
+                                           impact_certainty, provider, provider_version, confidence)
                     SELECT n.sh, row_number() OVER (PARTITION BY n.fp ORDER BY""" + " " + qualified("e.") + """
                            ), e.src_id, e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv, e.dst_param_types,
-                           e.ambiguous
+                           e.ambiguous, e.edge_type, e.resolution_status, e.impact_certainty, e.provider,
+                           e.provider_version, e.confidence
                     FROM edges e JOIN symbols y ON y.id = e.src_id JOIN n ON n.fp = y.file_path WHERE e.repo = ?
                     ON CONFLICT (set_hash, ord) DO NOTHING)
                 INSERT INTO snapshot_edge_files (snapshot_id, file_path, set_hash) SELECT ?, fp, sh FROM h
@@ -362,6 +368,13 @@ public class PgSnapshotStore implements SnapshotStore {
         return jdbc.queryForList("SELECT DISTINCT x.src_id FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
                 + "ORDER BY x.src_id", String.class, snapshotId, symbolId);
+    }
+
+    @Override
+    public List<String> incomingCertainties(String snapshotId, String symbolId) {
+        return jdbc.queryForList("SELECT DISTINCT x.impact_certainty FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.impact_certainty IS NOT NULL", String.class, snapshotId, symbolId);
     }
 
     @Override

@@ -37,6 +37,11 @@ public final class GraphReaders {
             public List<String> symbolIdsInFile(String repo, String filePath) {
                 return store.symbolsInFile(repo, filePath).stream().map(Symbol::id).toList();
             }
+
+            @Override
+            public List<String> incomingCertainties(String symbolId) {
+                return store.incomingCertainties(symbolId);
+            }
         };
     }
 
@@ -65,6 +70,11 @@ public final class GraphReaders {
             @Override
             public List<String> symbolIdsInFile(String repo, String filePath) {
                 return snapshots.symbolIdsInFile(snapshotId, filePath);
+            }
+
+            @Override
+            public List<String> incomingCertainties(String symbolId) {
+                return snapshots.incomingCertainties(snapshotId, symbolId);
             }
         };
     }

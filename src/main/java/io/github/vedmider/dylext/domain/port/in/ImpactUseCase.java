@@ -8,6 +8,11 @@ public interface ImpactUseCase {
     /** @param limit max callers to return (after ranking); <= 0 means unlimited. */
     Impact impactOf(String symbolId, int limit);
 
+    /** Worst impact_certainty of the edges into the symbol (and its members, for a type); null when none. */
+    default String worstIncomingCertainty(String symbolId, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
+        return null;
+    }
+
     /** Same, with the call graph read through {@code graph} (live index or a snapshot). */
     default Impact impactOf(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         return impactOf(symbolId, limit);

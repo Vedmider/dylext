@@ -75,6 +75,14 @@ public interface DigestStore {
 
     Optional<String> repoCursor(String repo);
 
+    /** Assigns the relationship dimensions to unclassified or re-bound edges of the repo (specs/S2.8). */
+    default void classifyEdges(String repo) {
+    }
+
+    default List<String> incomingCertainties(String symbolId) {
+        return List.of();
+    }
+
     /** Legacy id of the symbol stored under this canonical {@code repo://} URI (specs/S2.7). */
     default Optional<String> idForUri(String symbolUri) {
         return Optional.empty();

@@ -15,4 +15,9 @@ public interface GraphReader {
     boolean hasAmbiguousCallers(String symbolId);
 
     List<String> symbolIdsInFile(String repo, String filePath);
+
+    /** Distinct {@code impact_certainty} values of the edges bound to {@code symbolId} (specs/S2.8). */
+    default java.util.List<String> incomingCertainties(String symbolId) {
+        return java.util.List.of();
+    }
 }
