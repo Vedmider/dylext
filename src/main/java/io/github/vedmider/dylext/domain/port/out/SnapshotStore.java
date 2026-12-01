@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.domain.port.out;
 
 import io.github.vedmider.dylext.domain.model.FileRow;
 import io.github.vedmider.dylext.domain.model.Snapshot;
+import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,4 +33,11 @@ public interface SnapshotStore {
 
     /** Creates a READY snapshot with a captured manifest if the repo has none; true when it created one. */
     boolean backfill(String repo, String baseRevision);
+
+    /** Records the repo's current symbols as this snapshot's membership (immutable versions); BUILDING only. */
+    void captureSymbols(String snapshotId);
+
+    List<SnapshotSymbol> symbols(String snapshotId);
+
+    Optional<SnapshotSymbol> symbol(String snapshotId, String symbolId);
 }

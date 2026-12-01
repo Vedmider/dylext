@@ -57,6 +57,7 @@ public class SnapshotRecorder {
             try {
                 if (ok) {
                     store.captureFiles(s);
+                    store.captureSymbols(s);
                     store.markReady(s);
                 } else {
                     store.markFailed(s);

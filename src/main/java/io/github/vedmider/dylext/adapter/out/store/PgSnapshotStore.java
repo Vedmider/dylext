@@ -3,6 +3,7 @@ package io.github.vedmider.dylext.adapter.out.store;
 import io.github.vedmider.dylext.domain.analysis.UuidV7;
 import io.github.vedmider.dylext.domain.model.FileRow;
 import io.github.vedmider.dylext.domain.model.Snapshot;
+import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
 import io.github.vedmider.dylext.domain.model.Snapshot.Status;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import java.sql.ResultSet;
@@ -69,6 +70,60 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    public void captureSymbols(String snapshotId) {
+        Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
+        if (s.status() != Status.BUILDING) {
+            throw new IllegalStateException("snapshot " + snapshotId + " is " + s.status() + ", not BUILDING");
+        }
+        copySymbols(snapshotId, s.repo());
+    }
+
+    private void copySymbols(String snapshotId, String repo) {
+        jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", snapshotId);
+        jdbc.update("""
+                WITH cur AS (
+                    SELECT s.id, s.repo, s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
+                           s.doc_first_line, s.start_line, s.end_line, s.content_hash, s.arity,
+                           COALESCE(k.skeleton_text, '') AS skeleton_text, COALESCE(k.token_count, 0) AS token_count,
+                           md5(concat_ws(E'\\x1f', s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
+                               s.doc_first_line, s.start_line, s.end_line, s.content_hash, COALESCE(s.arity, -1),
+                               COALESCE(k.skeleton_text, ''), COALESCE(k.token_count, 0))) AS vh
+                    FROM symbols s LEFT JOIN skeletons k ON k.symbol_id = s.id WHERE s.repo = ?),
+                ins AS (
+                    INSERT INTO symbol_versions (symbol_id, version_hash, repo, file_path, language, kind, name,
+                           symbol_path, signature, doc_first_line, start_line, end_line, content_hash, arity,
+                           skeleton_text, token_count)
+                    SELECT id, vh, repo, file_path, language, kind, name, symbol_path, signature, doc_first_line,
+                           start_line, end_line, content_hash, arity, skeleton_text, token_count FROM cur
+                    ON CONFLICT (symbol_id, version_hash) DO NOTHING)
+                INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash) SELECT ?, id, vh FROM cur
+                """, repo, snapshotId);
+    }
+
+    private static final String SYMBOL_COLS = "v.symbol_id, v.repo, v.file_path, v.language, v.kind, v.name, "
+            + "v.symbol_path, v.signature, v.doc_first_line, v.start_line, v.end_line, v.content_hash, "
+            + "v.skeleton_text, v.token_count";
+    private static final RowMapper<SnapshotSymbol> SYMBOL_MAPPER = (rs, i) -> new SnapshotSymbol(
+            rs.getString("symbol_id"), rs.getString("repo"), rs.getString("file_path"), rs.getString("language"),
+            rs.getString("kind"), rs.getString("name"), rs.getString("symbol_path"), rs.getString("signature"),
+            rs.getString("doc_first_line"), rs.getInt("start_line"), rs.getInt("end_line"),
+            rs.getString("content_hash"), rs.getString("skeleton_text"), rs.getInt("token_count"));
+
+    @Override
+    public List<SnapshotSymbol> symbols(String snapshotId) {
+        return jdbc.query("SELECT " + SYMBOL_COLS + " FROM snapshot_symbols m JOIN symbol_versions v "
+                + "ON v.symbol_id = m.symbol_id AND v.version_hash = m.version_hash WHERE m.snapshot_id = ? "
+                + "ORDER BY v.symbol_id", SYMBOL_MAPPER, snapshotId);
+    }
+
+    @Override
+    public Optional<SnapshotSymbol> symbol(String snapshotId, String symbolId) {
+        return jdbc.query("SELECT " + SYMBOL_COLS + " FROM snapshot_symbols m JOIN symbol_versions v "
+                + "ON v.symbol_id = m.symbol_id AND v.version_hash = m.version_hash WHERE m.snapshot_id = ? "
+                + "AND m.symbol_id = ?", SYMBOL_MAPPER, snapshotId, symbolId).stream().findFirst();
+    }
+
+    @Override
     public List<FileRow> files(String snapshotId) {
         return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status FROM files "
                 + "WHERE snapshot_id = ? ORDER BY repo_path", FILE_MAPPER, snapshotId);
@@ -91,6 +146,7 @@ public class PgSnapshotStore implements SnapshotStore {
         jdbc.update("INSERT INTO snapshots (snapshot_id, repo, base_revision, worktree_fingerprint, status) "
                 + "VALUES (?,?,?,'','READY')", id, repo, baseRevision);
         copyManifest(id, repo);
+        copySymbols(id, repo);
         return true;
     }
 
@@ -99,13 +155,21 @@ public class PgSnapshotStore implements SnapshotStore {
         if (keep < 1) {
             return 0;
         }
-        return jdbc.update("""
+        int deleted = jdbc.update("""
                 DELETE FROM snapshots WHERE repo = ? AND status <> 'BUILDING'
                   AND snapshot_id NOT IN (SELECT snapshot_id FROM snapshots WHERE repo = ?
                                           ORDER BY updated_at DESC, snapshot_id DESC LIMIT ?)
                   AND snapshot_id <> COALESCE((SELECT snapshot_id FROM snapshots WHERE repo = ? AND status = 'READY'
                                           ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1), '')
                 """, repo, repo, keep, repo);
+        if (deleted > 0) {
+            jdbc.update("""
+                    DELETE FROM symbol_versions v WHERE v.repo = ? AND NOT EXISTS (
+                        SELECT 1 FROM snapshot_symbols m WHERE m.symbol_id = v.symbol_id
+                                                         AND m.version_hash = v.version_hash)
+                    """, repo);
+        }
+        return deleted;
     }
 
     @Override
