@@ -95,13 +95,21 @@ class AnalyzeImpactFromSpecTest {
     }
 
     @Test
-    void fullVerbosityCostsAtLeastTheTargetUriMoreThanCompact() {
-        impactIs(List.of(), List.of(), false, null);
+    void fullVerbosityCountsTheTargetUriAsContentForTheMetadataHeavyFlag() {
+        impactIs(callers(1), List.of(), false, null);
+        AnalysisEnvelope probe = service.analyze(TARGET, 20, 0, Verbosity.FULL);
+        int content = "repo://r/t.java#T#hit()".length();
+        for (Evidence e : payload(probe).fullEvidence()) {
+            content += EvidenceView.contentTokens(e, Verbosity.FULL, text -> text.length());
+        }
+        double exactRatio = (probe.tokensUsed() - content) / (double) probe.tokensUsed();
+        AnalyzeImpactService strict = new AnalyzeImpactService(retrieve, impact, catalog, store,
+                text -> text.length(), orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000,
+                exactRatio + 1e-9);
 
-        int compact = service.analyze(TARGET, 20, 0, Verbosity.COMPACT).tokensUsed();
-        int full = service.analyze(TARGET, 20, 0, Verbosity.FULL).tokensUsed();
+        AnalysisEnvelope e = strict.analyze(TARGET, 20, 0, Verbosity.FULL);
 
-        assertThat(full - compact).isGreaterThanOrEqualTo("repo://r/t.java#T#hit()".length());
+        assertThat(e.limitations()).doesNotContain(Limitation.METADATA_HEAVY);
     }
 
     @Test

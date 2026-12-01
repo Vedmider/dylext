@@ -147,3 +147,8 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Analyze:182 (FULL counts targetUri tokens): NOT killed. The mutant changes only the budget-fitting estimate (`contentOf`), not the reported `tokensUsed`, so an unbudgeted test cannot see it. I added `fullVerbosityCostsAtLeastTheTargetUriMoreThanCompact` (true, but it does not kill that mutant); killing it needs a budget boundary test that I did not build. Still a real gap.
 - Re-verified: the two touched test classes green; source restored after each manual mutant (clean `git diff` on src/main).
 - Not re-run: full verify, full e2e, the 40-mutant sweep.
+
+### Iteration 8 - Analyze:182 survivor killed
+- Replaced the weak FULL-vs-COMPACT test by `fullVerbosityCountsTheTargetUriAsContentForTheMetadataHeavyFlag`: it computes the exact metadata ratio (tokensUsed minus URI length minus row content) from a probe call and sets the overhead ceiling 1e-9 above it; the correct code must NOT flag `metadata_heavy`. Hand-applied the mutant (`!=` FULL): test fails (killed); source restored (clean `git diff src/main`).
+- Mutation status of the 40-mutant sample: 6 survivors -> 4 (killed: Prepare:158, Analyze:182). Remaining: RequestResolver:112 (equivalent, argued), Prepare:111 / GetEvidence:80 / EnvelopeFitter:37 (budget<=0 vs <0 variants; equivalence suspected, not proven).
+- Re-verified: AnalyzeImpactFromSpecTest green. Not re-run: full verify/e2e/sweep. Caveat: the test depends on the (length-based) test tokenizer and on `contentTokens` staying consistent with the production `contentOf`; it is white-box on the §16.A overhead definition.
