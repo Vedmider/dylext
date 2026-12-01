@@ -78,7 +78,7 @@ public class IndexService implements IndexUseCase {
         try {
             IndexResult result = doIndex(repo, root);
             if (java.util.Objects.equals(beginHead, result.head())) {
-                snapshots.ready(snapshot);
+                snapshots.ready(snapshot, null, () -> java.util.Objects.equals(beginHead, store.repoCursor(repo).orElse(null)));
             } else {
                 snapshots.failed(snapshot);
             }

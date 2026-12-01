@@ -2,31 +2,49 @@ package io.github.vedmider.dylext.application;
 
 import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
+import jakarta.annotation.PreDestroy;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Shadow-writes snapshots around index/sync; a failing snapshot store is logged and never breaks indexing. */
+/**
+ * Shadow-writes snapshots around index/sync; a failing snapshot store is logged and never breaks indexing.
+ * With {@code dylext.snapshots.async} the (O(symbols)) capture runs on one background thread, so a READY
+ * transition never delays the index/sync that triggered it; the snapshot stays BUILDING until it finishes.
+ */
 @Component
 public class SnapshotRecorder {
 
     private static final Logger LOG = LoggerFactory.getLogger(SnapshotRecorder.class);
-
     private static final int DEFAULT_KEEP = 20;
+    private static final int SHUTDOWN_WAIT_SECONDS = 5;
 
     private final SnapshotStore store;
     private final int keep;
+    private final ExecutorService async;
 
     public SnapshotRecorder(SnapshotStore store) {
-        this(store, DEFAULT_KEEP);
+        this(store, DEFAULT_KEEP, false);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public SnapshotRecorder(SnapshotStore store,
-                            @org.springframework.beans.factory.annotation.Value("${dylext.snapshots.keep:20}") int keep) {
+    @Autowired
+    public SnapshotRecorder(SnapshotStore store, @Value("${dylext.snapshots.keep:20}") int keep,
+                            @Value("${dylext.snapshots.async:false}") boolean async) {
         this.store = store;
         this.keep = keep;
+        this.async = async ? Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "dylext-snapshot-capture");
+            t.setDaemon(true);
+            return t;
+        }) : null;
     }
 
     /** Snapshot id to finish later; empty when there is no revision, recording failed, or it is already finished. */
@@ -45,29 +63,72 @@ public class SnapshotRecorder {
     }
 
     public void ready(Optional<String> id) {
-        finish(id, true);
+        ready(id, null, () -> true);
+    }
+
+    /** Ready after an incremental sync: only {@code changedPaths} need re-capturing (full capture if no parent). */
+    public void ready(Optional<String> id, List<String> changedPaths) {
+        ready(id, changedPaths, () -> true);
+    }
+
+    /**
+     * Captures and publishes. {@code stillCurrent} is checked before and after the capture: if the repo moved on
+     * meanwhile the snapshot would contain a later state, so it is marked FAILED instead of READY.
+     */
+    public void ready(Optional<String> id, List<String> changedPaths, BooleanSupplier stillCurrent) {
+        id.ifPresent(s -> {
+            if (async == null) {
+                publish(s, changedPaths, stillCurrent);
+            } else {
+                async.execute(() -> publish(s, changedPaths, stillCurrent));
+            }
+        });
     }
 
     public void failed(Optional<String> id) {
-        finish(id, false);
+        id.ifPresent(this::markFailed);
     }
 
-    private void finish(Optional<String> id, boolean ok) {
-        id.ifPresent(s -> {
-            try {
-                if (ok) {
-                    store.captureFiles(s);
-                    store.captureSymbols(s);
-                    store.markReady(s);
-                } else {
-                    store.markFailed(s);
-                }
-            } catch (RuntimeException e) {
-                LOG.warn("snapshot finish failed for {}: {}", s, e.toString());
-                if (ok) {
-                    finish(id, false);
-                }
+    private void publish(String snapshotId, List<String> changedPaths, BooleanSupplier stillCurrent) {
+        try {
+            if (!stillCurrent.getAsBoolean()) {
+                markFailed(snapshotId);
+                return;
             }
-        });
+            if (changedPaths == null) {
+                store.captureFiles(snapshotId);
+                store.captureSymbols(snapshotId);
+            } else {
+                store.captureIncremental(snapshotId, changedPaths);
+            }
+            if (stillCurrent.getAsBoolean()) {
+                store.markReady(snapshotId);
+            } else {
+                markFailed(snapshotId);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("snapshot publish failed for {}: {}", snapshotId, e.toString());
+            markFailed(snapshotId);
+        }
+    }
+
+    private void markFailed(String snapshotId) {
+        try {
+            store.markFailed(snapshotId);
+        } catch (RuntimeException e) {
+            LOG.warn("snapshot markFailed failed for {}: {}", snapshotId, e.toString());
+        }
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (async != null) {
+            async.shutdown();
+            try {
+                async.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 }

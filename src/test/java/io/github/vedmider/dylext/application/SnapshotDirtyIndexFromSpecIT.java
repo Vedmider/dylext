@@ -21,7 +21,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.2-worktree-fingerprint.md, not from any implementation. */
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "dylext.snapshots.async=false")
 class SnapshotDirtyIndexFromSpecIT {
 
     @Container

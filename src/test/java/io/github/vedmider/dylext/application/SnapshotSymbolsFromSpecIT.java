@@ -28,7 +28,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.4-snapshot-scoped-symbols.md, not from any implementation. */
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "dylext.snapshots.async=false")
 class SnapshotSymbolsFromSpecIT {
 
     @Container
@@ -146,6 +146,64 @@ class SnapshotSymbolsFromSpecIT {
         assertThat(snapshots.symbols(s2.snapshotId())).hasSize(2);
         assertThat(snapshots.symbol(s2.snapshotId(), repo + ":A.java:one").orElseThrow().signature())
                 .isEqualTo("sig v2");
+    }
+
+    private void addFile(String repo, String path, String name, String signature) {
+        insertSymbol(repo, path, name, signature);
+        String mod = repo + ":" + path + ":<module>";
+        jdbc.update("INSERT INTO symbols (id, repo, file_path, language, kind, name, symbol_path, start_line, end_line,"
+                + " content_hash) VALUES (?,?,?,?,?,?,?,?,?,?)", mod, repo, path, "java", "MODULE", path, "<module>",
+                1, 1, "mh-" + path + signature);
+    }
+
+    private void removeFile(String repo, String path) {
+        jdbc.update("DELETE FROM symbols WHERE repo = ? AND file_path = ?", repo, path);
+    }
+
+    @Test
+    void incrementalCaptureEqualsAFullCaptureAfterEditAddAndDelete() {
+        String repo = "snapinc1-" + UUID.randomUUID();
+        addFile(repo, "A.java", "a", "sig a1");
+        addFile(repo, "B.java", "b", "sig b1");
+        addFile(repo, "C.java", "c", "sig c1");
+        Snapshot parent = snapshots.begin(repo, "aaa111", null);
+        snapshots.captureFiles(parent.snapshotId());
+        snapshots.captureSymbols(parent.snapshotId());
+        snapshots.markReady(parent.snapshotId());
+
+        jdbc.update("UPDATE symbols SET signature = 'sig a2' WHERE repo = ? AND file_path = 'A.java' AND name = 'a'", repo);
+        removeFile(repo, "B.java");
+        addFile(repo, "D.java", "d", "sig d1");
+        Snapshot inc = snapshots.begin(repo, "bbb222", null);
+        boolean used = snapshots.captureIncremental(inc.snapshotId(), List.of("A.java", "B.java", "D.java"));
+        Snapshot full = snapshots.begin(repo, "ccc333", null);
+        snapshots.captureFiles(full.snapshotId());
+        snapshots.captureSymbols(full.snapshotId());
+
+        assertThat(used).isTrue();
+        assertThat(inc.parentRevision()).isEqualTo("aaa111");
+        assertThat(snapshots.symbols(inc.snapshotId())).isEqualTo(snapshots.symbols(full.snapshotId()));
+        assertThat(snapshots.files(inc.snapshotId()).stream().map(f -> f.repoPath() + f.contentHash()).toList())
+                .isEqualTo(snapshots.files(full.snapshotId()).stream().map(f -> f.repoPath() + f.contentHash()).toList());
+        assertThat(snapshots.files(inc.snapshotId())).extracting(f -> f.repoPath())
+                .containsExactly("A.java", "C.java", "D.java");
+        assertThat(snapshots.symbols(parent.snapshotId())).extracting(SnapshotSymbol::signature).contains("sig a1", "sig b1");
+    }
+
+    @Test
+    void incrementalCaptureFallsBackToFullWithoutAUsableParent() {
+        String repo = "snapinc2-" + UUID.randomUUID();
+        addFile(repo, "A.java", "a", "sig a1");
+        Snapshot first = snapshots.begin(repo, "aaa111", null);
+        assertThat(snapshots.captureIncremental(first.snapshotId(), List.of("A.java"))).isFalse();
+        assertThat(snapshots.symbols(first.snapshotId())).hasSize(2);
+        snapshots.markReady(first.snapshotId());
+
+        jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", first.snapshotId());
+        Snapshot second = snapshots.begin(repo, "bbb222", null);
+
+        assertThat(snapshots.captureIncremental(second.snapshotId(), List.of("A.java"))).isFalse();
+        assertThat(snapshots.symbols(second.snapshotId())).hasSize(2);
     }
 
     @Test

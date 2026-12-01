@@ -19,7 +19,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.1-snapshot-entity-and-store.md, not from any implementation. */
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "dylext.snapshots.async=false")
 class PgSnapshotStoreFromSpecIT {
 
     @Container

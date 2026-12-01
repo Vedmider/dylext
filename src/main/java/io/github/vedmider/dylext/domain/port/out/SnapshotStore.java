@@ -40,4 +40,10 @@ public interface SnapshotStore {
     List<SnapshotSymbol> symbols(String snapshotId);
 
     Optional<SnapshotSymbol> symbol(String snapshotId, String symbolId);
+
+    /**
+     * Captures files and symbols as "parent rows outside changedPaths + current rows for changedPaths"; BUILDING
+     * only. Returns false (after doing the full capture) when no usable parent exists.
+     */
+    boolean captureIncremental(String snapshotId, java.util.Collection<String> changedPaths);
 }

@@ -70,6 +70,42 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public boolean captureIncremental(String snapshotId, java.util.Collection<String> changedPaths) {
+        Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
+        if (s.status() != Status.BUILDING) {
+            throw new IllegalStateException("snapshot " + snapshotId + " is " + s.status() + ", not BUILDING");
+        }
+        Optional<Snapshot> parent = s.parentRevision() == null ? Optional.empty()
+                : findByIdentity(s.repo(), s.parentRevision(), null).filter(p -> p.status() == Status.READY);
+        Integer members = parent.map(p -> jdbc.queryForObject(
+                "SELECT count(*) FROM snapshot_symbols WHERE snapshot_id = ?", Integer.class, p.snapshotId())).orElse(0);
+        if (members == null || members == 0) {
+            copyManifest(snapshotId, s.repo());
+            copySymbols(snapshotId, s.repo());
+            return false;
+        }
+        String parentId = parent.get().snapshotId();
+        String[] paths = changedPaths.toArray(String[]::new);
+        jdbc.update("DELETE FROM files WHERE snapshot_id = ?", snapshotId);
+        jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status) "
+                + "SELECT ?, repo_path, language, content_hash, parse_status FROM files "
+                + "WHERE snapshot_id = ? AND repo_path <> ALL (?)", snapshotId, parentId, paths);
+        jdbc.update("""
+                INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status)
+                SELECT ?, file_path, language, content_hash,
+                       CASE WHEN content_hash LIKE 'unparsed:%' THEN 'parse_error' ELSE 'parsed' END
+                FROM symbols WHERE repo = ? AND symbol_path = '<module>' AND file_path = ANY (?)
+                """, snapshotId, s.repo(), paths);
+        jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", snapshotId);
+        jdbc.update("INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) "
+                + "SELECT ?, symbol_id, version_hash, file_path FROM snapshot_symbols "
+                + "WHERE snapshot_id = ? AND file_path <> ALL (?)", snapshotId, parentId, paths);
+        insertSymbols(snapshotId, s.repo(), paths);
+        return true;
+    }
+
+    @Override
     public void captureSymbols(String snapshotId) {
         Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
         if (s.status() != Status.BUILDING) {
@@ -80,6 +116,12 @@ public class PgSnapshotStore implements SnapshotStore {
 
     private void copySymbols(String snapshotId, String repo) {
         jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", snapshotId);
+        insertSymbols(snapshotId, repo, null);
+    }
+
+    private void insertSymbols(String snapshotId, String repo, String[] onlyPaths) {
+        String filter = onlyPaths == null ? "" : " AND s.file_path = ANY (?)";
+        Object[] args = onlyPaths == null ? new Object[] {repo, snapshotId} : new Object[] {repo, onlyPaths, snapshotId};
         jdbc.update("""
                 WITH cur AS (
                     SELECT s.id, s.repo, s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
@@ -88,7 +130,8 @@ public class PgSnapshotStore implements SnapshotStore {
                            md5(concat_ws(E'\\x1f', s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
                                s.doc_first_line, s.start_line, s.end_line, s.content_hash, COALESCE(s.arity, -1),
                                COALESCE(k.skeleton_text, ''), COALESCE(k.token_count, 0))) AS vh
-                    FROM symbols s LEFT JOIN skeletons k ON k.symbol_id = s.id WHERE s.repo = ?),
+                    FROM symbols s LEFT JOIN skeletons k ON k.symbol_id = s.id WHERE s.repo = ?""" + filter + """
+                    ),
                 ins AS (
                     INSERT INTO symbol_versions (symbol_id, version_hash, repo, file_path, language, kind, name,
                            symbol_path, signature, doc_first_line, start_line, end_line, content_hash, arity,
@@ -96,8 +139,8 @@ public class PgSnapshotStore implements SnapshotStore {
                     SELECT id, vh, repo, file_path, language, kind, name, symbol_path, signature, doc_first_line,
                            start_line, end_line, content_hash, arity, skeleton_text, token_count FROM cur
                     ON CONFLICT (symbol_id, version_hash) DO NOTHING)
-                INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash) SELECT ?, id, vh FROM cur
-                """, repo, snapshotId);
+                INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) SELECT ?, id, vh, file_path FROM cur
+                """, args);
     }
 
     private static final String SYMBOL_COLS = "v.symbol_id, v.repo, v.file_path, v.language, v.kind, v.name, "

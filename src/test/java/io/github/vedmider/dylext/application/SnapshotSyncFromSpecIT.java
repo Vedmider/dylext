@@ -14,6 +14,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -23,7 +28,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.1-snapshot-entity-and-store.md (shadow-write rules), not from any implementation. */
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "dylext.snapshots.async=false")
 class SnapshotSyncFromSpecIT {
 
     @Container
@@ -35,7 +40,7 @@ class SnapshotSyncFromSpecIT {
     private SyncUseCase sync;
     @Autowired
     private IndexUseCase index;
-    @Autowired
+    @MockitoSpyBean
     private SnapshotStore snapshots;
     @Autowired
     private JdbcTemplate jdbc;
@@ -75,6 +80,27 @@ class SnapshotSyncFromSpecIT {
             sync.sync(repo, dir.toString());
             assertThat(count(repo)).isEqualTo(2);
             assertThat(snapshots.latestReady(repo).orElseThrow().snapshotId()).isEqualTo(s2.snapshotId());
+        }
+    }
+
+    @Test
+    void aMovingSyncRecordsItsSnapshotThroughTheIncrementalPathWithTheChangedPaths(@TempDir Path dir) throws Exception {
+        String repo = "snapsyncinc";
+        Files.writeString(dir.resolve("A.java"), "public class A { void a() {} }\n");
+        Files.writeString(dir.resolve("B.java"), "public class B { void b() {} }\n");
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            commit(git, "one");
+            sync.sync(repo, dir.toString());
+            Files.writeString(dir.resolve("A.java"), "public class A { void a() {} void a2() {} }\n");
+            commit(git, "two");
+
+            sync.sync(repo, dir.toString());
+
+            verify(snapshots, atLeastOnce()).captureIncremental(anyString(), org.mockito.ArgumentMatchers.argThat(
+                    paths -> paths != null && paths.contains("A.java") && !paths.contains("B.java")));
+            Snapshot s2 = snapshots.latestReady(repo).orElseThrow();
+            assertThat(snapshots.symbols(s2.snapshotId())).anyMatch(x -> x.signature().contains("a2"));
+            assertThat(snapshots.files(s2.snapshotId())).extracting(f -> f.repoPath()).containsExactly("A.java", "B.java");
         }
     }
 

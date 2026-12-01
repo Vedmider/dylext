@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -45,6 +46,7 @@ class SnapshotShadowWriteFromSpecTest {
         index = new IndexService(mock(LanguageRouter.class), digests, text -> text.length(), vcs,
                 new SimpleMeterRegistry());
         index.setSnapshots(new SnapshotRecorder(snapshots));
+        when(digests.repoCursor("r")).thenReturn(Optional.of("abc123"));
     }
 
     @Test
@@ -127,6 +129,57 @@ class SnapshotShadowWriteFromSpecTest {
 
         verify(snapshots).markFailed("s1");
         verify(snapshots, never()).markReady(anyString());
+    }
+
+    @Test
+    void readyWithChangedPathsDelegatesTheWholeCaptureToTheIncrementalStoreCall() {
+        SnapshotRecorder recorder = new SnapshotRecorder(snapshots);
+
+        recorder.ready(Optional.of("s1"), java.util.List.of("A.java"));
+
+        verify(snapshots).captureIncremental("s1", java.util.List.of("A.java"));
+        verify(snapshots, never()).captureFiles("s1");
+        verify(snapshots, never()).captureSymbols("s1");
+        verify(snapshots).markReady("s1");
+    }
+
+    @Test
+    void asyncModeReturnsImmediatelyAndPublishesInTheBackground() throws Exception {
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        doAnswer(i -> {
+            release.await();
+            return null;
+        }).when(snapshots).captureFiles("s1");
+        SnapshotRecorder recorder = new SnapshotRecorder(snapshots, 20, true);
+
+        recorder.ready(Optional.of("s1"));
+        verify(snapshots, never()).markReady("s1");
+        release.countDown();
+
+        verify(snapshots, org.mockito.Mockito.timeout(3000)).markReady("s1");
+        recorder.shutdown();
+    }
+
+    @Test
+    void aRepoThatMovedOnDuringCaptureMarksTheSnapshotFailedInsteadOfReady() {
+        SnapshotRecorder recorder = new SnapshotRecorder(snapshots);
+        java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
+
+        recorder.ready(Optional.of("s1"), null, () -> checks.incrementAndGet() < 2);
+
+        verify(snapshots).captureFiles("s1");
+        verify(snapshots).markFailed("s1");
+        verify(snapshots, never()).markReady("s1");
+    }
+
+    @Test
+    void aRepoThatAlreadyMovedOnBeforeCaptureSkipsTheCaptureAndFails() {
+        SnapshotRecorder recorder = new SnapshotRecorder(snapshots);
+
+        recorder.ready(Optional.of("s1"), null, () -> false);
+
+        verify(snapshots, never()).captureFiles("s1");
+        verify(snapshots).markFailed("s1");
     }
 
     @Test

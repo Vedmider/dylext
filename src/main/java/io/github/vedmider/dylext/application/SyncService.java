@@ -73,10 +73,10 @@ public class SyncService implements SyncUseCase {
             snapshots.failed(snapshot);
             throw e;
         }
-        snapshots.ready(snapshot);
         if (head != null) {
             store.saveRepoCursor(repo, head);
         }
+        snapshots.ready(snapshot, changed, () -> head != null && head.equals(store.repoCursor(repo).orElse(null)));
         return new SyncResult(repo, cursor.get(), head, changed.size(), false, branch);
     }
 }
