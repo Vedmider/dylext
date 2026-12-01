@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.domain.analysis;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /** Top-level outcome of an analysis response envelope (§16.A). */
 public enum AnalysisStatus {
     COMPLETE("complete"),
@@ -13,6 +15,7 @@ public enum AnalysisStatus {
         this.wire = wire;
     }
 
+    @JsonValue
     public String wire() {
         return wire;
     }

@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.domain.analysis;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /** How trustworthy an evidence item's revision binding is (§6, INV-03). */
 public enum Freshness {
     VERIFIED("verified"),
@@ -12,6 +14,7 @@ public enum Freshness {
         this.wire = wire;
     }
 
+    @JsonValue
     public String wire() {
         return wire;
     }

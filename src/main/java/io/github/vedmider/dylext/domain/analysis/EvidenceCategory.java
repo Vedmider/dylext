@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.domain.analysis;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /** The kind of claim an {@link Evidence} row backs (§6). */
 public enum EvidenceCategory {
     CALLER("caller"),
@@ -17,6 +19,7 @@ public enum EvidenceCategory {
         this.wire = wire;
     }
 
+    @JsonValue
     public String wire() {
         return wire;
     }

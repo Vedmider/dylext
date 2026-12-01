@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.domain.analysis;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /** Explicit honesty disclosures attached to an analysis response (§16.A, INV-03). */
 public enum Limitation {
     UNRESOLVED_DYNAMIC_EDGES("unresolved_dynamic_edges"),
@@ -17,6 +19,7 @@ public enum Limitation {
         this.wire = wire;
     }
 
+    @JsonValue
     public String wire() {
         return wire;
     }
