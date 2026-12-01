@@ -1,11 +1,13 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
 import io.github.vedmider.dylext.domain.analysis.UuidV7;
+import io.github.vedmider.dylext.domain.model.FileRow;
 import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.model.Snapshot.Status;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,6 +22,9 @@ public class PgSnapshotStore implements SnapshotStore {
     private static final String COLS = "snapshot_id, repo, base_revision, parent_revision, worktree_fingerprint, "
             + "status, created_at, updated_at";
     private static final RowMapper<Snapshot> MAPPER = PgSnapshotStore::map;
+    private static final RowMapper<FileRow> FILE_MAPPER = (rs, i) -> new FileRow(rs.getString("snapshot_id"),
+            rs.getString("repo_path"), rs.getString("language"), rs.getString("content_hash"),
+            rs.getString("parse_status"));
 
     private final JdbcTemplate jdbc;
 
@@ -42,6 +47,51 @@ public class PgSnapshotStore implements SnapshotStore {
                     status = CASE WHEN snapshots.status = 'FAILED' THEN 'BUILDING' ELSE snapshots.status END
                 RETURNING """ + " " + COLS, MAPPER, UuidV7.generate().toString(), repo, baseRevision, repo, baseRevision,
                 fingerprintColumn(worktreeFingerprint));
+    }
+
+    @Override
+    public void captureFiles(String snapshotId) {
+        Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
+        if (s.status() != Status.BUILDING) {
+            throw new IllegalStateException("snapshot " + snapshotId + " is " + s.status() + ", not BUILDING");
+        }
+        copyManifest(snapshotId, s.repo());
+    }
+
+    private void copyManifest(String snapshotId, String repo) {
+        jdbc.update("DELETE FROM files WHERE snapshot_id = ?", snapshotId);
+        jdbc.update("""
+                INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status)
+                SELECT ?, file_path, language, content_hash,
+                       CASE WHEN content_hash LIKE 'unparsed:%' THEN 'parse_error' ELSE 'parsed' END
+                FROM symbols WHERE repo = ? AND symbol_path = '<module>'
+                """, snapshotId, repo);
+    }
+
+    @Override
+    public List<FileRow> files(String snapshotId) {
+        return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status FROM files "
+                + "WHERE snapshot_id = ? ORDER BY repo_path", FILE_MAPPER, snapshotId);
+    }
+
+    @Override
+    public Optional<FileRow> file(String snapshotId, String repoPath) {
+        return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status FROM files "
+                + "WHERE snapshot_id = ? AND repo_path = ?", FILE_MAPPER, snapshotId, repoPath).stream().findFirst();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public boolean backfill(String repo, String baseRevision) {
+        Integer existing = jdbc.queryForObject("SELECT count(*) FROM snapshots WHERE repo = ?", Integer.class, repo);
+        if (existing != null && existing > 0) {
+            return false;
+        }
+        String id = "bf-" + java.util.UUID.randomUUID();
+        jdbc.update("INSERT INTO snapshots (snapshot_id, repo, base_revision, worktree_fingerprint, status) "
+                + "VALUES (?,?,?,'','READY')", id, repo, baseRevision);
+        copyManifest(id, repo);
+        return true;
     }
 
     @Override

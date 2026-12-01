@@ -1,6 +1,8 @@
 package io.github.vedmider.dylext.domain.port.out;
 
+import io.github.vedmider.dylext.domain.model.FileRow;
 import io.github.vedmider.dylext.domain.model.Snapshot;
+import java.util.List;
 import java.util.Optional;
 
 /** Snapshot lifecycle persistence (§13.A); see specs/S2.1. */
@@ -20,4 +22,14 @@ public interface SnapshotStore {
     Optional<Snapshot> findByIdentity(String repo, String baseRevision, String worktreeFingerprint);
 
     Optional<Snapshot> latestReady(String repo);
+
+    /** Copies the repo's current MODULE-symbol manifest into the snapshot's files; BUILDING only; idempotent. */
+    void captureFiles(String snapshotId);
+
+    List<FileRow> files(String snapshotId);
+
+    Optional<FileRow> file(String snapshotId, String repoPath);
+
+    /** Creates a READY snapshot with a captured manifest if the repo has none; true when it created one. */
+    boolean backfill(String repo, String baseRevision);
 }

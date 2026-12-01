@@ -1,0 +1,50 @@
+package io.github.vedmider.dylext.application;
+
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.stereotype.Component;
+
+/** At startup adopts already indexed repos (with a cursor) that have no snapshot yet (specs/S2.3). */
+@Component
+public class SnapshotBackfill implements ApplicationRunner {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SnapshotBackfill.class);
+
+    private final DigestStore digests;
+    private final SnapshotStore snapshots;
+    private final boolean enabled;
+
+    public SnapshotBackfill(DigestStore digests, SnapshotStore snapshots,
+                            @Value("${dylext.snapshots.backfill:true}") boolean enabled) {
+        this.digests = digests;
+        this.snapshots = snapshots;
+        this.enabled = enabled;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        if (enabled) {
+            run();
+        }
+    }
+
+    /** Returns how many repos were adopted. */
+    public int run() {
+        int adopted = 0;
+        for (DigestStore.RepoRow r : digests.listRepos()) {
+            try {
+                if (r.cursor() != null && snapshots.backfill(r.repo(), r.cursor())) {
+                    adopted++;
+                }
+            } catch (RuntimeException e) {
+                LOG.warn("snapshot backfill failed for {}: {}", r.repo(), e.toString());
+            }
+        }
+        return adopted;
+    }
+}

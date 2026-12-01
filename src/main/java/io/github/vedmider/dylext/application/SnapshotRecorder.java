@@ -56,12 +56,16 @@ public class SnapshotRecorder {
         id.ifPresent(s -> {
             try {
                 if (ok) {
+                    store.captureFiles(s);
                     store.markReady(s);
                 } else {
                     store.markFailed(s);
                 }
             } catch (RuntimeException e) {
                 LOG.warn("snapshot finish failed for {}: {}", s, e.toString());
+                if (ok) {
+                    finish(id, false);
+                }
             }
         });
     }

@@ -57,6 +57,7 @@ class SnapshotShadowWriteFromSpecTest {
         InOrder order = inOrder(snapshots, digests);
         order.verify(snapshots).begin("r", "abc123", null);
         order.verify(digests).saveIndexGeneration(anyString(), org.mockito.ArgumentMatchers.anyInt());
+        order.verify(snapshots).captureFiles("s1");
         order.verify(snapshots).markReady("s1");
     }
 
@@ -96,6 +97,18 @@ class SnapshotShadowWriteFromSpecTest {
     void aCommitLandingDuringTheIndexMarksTheSnapshotFailedButTheIndexStillReturns() {
         when(vcs.headSha(anyString())).thenReturn("abc123", "def456");
         when(snapshots.begin("r", "abc123", null)).thenReturn(snap("s1", "abc123"));
+
+        assertThat(index.index("r", tmp.toString()).repo()).isEqualTo("r");
+
+        verify(snapshots).markFailed("s1");
+        verify(snapshots, never()).markReady(anyString());
+    }
+
+    @Test
+    void aCaptureFailureMarksTheSnapshotFailedAndIndexingStillReturns() {
+        when(vcs.headSha(anyString())).thenReturn("abc123");
+        when(snapshots.begin("r", "abc123", null)).thenReturn(snap("s1", "abc123"));
+        doThrow(new IllegalStateException("capture")).when(snapshots).captureFiles("s1");
 
         assertThat(index.index("r", tmp.toString()).repo()).isEqualTo("r");
 
