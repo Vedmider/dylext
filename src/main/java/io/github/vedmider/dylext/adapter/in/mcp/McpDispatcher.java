@@ -36,6 +36,7 @@ public class McpDispatcher {
     private final io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence;
     private final io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext;
     private final io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact;
+    private final io.github.vedmider.dylext.application.RequestResolver resolver;
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -64,7 +65,8 @@ public class McpDispatcher {
                          io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate,
                          io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence,
                          io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext,
-                         io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact) {
+                         io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact,
+                         io.github.vedmider.dylext.application.RequestResolver resolver) {
         this.index = index;
         this.retrieve = retrieve;
         this.impact = impact;
@@ -81,6 +83,7 @@ public class McpDispatcher {
         this.getEvidence = getEvidence;
         this.prepareContext = prepareContext;
         this.analyzeImpact = analyzeImpact;
+        this.resolver = resolver;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
@@ -150,15 +153,16 @@ public class McpDispatcher {
                 "Preflight for an edit: resolves target symbols for a task intent and their callers/covering tests "
                 + "into one persisted evidence set (returns analysisId + evidence; drill down with get_evidence). "
                 + "Optional topK (targets, max 20), tokenBudget (ceiling for the whole response), verbosity (compact default | full). "
-                + "Compact rows are {id,cat,sym,at,sig}; full provenance via get_evidence. Knowledge/rules are not included.",
-                "repo", "query"));
+                + "Compact rows are {id,cat,sym,at,sig}; full provenance via get_evidence. Knowledge/rules are not included. "
+                + "Give repo OR workspacePath (an absolute path inside an indexed repo); optional revision (HEAD only).",
+                "query"));
         tools.add(tool("analyze_impact",
                 "Blast radius of ONE symbol as persisted evidence: callers and covering tests, each labelled "
                 + "confirmed or potential_impact. Optional limit (items per category in the first response, "
                 + "default 20, max 100); the rest are listed under omitted and fetched with get_evidence. "
                 + "tokenBudget caps the whole response (lowest-ranked rows move to omitted; too small -> BUDGET_EXCEEDED). "
-                + "verbosity: compact (default, rows {id,cat,sym,at,sig}) | full. An unknown symbol returns INVALID_SCOPE.",
-                "symbolId"));
+                + "verbosity: compact (default, rows {id,cat,sym,at,sig}) | full. An unknown symbol returns INVALID_SCOPE. "
+                + "Target by symbolId, or in ONE call by repo (or workspacePath) + symbol (exact name; ambiguity lists candidates)."));
         tools.add(tool("get_evidence",
                 "Drill down into a prior analysis: fetch specific evidence items by analysisId + evidenceIds[] "
                 + "(optional maxTokens cap). Partial/over-budget items are reported, not errored; an unknown or "
@@ -244,12 +248,24 @@ public class McpDispatcher {
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
-            case "prepare_implementation_context" -> prepareContext.prepare(
-                    req(args, "repo"), req(args, "query"), args.path("topK").asInt(0),
-                    args.path("tokenBudget").asInt(0), verbosity(args));
-            case "analyze_impact" -> analyzeImpact.analyze(
-                    req(args, "symbolId"), args.path("limit").asInt(0), args.path("tokenBudget").asInt(0),
-                    verbosity(args));
+            case "prepare_implementation_context" -> {
+                String repo = resolver.resolveRepo(args.path("repo").asText(null),
+                        args.path("workspacePath").asText(null));
+                resolver.checkRevision(repo, args.path("revision").asText(null));
+                yield prepareContext.prepare(repo, req(args, "query"), args.path("topK").asInt(0),
+                        args.path("tokenBudget").asInt(0), verbosity(args));
+            }
+            case "analyze_impact" -> {
+                String bySymbolId = args.path("symbolId").asText(null);
+                String repo = bySymbolId != null && !bySymbolId.isBlank() && bySymbolId.indexOf(':') > 0
+                        ? bySymbolId.substring(0, bySymbolId.indexOf(':'))
+                        : resolver.resolveRepo(args.path("repo").asText(null),
+                                args.path("workspacePath").asText(null));
+                resolver.checkRevision(repo, args.path("revision").asText(null));
+                String symbolId = resolver.resolveSymbol(repo, bySymbolId, args.path("symbol").asText(null));
+                yield analyzeImpact.analyze(symbolId, args.path("limit").asInt(0),
+                        args.path("tokenBudget").asInt(0), verbosity(args));
+            }
             case "get_evidence" -> getEvidence.getEvidence(
                     req(args, "analysisId"), parseEvidenceIds(args), args.path("maxTokens").asInt(0));
             case "ingest_signals" -> signals.ingest(req(args, "repo"), parseSignals(args));

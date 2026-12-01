@@ -4,7 +4,7 @@
 Each task asks "what references this class?" in a real repo. Arms are scripted agents (deterministic):
   stock-full      grep -rnw, then Read whole files (<=8 files)
   stock-windowed  grep -rnw, then Read a +-15-line window around the first hit per file (<=8 files)
-  dylext          search_symbols -> analyze_impact(limit=20)
+  dylext          analyze_impact(repo, symbol=<class name>, limit=20)  (one call; name resolved server-side)
 Measured: discovery tokens served to the agent (ceil(chars/4), the Tokenizer baseline) and discovery calls.
 NOT measured: LLM reasoning/completion tokens, or how a real agent deviates from the script.
 Run: python3 e2e/bench.py [--port 18070] [--out e2e/bench-results.json]
@@ -90,19 +90,11 @@ def stock(root, cls, windowed):
 
 
 def dylext(port, repo, cls):
-    calls, toks = 0, 0
-    found, text = mcp(port, "search_symbols", {"repo": repo, "query": cls, "topK": 5})
-    calls, toks = calls + 1, toks + tokens(text)
-    exact = [s for s in found if s["name"] == cls and s["kind"] in ("CLASS", "INTERFACE", "RECORD", "ENUM")]
-    if not exact:
-        return {"calls": calls, "tokens": toks, "files": set(), "note": "class not found"}
-    env, text = mcp(port, "analyze_impact", {"symbolId": exact[0]["id"], "limit": 20})
-    calls, toks = calls + 1, toks + tokens(text)
-    files = set()
-    for e in env["payload"]["evidence"]:
-        files.add(e["at"].rsplit(":", 1)[0])
-    return {"calls": calls, "tokens": toks, "files": files, "omitted": sum(o["count"] for o in env.get("omitted", [])),
-            "status": env["status"]}
+    """One call: the agent already has the class name from the task, so it resolves + analyzes at once."""
+    env, text = mcp(port, "analyze_impact", {"repo": repo, "symbol": cls, "limit": 20})
+    files = {e["at"].rsplit(":", 1)[0] for e in env["payload"]["evidence"]}
+    return {"calls": 1, "tokens": tokens(text), "files": files,
+            "omitted": sum(o["count"] for o in env.get("omitted", [])), "status": env["status"]}
 
 
 def pct(a, b):

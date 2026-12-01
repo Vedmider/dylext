@@ -15,6 +15,7 @@ import os
 import queue
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -1755,6 +1756,26 @@ def wf09(ctx, c):
     c.expect(kept + dropped == 12 and trimmed["status"] == "partial", "rows unaccounted: kept %s dropped %s" % (kept, dropped))
     tiny = ctx.m.call("analyze_impact", {"symbolId": sid, "tokenBudget": 1})
     c.expect(not tiny.ok and (tiny.data or {}).get("code") == "BUDGET_EXCEEDED", "got %s %s" % (tiny.code, tiny.data))
+
+
+@case("WF10", "request context: symbol by name in one call, workspace path -> repo, symlink escape and bad revision rejected", "H",
+      "resolution works for legitimate inputs and rejects escapes with INVALID_SCOPE")
+def wf10(ctx, c):
+    name, r = _callers_repo(ctx, "wf10", 2)
+    one = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Target"})
+    c.expect(one.ok and len(one.data["payload"]["evidence"]) >= 2, "by-name call: %s %s" % (one.code, one.msg))
+    ghost = ctx.m.call("analyze_impact", {"repo": name, "symbol": "NoSuchThing"})
+    c.expect(not ghost.ok and (ghost.data or {}).get("code") == "INVALID_SCOPE", "unknown name -> %s %s" % (ghost.code, ghost.data))
+    ws = ctx.m.call("prepare_implementation_context", {"workspacePath": r.path + "/", "query": "hot"})
+    c.expect(ws.ok and ws.data["repoId"] == name, "workspace resolve: %s %s" % (ws.code, ws.msg))
+    outside = tempfile.mkdtemp(prefix="tester-wf10-")
+    os.symlink(outside, os.path.join(r.path, "escape"))
+    esc = ctx.m.call("prepare_implementation_context", {"workspacePath": os.path.join(r.path, "escape"), "query": "hot"})
+    c.expect(not esc.ok and (esc.data or {}).get("code") == "INVALID_SCOPE", "symlink escape accepted: %s %s" % (esc.code, esc.data))
+    rev = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Target", "revision": "main"})
+    c.expect(not rev.ok and (rev.data or {}).get("code") == "INVALID_SCOPE", "bad revision accepted: %s" % (rev.data,))
+    head = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Target", "revision": "HEAD"})
+    c.expect(head.ok, "HEAD rejected: %s" % head.msg)
 
 
 @case("WF08", "an ambiguous overload makes analyze_impact partial with potential_impact labels (INV-03)", "H",

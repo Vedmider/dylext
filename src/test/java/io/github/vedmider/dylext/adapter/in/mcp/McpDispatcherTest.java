@@ -55,6 +55,8 @@ class McpDispatcherTest {
             mock(io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase.class);
     private final io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeUc =
             mock(io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase.class);
+    private final io.github.vedmider.dylext.application.RequestResolver resolverUc =
+            mock(io.github.vedmider.dylext.application.RequestResolver.class);
     private McpDispatcher dispatcher;
     private final io.github.vedmider.dylext.application.ResponseCache cache =
             new io.github.vedmider.dylext.application.ResponseCache(true, 2000);
@@ -64,13 +66,15 @@ class McpDispatcherTest {
         dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc);
         when(ledger.totals()).thenReturn(new Totals(3, 100, 400));
+        when(resolverUc.resolveRepo(any(), any())).thenAnswer(i -> i.getArgument(0));
+        when(resolverUc.resolveSymbol(any(), any(), any())).thenAnswer(i -> i.getArgument(1));
     }
 
     private McpDispatcher withCache() {
         return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
-                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc);
+                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc);
     }
 
     private JsonNode handle(String req) throws Exception {
@@ -196,7 +200,7 @@ class McpDispatcherTest {
         McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc);
         when(catalog.epochFor("r")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("r", "abc123"));
         when(dynamic.workingChanges(eq("r"), any())).thenReturn(List.of());
