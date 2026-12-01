@@ -20,7 +20,10 @@ Sestacon capability that is meant to answer it. Built-in `grep`, `glob`, `read` 
 |---|---|
 | what is indexed, repo layout, modules, languages | `list_repos`, `repo_overview`, `languages` |
 | find / understand code | `search_symbols` (+`pathPrefix`), `outline`, `get_digest`, then `expand` |
-| who calls it, what tests cover it | `impact_of` |
+| blast radius / pre-edit context / explain one symbol | workflow tools FIRST: `analyze_impact {repo,symbol}`, `prepare_implementation_context {repo,query}`, `explain_symbol {repo,symbol}`; drill with `get_evidence` (compact by default; `verbosity:full` for provenance) |
+| who calls it, what tests cover it (raw) | `impact_of` |
+| project conventions / ADRs / spec text | `search_knowledge`, `get_project_context`, `get_document` (gateway) |
+| are the workflow tools paying off | `analysis_metrics` (sufficiencyRate, medianOverhead) |
 | what changed | `working_changes`, `recent_changes` |
 | a concept, convention, doc question | `explain` / `answer` / Sestacon `/api/retrieve` |
 | is a claim about code true | `verify_claims` |

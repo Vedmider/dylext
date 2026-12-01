@@ -42,3 +42,12 @@
   resolve by call-site arity end-to-end. Go/Python unchanged (no method overloading). See I-003-DESIGN.md.
 
 - 2026-11-19 dylext.sh runs a copy of the jar (/tmp/tester-dylext-run.jar): rebuilding target/*.jar under the running JVM caused NoClassDefFoundError (logback ThrowableProxy) and gateway timeouts (HARNESS).
+
+## 2026-12-01 workflow tools in the routing table
+- `agents/prompts/tester-prompt.md` (backup `.bak`): routing table now leads with the workflow tools
+  (`analyze_impact`, `prepare_implementation_context`, `explain_symbol`, `get_evidence`), knowledge tools and
+  `analysis_metrics`. Reason: plan S1.16/S1.17 (agent surface migration). HARD RULE, safety limits and no-push unchanged.
+- Takes effect in the next session.
+- Routing smoke evidence (emulated, I am the LLM driver): for "what breaks if I change FreshnessGate / ResponseCache /
+  McpDispatcher ..." I chose `analyze_impact {repo,symbol}` first in all 10 e2e/bench.py tasks and used grep only to
+  verify ground truth (logged as VERIFY).

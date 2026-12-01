@@ -71,8 +71,10 @@ authored once in:
   with *why*) + capture discipline.
 - **[`docs/ARCHITECTURE-THREE-APPS.md`](docs/ARCHITECTURE-THREE-APPS.md)** — how the three apps compose.
 
-One-line version: **exact where / show / blast-radius / live edits → Dylext (`search_symbols`,
-`outline`, `get_digest`, `expand`, `impact_of`, `working_changes`); concept / why / prose → Sestacon
+One-line version: **blast-radius / pre-edit context / explain a symbol → the Dylext workflow tools
+(`analyze_impact`, `prepare_implementation_context`, `explain_symbol`, drill down with `get_evidence`);
+exact where / show / live edits → Dylext (`search_symbols`,
+`outline`, `get_digest`, `expand`, `working_changes`); concept / why / prose → Sestacon
 (the agent calls `/api/retrieve` for chunks or `/api/chat` for a grounded answer); verify code
 citations → Dylext `verify_claims`.** The **agent is the semantic layer** that blends the two. Use
 `grep`/read-whole-file only when the target isn't indexed code (arbitrary text, logs, config) —

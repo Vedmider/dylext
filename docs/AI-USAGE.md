@@ -10,6 +10,34 @@ You (the AI) talk to **one ingress: the gateway** (`:18070`). Behind it are two 
 The gateway routes each request to the owning provider; **the providers never call each other**. Route
 each question to the cheapest backend that can answer; read bytes only with `expand`.
 
+## Workflow tools — use these FIRST for code questions (§26)
+
+One call returns ranked, budgeted, revision-stamped evidence; drill down only if you need more.
+
+| You need… | Call | Instead of |
+|---|---|---|
+| what breaks if I change X (callers + covering tests) | `analyze_impact {repo, symbol}` (or `symbolId`) | multi-round `grep` + reading callers |
+| pre-edit context for a task (targets + their callers/tests) | `prepare_implementation_context {repo, query}` | 5+ grep/read round-trips |
+| what is X, who uses it, what it calls | `explain_symbol {repo, symbol}` | reading whole files |
+| more detail on omitted/compact rows | `get_evidence {analysisId, evidenceIds[]}` (batch ids, one call) | re-running the analysis |
+| project conventions / ADRs / "why" (prose) | `get_project_context {project}`, `search_knowledge {query}`, `get_document {documentId}` | grep over docs |
+
+Rules of thumb:
+- Target by name in ONE call (`repo` + `symbol`); pass `workspacePath` instead of `repo` if you only know the folder.
+- Responses are compact by default (`{id,cat,sym,at,sig}`); ask `verbosity:"full"` only when you need provenance.
+- Set `tokenBudget` when context is tight: lowest-ranked rows move to `omitted` (drillable), never silently dropped.
+- Read the envelope honestly: `status:"partial"`, `limitations[]` (`index_partial`, `sestacon_unavailable`,
+  `revision_superseded`, `unresolved_dynamic_edges`), `omitted[]` and `potential_impact` mean "widen the search".
+- Escalation to native tools is expected, not a failure, on `INDEX_NOT_READY` (retry shortly), `INVALID_SCOPE`
+  (fix the id/path), or an empty result with limitations. Route back to the workflow tools once the index is ready.
+- Native `grep`/`read` stay right for: a literal in one known file, logs/config/lockfiles, binary or generated
+  files, files outside the repo, and every edit/build/git action. The engine tools (`search_symbols`, `impact_of`,
+  `get_digest`, `expand`, `outline`) remain for exact lookups and reading one symbol's body.
+
+Self-audit (every so often, cheap): `dx analysis_metrics` — `sufficiencyRate` (share of analyses that needed no
+`get_evidence` follow-up; target >= 0.8) and `medianOverhead`. Many follow-ups on the same tool means widen `limit`
+or `tokenBudget` on the first call instead of drilling repeatedly.
+
 ## Decide by question type (cheapest first)
 
 | The question is… | Call (via gateway :18070) | Backend |
