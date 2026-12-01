@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `362c65a` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `3c0d224` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 155 IT green (iteration 28).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 160 IT green (iteration 29).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -110,13 +110,15 @@ Identity / API
 - OPEN 62% of live edges are `resolved_concrete/potential` from ambiguous overload fan-out; it will dominate certainty statistics (resolver fan-out, F-024 family) [28].
 - OPEN `unresolved_external` uses a simple-name type match; a repo type named like an external one hides it [28].
 - ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
+- OPEN deferred-reopen drain runs `resolvePendingEdges(repo)`, which scans ALL unbound edges of the repo (pre-existing cost; seconds on rw-sec-certm) [29].
+- OPEN a queued hot name blocks snapshot publication up to 2 min; pending is per NAME, so unrelated same-named symbols read `index_partial` meanwhile [29].
 - OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
 - OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
 - [PARTLY FIXED in Iteration 27: id format is versioned via `contractVersion`; other payload shapes are not] OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
 - OPEN `search_knowledge` snippet anchors on the first matching term (substring, no scoring); `get_project_context` is a fixed query (needs T4 document lifecycle) [5].
 
 Performance / environment
-- WATCH O18 (20k-file index) is close to its budget (>=167 files/s); measured 112-194 depending on load; an isolated `--only O18` run is slower than in the full suite (not investigated) [23].
+- WATCH O18 (20k-file index) is close to its budget (>=167 files/s); measured 112-194 depending on load (iteration 29 A/B: S2.7/S2.8/S2.10 builds equal in isolation, ~110-116); an isolated `--only O18` run is slower than in the full suite (not investigated) [23].
 - OPEN first read after new commits blocks on the inline freshness sync (60 s observed once on rw-sec-certm) [16, pre-existing].
 - [RESOLVED in Iteration 26: user-approved `docker system prune -a --volumes` + builder prune, 16.3 GB freed, /local1 24%] OPEN ~174 dangling Docker volumes on `/local1` (81% full), most leaked by my harness before the fix in [23]; not removed (only image cleanup was authorised). Build cache ~2.7 GB also untouched.
 
@@ -131,7 +133,7 @@ Corrections of my own earlier claims (read these first; they show where my repor
 Sources: plan section 7, `agents/tester/FINDINGS.md` "open" notes, `agents/tester/CATALOG.md` `todo` rows, `TOOL-LOG.md`.
 
 Plan steps not done (in planned order)
-- [DONE in Iteration 28: S2.8] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
+- [DONE in Iteration 28: S2.8; DONE in Iteration 29: S2.10] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
 - T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
 
 Re-measurements owed after T2 (numbers in section 2 predate the snapshot work)
@@ -372,3 +374,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Live (tester DB, 693k edges, one-time startup classification ~112 s): resolved_concrete/potential 431,910 (ambiguous fan-outs, mostly rw-sec-certm), unresolved_dynamic 131,375, resolved_concrete/direct 102,361, resolved_interface 19,696, unresolved_external 8,004; all 54 READY snapshots re-adopted at `captured = 15`. The 8 bench targets keep their previous certainty labels (6 potential from ambiguity, 2 confirmed).
 - Re-verified: `mvn verify` 356 unit + 155 IT; e2e strict PASS=106 default and PASS=106 with `snapshots.read=on` + overlay.
 - Doubts: (1) 62% of live edges are `resolved_concrete/potential` because of ambiguous overload fan-out; that label is technically right but will dominate any certainty statistic - the resolver's fan-out is the real issue (F-024 family); (2) `unresolved_external` relies on a type name match by simple name; a repo type that shares a name with an external type (e.g. its own `List`) hides externals; (3) a class<->interface kind change of a target without its edges being re-bound keeps the old status (documented edge case); (4) the startup classification is one-time but took ~112 s on this DB and blocks nothing only because it runs in the backfill runner after startup.
+
+### Iteration 29 - S2.10 hot-name edge-reopen bound (dylext 3c0d224)
+- Spec `specs/S2.10-hot-name-reopen-bound.md` (ingested). `reopenEdgesTo` reopens names smallest-first; a name with more than `dylext.edges.hot-name-threshold` (2000) referencing edges, or one that would push the synchronous total past `dylext.edges.max-sync-reopen` (5000), is DEFERRED: its edges keep their bindings and the name is queued in `edge_reopen_pending` (V23). `DeferredReopenWorker` drains whole names in batches (`reopen-batch` 5000, every `reopen-interval-ms` 2000) and invalidates the response cache. While a target's name is queued, `analyze_impact` keeps its callers but answers `potential_impact`, status `partial`, `index_partial`. A snapshot is not published while the repo has queued names (async capture retries every 1 s up to 120 times, then FAILED; synchronous capture drains first). Reopen now also resets the edge's relationship dimensions, so an edge re-bound to a different target is re-classified (this was a latent S2.8 bug: a re-bound edge kept its old status).
+- DESIGN CORRECTED BY MEASUREMENT (same iteration): the first version flagged every deferred EDGE (`edges.reopen_pending`, V22). On the tester DB the hottest name is `toString` with 155,793 edges in rw-sec-certm; flagging them took 7.8 s vs 9.2 s for the synchronous reopen it was meant to avoid, i.e. the per-edge flag was itself O(refs). Replaced by a per-NAME queue (O(1) per deferred name); V23 drops the column. V22 stays because it had already been applied to the tester DB.
+- Also: a fresh index (repo with no indexed files) now skips the reopen pass entirely (no unchanged-file edges exist to re-bind).
+- Tests first: `HotNameReopenFromSpecIT` (4: hot name deferred with bindings kept while a cold name is reopened at once, analyze_impact partial/potential/index_partial with all 4 callers, drain restores `direct`; the sync cap defers the overflowing name smallest-first; a hot-name commit with synchronous capture leaves no queued names and a complete READY snapshot with correct bindings; reopen resets dimensions).
+- Re-verified: `mvn verify` 356 unit + 160 IT; e2e strict default PASS=106 (O18 171 files/s); with `on`+overlay+sync capture PASS=105 + GAP O18 at 165 files/s (budget 167). A/B in isolation: O18 is ~110-116 files/s for the S2.7, S2.8 and S2.10 builds alike, so no regression from these steps; O18 remains a WATCH item (noise around the budget).
+- Doubts: (1) the drain calls `resolvePendingEdges(repo)`, which (pre-existing) scans ALL unbound edges of the repo (131k unresolved_dynamic live), so each drain of a huge repo costs seconds in the background; (2) a queued name blocks snapshot publication for up to 2 min; under constant hot edits snapshots end FAILED; (3) "pending" is by NAME, so an unrelated symbol that shares a hot name also reads as `index_partial` until the drain.
