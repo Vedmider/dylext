@@ -30,7 +30,19 @@ TASKS = [  # (repo, root, class name)
     ("sestacon", "/local/IdeaProjects/sestacon", "RetrievalService"),
     ("sestacon", "/local/IdeaProjects/sestacon", "RedisAnswerCache"),
     ("sestacon", "/local/IdeaProjects/sestacon", "EvalHarness"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "CmMediatorClient"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "ConnectionManager"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "CertificateRenewer"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "CertificateRequestClient"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "CertificateExpirationAlarmsManager"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "HttpRequestSender"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "JobQueue"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "JsonQueryUtil"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "AsymmetricKeyCertManager"),
+    ("rw-sec-certm", "/local/IdeaProjects/sec-certm", "CipherSuitesProvider"),
 ]
+ZONE_MIN_FILES = 3
+CONTENT_KEYS = ("sym", "at", "sig", "content")
 MAX_READS = 8
 WINDOW = 15
 GREP_LINE_CAP = 250
@@ -107,14 +119,28 @@ def stock(root, cls, windowed):
         txt = window(full, by_file[f][0]) if windowed else open(full, encoding="utf-8", errors="replace").read()
         calls += 1
         toks += tokens(txt)
-    return {"calls": calls, "tokens": toks, "files": set(by_file)}
+    return {"calls": calls, "tokens": toks, "files": set(by_file), "read": set(files)}
+
+
+def content_tokens(rows):
+    return sum(tokens(str(r[k])) for r in rows for k in CONTENT_KEYS if r.get(k) is not None)
+
+
+def dylext_full(port, repo, cls):
+    """Same question at verbosity=full, for the full-verbosity overhead criterion."""
+    env, text = mcp(port, "analyze_impact", {"repo": repo, "symbol": cls, "limit": 20, "verbosity": "full"})
+    total = tokens(text)
+    return {"tokens": total, "overhead": round(1 - content_tokens(env["payload"]["evidence"]) / float(total), 3)}
 
 
 def dylext(port, repo, cls):
     """One call: the agent already has the class name from the task, so it resolves + analyzes at once."""
     env, text = mcp(port, "analyze_impact", {"repo": repo, "symbol": cls, "limit": 20})
-    files = {e["at"].rsplit(":", 1)[0] for e in env["payload"]["evidence"]}
-    return {"calls": 1, "tokens": tokens(text), "files": files,
+    rows = env["payload"]["evidence"]
+    files = {e["at"].rsplit(":", 1)[0] for e in rows}
+    total = tokens(text)
+    return {"calls": 1, "tokens": total, "files": files, "rowFiles": [e["at"].rsplit(":", 1)[0] for e in rows],
+            "overhead": round(1 - content_tokens(rows) / float(total), 3),
             "omitted": sum(o["count"] for o in env.get("omitted", [])), "status": env["status"]}
 
 
@@ -150,7 +176,10 @@ def main():
                      "dylextRecall": round(len(dfiles & truth) / float(len(truth)), 2) if truth else 1.0,
                      "dylextPrecision": round(len(dfiles & truth) / float(len(dfiles)), 2) if dfiles else 1.0,
                      "dylextStatus": dx.get("status"), "dylextOmitted": dx.get("omitted", 0),
-                     "note": dx.get("note")})
+                     "note": dx.get("note"),
+                     "overheadCompact": dx["overhead"], "overheadFull": dylext_full(a.port, repo, cls)["overhead"],
+                     "dylextUsefulRows": sum(1 for f in dx["rowFiles"] if f in truth),
+                     "stockUsefulReads": len(win["read"] & truth)})
     print("%-22s %5s | %-15s | %-15s | %-9s | recall prec" % ("task", "files", "stock-win t/c", "stock-full t/c", "dylext t/c"))
     for r in rows:
         print("%-22s %5d | %6d/%-7d | %6d/%-7d | %5d/%-3d | %.2f   %.2f" % (
@@ -169,9 +198,52 @@ def main():
     summary["sufficiencyRate"] = round(len(suff) / float(len(rows)), 2)
     summary["meanRecall"] = round(sum(r["dylextRecall"] for r in rows) / len(rows), 2)
     w = summary["stockWindowed"]
-    summary["gate"] = {"rule": ">=20% tokens AND >=30% fewer discovery calls vs the stronger (windowed) stock arm",
-                       "pass": w["tokenReductionPct"] >= 20 and w["callReductionPct"] >= 30,
-                       "provisional": "emulated deterministic arms; confirm with real agent runs"}
+    summary["legacyGate"] = {"rule": "SUPERSEDED (S0.4b): >=20% tokens AND >=30% calls, mean over all tasks",
+                             "pass": w["tokenReductionPct"] >= 20 and w["callReductionPct"] >= 30}
+    zone = [r for r in rows if r["truthFiles"] >= ZONE_MIN_FILES]
+    outside = [r for r in rows if r["truthFiles"] < ZONE_MIN_FILES]
+
+    def stats(sel):
+        if not sel:
+            return {"n": 0}
+        t = [pct(r["dylext"]["tokens"], r["stockWindowed"]["tokens"]) for r in sel]
+        c = [pct(r["dylext"]["calls"], r["stockWindowed"]["calls"]) for r in sel]
+        return {"n": len(sel), "tokenReductionPct": round(sum(t) / len(t), 1),
+                "tokenCI95": [round(x, 1) for x in bootstrap_ci(t)],
+                "callReductionPct": round(sum(c) / len(c), 1), "callCI95": [round(x, 1) for x in bootstrap_ci(c)]}
+
+    zs = stats(zone)
+    repos = sorted({r["repo"] for r in rows})
+    summary["gate"] = {
+        "rule": "S0.4b: zone (>=%d truth files) >=20%% tokens AND >=30%% calls vs windowed; sufficiency >=0.8 over all"
+                % ZONE_MIN_FILES,
+        "tasks": len(rows), "repos": repos,
+        "zone": dict(zs, **{"pass": zs.get("n", 0) > 0 and zs["tokenReductionPct"] >= 20
+                            and zs["callReductionPct"] >= 30}),
+        "sufficiency": {"rate": summary["sufficiencyRate"], "pass": summary["sufficiencyRate"] >= 0.8},
+        "outsideZone": dict(stats(outside), note="reported, not gated; routing sends these to grep"),
+        "provisional": "emulated deterministic arms; confirm with real agent runs"}
+    summary["gate"]["pass"] = summary["gate"]["zone"]["pass"] and summary["gate"]["sufficiency"]["pass"]
+
+    def median(xs):
+        xs = sorted(xs)
+        return None if not xs else (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2.0)
+
+    full_med = median([r["overheadFull"] for r in rows])
+    ratios = []
+    for r in rows:
+        d = r["dylext"]["tokens"] / float(max(1, r["dylextUsefulRows"]))
+        st = r["stockWindowed"]["tokens"] / float(max(1, r["stockUsefulReads"]))
+        r["compactCostRatio"] = round(d / st, 3)
+        ratios.append(r["compactCostRatio"])
+    cr = median(ratios)
+    summary["overhead"] = {
+        "full": {"n": len(rows), "medianMetadataShare": full_med, "ceiling": 0.20,
+                 "pass": full_med is not None and full_med <= 0.20},
+        "compactCostRatio": {"n": len(rows), "median": cr, "ceiling": 1.0, "pass": cr is not None and cr <= 1.0,
+                             "rule": "dylext tokens per useful row / windowed tokens per useful read"},
+        "compactMetadataShareMedian": median([r["overheadCompact"] for r in rows]),
+        "legacy": "SUPERSEDED (S0.4b): one 0.20 ceiling for every analysis, measured on n=1"}
     print(json.dumps(summary, indent=1))
     if a.out:
         json.dump({"tasks": rows, "summary": summary}, open(a.out, "w"), indent=1)

@@ -449,3 +449,14 @@ Expected: callers through the implemented port count as impact of the implementa
 Root cause: the extractor drops `implements`/`extends` (class signature is `public class LedgerService`), so no type-hierarchy relationship exists to roll interface-method callers onto implementors (inferred; matches plan S2.x relationship schema, T2).
 Fix: plan = store hierarchy edges in the Java extractor + neutral descriptor, then include port callers in `aggregate()` labelled potential_impact. Not started: needs the T2 relationship-schema decision.
 Resolution: not a defect. Callers through the port are already included (ImpactServiceIT.aClassImpactIncludesCallersThatReferenceOnlyItsInterface); the bench misses were files that only mention the port type. Hypothesis above (no hierarchy stored) is true but not impact-relevant for calls.
+
+## F-038 Calls on a variable/field receiver are treated as unqualified own-class calls and left unresolved   [status: OPEN] [sev: H] [app: dylext]
+Scenario: S0.4b benchmark, third repo (sec-certm). `analyze_impact` on JobQueue, JsonQueryUtil, AsymmetricKeyCertManager, CertificateExpirationAlarmsManager returns 0 rows although 3-14 files use them.
+Repro: `App.java` has `private JobQueue jobQueue;` and calls `jobQueue.registerExecLastInQueueJobType(X.class)`; edges for `registerExecLastInQueueJobType` have `dst_recv` NULL and stay `unresolved_dynamic`, although exactly one candidate `JobQueue#registerExecLastInQueueJobType(Class<?>)` exists.
+Expected: the call binds to JobQueue's method (receiver type = the field's declared type).   Actual: unresolved; the class shows no callers.
+Root cause (inferred from the edge data): the Java extractor emits no receiver for `variable.method()`, so the type-aware resolver handles it like an implicit-`this` call and only considers the caller's own class (the F-024 rule 5 fix). Field/parameter/local declared types are not used.
+Fix plan: in `JavaSkeletonExtractor`, map a NameExpr receiver to its declared type (local variable, parameter, field of the enclosing type, in that order) and emit `Type.` as the receiver; bump IndexGeneration (full re-extract). Measure recall again with `e2e/bench.py`.
+
+## F-039 Full-verbosity envelopes are ~92% metadata   [status: OPEN] [sev: M] [app: dylext]
+Scenario: S0.4b overhead criterion. Median metadata share of `analyze_impact` at `verbosity=full` over 20 tasks = 0.924 (ceiling 0.20). Each full row repeats a 40-char revision, the full `subjectUri`, `repoPath`, `sourceProvider`, `freshness` and `includedInInitialResponse`, while `content` is a short skeleton line.
+Fix plan: hoist per-envelope constants (revision, provider, freshness) out of rows, drop `repoPath` when it is inside `subjectUri`, and/or include the caller's call-site line as content. Re-measure.
