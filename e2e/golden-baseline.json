@@ -1,0 +1,122 @@
+{
+ "go": {
+  "callerPrecision": 1.0,
+  "callerRecall": 1.0,
+  "detail": {
+   "Charge": {
+    "callers": [
+     "Complete"
+    ],
+    "status": "complete",
+    "tests": [
+     "TestChargesCard"
+    ]
+   },
+   "Refund": {
+    "callers": [
+     "Run"
+    ],
+    "status": "complete",
+    "tests": []
+   },
+   "UnusedHelper": {
+    "callers": [],
+    "status": "complete",
+    "tests": []
+   }
+  },
+  "symbolRecall": 1.0,
+  "testPrecision": 1.0,
+  "testRecall": 1.0
+ },
+ "java": {
+  "callerPrecision": 1.0,
+  "callerRecall": 1.0,
+  "detail": {
+   "charge": {
+    "callers": [
+     "complete"
+    ],
+    "status": "complete",
+    "tests": [
+     "chargesCard"
+    ]
+   },
+   "refund": {
+    "callers": [
+     "run"
+    ],
+    "status": "complete",
+    "tests": []
+   },
+   "unusedHelper": {
+    "callers": [],
+    "status": "complete",
+    "tests": []
+   }
+  },
+  "symbolRecall": 1.0,
+  "testPrecision": 1.0,
+  "testRecall": 1.0
+ },
+ "python": {
+  "callerPrecision": 1.0,
+  "callerRecall": 1.0,
+  "detail": {
+   "charge": {
+    "callers": [
+     "complete"
+    ],
+    "status": "complete",
+    "tests": [
+     "test_charges_card"
+    ]
+   },
+   "refund": {
+    "callers": [
+     "run"
+    ],
+    "status": "complete",
+    "tests": []
+   },
+   "unused_helper": {
+    "callers": [],
+    "status": "complete",
+    "tests": []
+   }
+  },
+  "symbolRecall": 1.0,
+  "testPrecision": 1.0,
+  "testRecall": 1.0
+ },
+ "ts": {
+  "callerPrecision": 1.0,
+  "callerRecall": 1.0,
+  "detail": {
+   "charge": {
+    "callers": [
+     "complete"
+    ],
+    "status": "complete",
+    "tests": [
+     "chargesCard"
+    ]
+   },
+   "refund": {
+    "callers": [
+     "run"
+    ],
+    "status": "complete",
+    "tests": []
+   },
+   "unusedHelper": {
+    "callers": [],
+    "status": "complete",
+    "tests": []
+   }
+  },
+  "symbolRecall": 1.0,
+  "testPrecision": 1.0,
+  "testRecall": 1.0
+ }
+}

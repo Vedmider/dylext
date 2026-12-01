@@ -1,0 +1,18 @@
+{
+ "java":   {"repoDir": "java",   "targets": {"charge": {"callers": ["complete"], "tests": ["chargesCard"]},
+                                              "refund": {"callers": ["run"],      "tests": []},
+                                              "unusedHelper": {"callers": [],     "tests": []}},
+            "symbols": ["Payment", "charge", "refund", "unusedHelper", "Checkout", "complete", "Refunds", "run", "chargesCard"]},
+ "python": {"repoDir": "python", "targets": {"charge": {"callers": ["complete"], "tests": ["test_charges_card"]},
+                                              "refund": {"callers": ["run"],      "tests": []},
+                                              "unused_helper": {"callers": [],    "tests": []}},
+            "symbols": ["charge", "refund", "unused_helper", "complete", "run", "test_charges_card"]},
+ "go":     {"repoDir": "go",     "targets": {"Charge": {"callers": ["Complete"], "tests": ["TestChargesCard"]},
+                                              "Refund": {"callers": ["Run"],      "tests": []},
+                                              "UnusedHelper": {"callers": [],     "tests": []}},
+            "symbols": ["Charge", "Refund", "UnusedHelper", "Complete", "Run", "TestChargesCard"]},
+ "ts":     {"repoDir": "ts",     "targets": {"charge": {"callers": ["complete"], "tests": ["chargesCard"]},
+                                              "refund": {"callers": ["run"],      "tests": []},
+                                              "unusedHelper": {"callers": [],     "tests": []}},
+            "symbols": ["charge", "refund", "unusedHelper", "complete", "run", "chargesCard"]}
+}
