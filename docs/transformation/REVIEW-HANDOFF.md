@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `5d20be4` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `e7b743d` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -225,3 +225,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Not covered: Dylext startup/scheduler lines legitimately have no trace (no request); Sestacon was not changed (it already logs trace); a reader asked for a trace in the TOOL RESULT itself is not done (only headers/logs).
 - Also in this iteration (from the "fix current problems" request, see Iteration 16 text kept below): legacy snapshot repair, fingerprint cost measured at 20k files.
 - Re-verified: dylext `mvn verify` 347 unit + 131 IT; gateway 50 unit; `e2e/run.sh --strict` PASS=105.
+
+### Iteration 18 - S2.5 snapshot-scoped edges as per-file edge sets (dylext e7b743d) + BLOCKER: Docker disk full
+- Spec `specs/S2.5-snapshot-scoped-edges.md`. Design decided by measurement: the largest tester repo has 474,897 edges; a per-snapshot copy (the S2.4 pattern) would write ~475k rows per commit. Instead each snapshot stores ONE row per source file (`snapshot_edge_files`) pointing at a content-addressed, immutable `edge_sets` set; resolved `dst_id`/`ambiguous` are part of the hash, so a later resolution change of an UNCHANGED file produces a new set in the new snapshot while the old snapshot keeps the old resolution. Hash-only scan measured 0.18 s on the 475k-edge repo (961 files with edges). V15 migration.
+- Tests first: `SnapshotEdgesFromSpecIT` (3: equal to global edges + frozen + resolution change of an unchanged file seen only in the new snapshot; unchanged file's set shared and prune GC only of unreferenced sets; guards/idempotence + backfill), incremental capture now also compared on edges, recorder order includes `captureEdges`. Prune now collects the doomed snapshots' sets first and GCs only those (no global scan).
+- Bug found by the tests: my first SQL used `E'\x00'` as a NULL sentinel; Postgres text cannot contain NUL ("invalid byte sequence"). Replaced by `'<null>'`.
+- Re-verified: `mvn verify` 347 unit + 134 IT green. Full e2e NOT run (see blocker). The full capture cost on the 475k-edge repo could NOT be measured: Postgres failed with "No space left on device".
+- BLOCKER (environment, needs the user): the Docker data filesystem (`/local/docker` = `/local1`, 25 GB) is 99% full, 465 MB free. `docker system df`: ~10.4 GB reclaimable images, ~7.4 GB in 156 dangling volumes (28 created today, ~1.7 GB, very likely from my test runs; ~5.7 GB from November), ~2.7 GB build cache. Pruning is a shared-machine action, so I did NOT do it; asked the user.
