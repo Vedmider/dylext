@@ -61,6 +61,7 @@ class SnapshotShadowWriteFromSpecTest {
         order.verify(digests).saveIndexGeneration(anyString(), org.mockito.ArgumentMatchers.anyInt());
         order.verify(snapshots).captureFiles("s1");
         order.verify(snapshots).captureSymbols("s1");
+        order.verify(snapshots).captureEdges("s1");
         order.verify(snapshots).markReady("s1");
     }
 

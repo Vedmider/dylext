@@ -179,8 +179,10 @@ class SnapshotSymbolsFromSpecIT {
         Snapshot full = snapshots.begin(repo, "ccc333", null);
         snapshots.captureFiles(full.snapshotId());
         snapshots.captureSymbols(full.snapshotId());
+        snapshots.captureEdges(full.snapshotId());
 
         assertThat(used).isTrue();
+        assertThat(snapshots.edges(inc.snapshotId())).isEqualTo(snapshots.edges(full.snapshotId()));
         assertThat(inc.parentRevision()).isEqualTo("aaa111");
         assertThat(snapshots.symbols(inc.snapshotId())).isEqualTo(snapshots.symbols(full.snapshotId()));
         assertThat(snapshots.files(inc.snapshotId()).stream().map(f -> f.repoPath() + f.contentHash()).toList())

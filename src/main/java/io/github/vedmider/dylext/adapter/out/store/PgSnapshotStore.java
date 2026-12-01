@@ -3,6 +3,7 @@ package io.github.vedmider.dylext.adapter.out.store;
 import io.github.vedmider.dylext.domain.analysis.UuidV7;
 import io.github.vedmider.dylext.domain.model.FileRow;
 import io.github.vedmider.dylext.domain.model.Snapshot;
+import io.github.vedmider.dylext.domain.model.SnapshotEdge;
 import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
 import io.github.vedmider.dylext.domain.model.Snapshot.Status;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
@@ -80,6 +81,7 @@ public class PgSnapshotStore implements SnapshotStore {
                 : findByIdentity(s.repo(), s.parentRevision(), null).filter(p -> p.status() == Status.READY);
         Integer members = parent.map(p -> jdbc.queryForObject(
                 "SELECT count(*) FROM snapshot_symbols WHERE snapshot_id = ?", Integer.class, p.snapshotId())).orElse(0);
+        copyEdges(snapshotId, s.repo());
         if (members == null || members == 0) {
             copyManifest(snapshotId, s.repo());
             copySymbols(snapshotId, s.repo());
@@ -103,6 +105,53 @@ public class PgSnapshotStore implements SnapshotStore {
                 + "WHERE snapshot_id = ? AND file_path <> ALL (?)", snapshotId, parentId, paths);
         insertSymbols(snapshotId, s.repo(), paths);
         return true;
+    }
+
+    @Override
+    public void captureEdges(String snapshotId) {
+        Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
+        if (s.status() != Status.BUILDING) {
+            throw new IllegalStateException("snapshot " + snapshotId + " is " + s.status() + ", not BUILDING");
+        }
+        copyEdges(snapshotId, s.repo());
+    }
+
+    private static final String EDGE_ORDER = "src_id, dst_name, dst_id, kind, dst_arity, dst_recv, dst_param_types, "
+            + "ambiguous";
+
+    private void copyEdges(String snapshotId, String repo) {
+        jdbc.update("DELETE FROM snapshot_edge_files WHERE snapshot_id = ?", snapshotId);
+        jdbc.update("""
+                WITH e AS (
+                    SELECT y.file_path AS fp, e.src_id, e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv,
+                           e.dst_param_types, e.ambiguous,
+                           row_number() OVER (PARTITION BY y.file_path ORDER BY e.src_id, e.dst_name, e.dst_id,
+                               e.kind, e.dst_arity, e.dst_recv, e.dst_param_types, e.ambiguous) AS ord
+                    FROM edges e JOIN symbols y ON y.id = e.src_id WHERE e.repo = ?),
+                h AS (
+                    SELECT fp, md5(string_agg(concat_ws(E'\\x1f', src_id, dst_name, kind, COALESCE(dst_id, '<null>'),
+                               COALESCE(dst_arity::text, '<null>'), COALESCE(dst_recv, '<null>'),
+                               COALESCE(dst_param_types, '<null>'), ambiguous::text), E'\\x1e' ORDER BY ord)) AS sh
+                    FROM e GROUP BY fp),
+                ins AS (
+                    INSERT INTO edge_sets (set_hash, ord, src_id, dst_name, kind, dst_id, dst_arity, dst_recv,
+                                           dst_param_types, ambiguous)
+                    SELECT h.sh, e.ord, e.src_id, e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv,
+                           e.dst_param_types, e.ambiguous
+                    FROM e JOIN h ON h.fp = e.fp
+                    WHERE NOT EXISTS (SELECT 1 FROM edge_sets x WHERE x.set_hash = h.sh)
+                    ON CONFLICT (set_hash, ord) DO NOTHING)
+                INSERT INTO snapshot_edge_files (snapshot_id, file_path, set_hash) SELECT ?, fp, sh FROM h
+                """, repo, snapshotId);
+    }
+
+    @Override
+    public List<SnapshotEdge> edges(String snapshotId) {
+        return jdbc.query("SELECT x.src_id, x.dst_name, x.kind, x.dst_id, x.dst_arity, x.dst_recv, x.dst_param_types, "
+                        + "x.ambiguous FROM snapshot_edge_files f JOIN edge_sets x ON x.set_hash = f.set_hash "
+                        + "WHERE f.snapshot_id = ? ORDER BY " + EDGE_ORDER,
+                (rs, i) -> new SnapshotEdge(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        (Integer) rs.getObject(5), rs.getString(6), rs.getString(7), rs.getBoolean(8)), snapshotId);
     }
 
     @Override
@@ -190,6 +239,7 @@ public class PgSnapshotStore implements SnapshotStore {
                 + "VALUES (?,?,?,'','READY')", id, repo, baseRevision);
         copyManifest(id, repo);
         copySymbols(id, repo);
+        copyEdges(id, repo);
         return true;
     }
 
@@ -203,26 +253,39 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public int prune(String repo, int keep) {
         if (keep < 1) {
             return 0;
         }
-        int deleted = jdbc.update("""
-                DELETE FROM snapshots WHERE repo = ? AND status <> 'BUILDING'
+        List<String> doomed = jdbc.queryForList("""
+                SELECT snapshot_id FROM snapshots WHERE repo = ? AND status <> 'BUILDING'
                   AND snapshot_id NOT IN (SELECT snapshot_id FROM snapshots WHERE repo = ?
                                           ORDER BY updated_at DESC, snapshot_id DESC LIMIT ?)
                   AND snapshot_id <> COALESCE((SELECT snapshot_id FROM snapshots WHERE repo = ? AND status = 'READY'
                                           ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1), '')
-                """, repo, repo, keep, repo);
-        if (deleted > 0) {
+                """, String.class, repo, repo, keep, repo);
+        if (doomed.isEmpty()) {
+            return 0;
+        }
+        String[] ids = doomed.toArray(String[]::new);
+        List<String> sets = jdbc.queryForList("SELECT DISTINCT set_hash FROM snapshot_edge_files "
+                + "WHERE snapshot_id = ANY (?)", String.class, (Object) ids);
+        int deleted = jdbc.update("DELETE FROM snapshots WHERE snapshot_id = ANY (?)", (Object) ids);
+        jdbc.update("""
+                DELETE FROM symbol_versions v WHERE v.repo = ? AND NOT EXISTS (
+                    SELECT 1 FROM snapshot_symbols m WHERE m.symbol_id = v.symbol_id
+                                                     AND m.version_hash = v.version_hash)
+                """, repo);
+        if (!sets.isEmpty()) {
             jdbc.update("""
-                    DELETE FROM symbol_versions v WHERE v.repo = ? AND NOT EXISTS (
-                        SELECT 1 FROM snapshot_symbols m WHERE m.symbol_id = v.symbol_id
-                                                         AND m.version_hash = v.version_hash)
-                    """, repo);
+                    DELETE FROM edge_sets x WHERE x.set_hash = ANY (?)
+                      AND NOT EXISTS (SELECT 1 FROM snapshot_edge_files f WHERE f.set_hash = x.set_hash)
+                    """, (Object) sets.toArray(String[]::new));
         }
         return deleted;
     }
+
 
     @Override
     public void markReady(String snapshotId) {

@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.domain.port.out;
 
 import io.github.vedmider.dylext.domain.model.FileRow;
 import io.github.vedmider.dylext.domain.model.Snapshot;
+import io.github.vedmider.dylext.domain.model.SnapshotEdge;
 import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
 import java.util.List;
 import java.util.Optional;
@@ -49,4 +50,9 @@ public interface SnapshotStore {
 
     /** Deletes READY snapshots of a repo that has symbols but no recorded membership (pre-V13 leftovers). */
     int dropReadyWithoutSymbols(String repo);
+
+    /** Records the repo's current (resolved) edges as content-addressed per-file sets; BUILDING only. */
+    void captureEdges(String snapshotId);
+
+    List<SnapshotEdge> edges(String snapshotId);
 }

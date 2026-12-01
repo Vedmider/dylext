@@ -98,6 +98,7 @@ public class SnapshotRecorder {
             if (changedPaths == null) {
                 store.captureFiles(snapshotId);
                 store.captureSymbols(snapshotId);
+                store.captureEdges(snapshotId);
             } else {
                 store.captureIncremental(snapshotId, changedPaths);
             }
