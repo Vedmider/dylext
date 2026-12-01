@@ -12,7 +12,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
 | dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `c003688` | 26 commits since `293e3af`, 127 files, +8376/-13 |
-| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `b902ab0` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
+| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a5fe6db` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
 
@@ -128,3 +128,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Re-verified: gateway 46 unit green; live via gateway :18070, 2 hits for "token ledger baseline": 6629 bytes -> 1058 bytes (maxChars=0 still 6629). Dylext not touched, not re-run.
 - Doubts: the cut is positional, not query-centered, so the matching sentence can fall after the cap (the chunk head is shown, not the best passage); no per-hit `truncated` flag (ellipsis only, to keep the spec'd hit shape); get_project_context shares the default and may lose detail the agent wanted.
 - Section 0 gateway HEAD is now b902ab0.
+
+### Iteration 5 - query-centered snippets (gateway a5fe6db)
+- Change: closes the Iteration 4 doubt. Snippet window (maxChars) now starts ~25% before the first query term of length >=3 (case-insensitive substring), word-aligned, ellipsis on cut sides; no term found -> chunk head. Test `theSnippetIsCenteredOnTheFirstQueryTermNotTheChunkHead`.
+- Re-verified: gateway 47 unit green; live query "cold-start partial-ready serving" now shows the sentence containing it.
+- Doubts: plain substring match (no stemming, no multi-term scoring: the FIRST occurrence of any term wins, so a common term can pull the window away from the best passage); get_project_context queries with fixed words ("architecture overview ...") so its anchor is generic.
+- Section 0 gateway HEAD is now a5fe6db (was b902ab0).
