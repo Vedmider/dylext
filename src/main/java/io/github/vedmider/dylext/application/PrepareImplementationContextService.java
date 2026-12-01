@@ -41,7 +41,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private final RetrieveUseCase retrieve;
     private final ImpactUseCase impact;
     private final RepoCatalogUseCase catalog;
-    private final AnalysisStore store;
+    private final AnalysisPersister persister;
     private final Tokenizer tokenizer;
     private final EvidenceAssembler assembler;
     private final AnalysisOrchestrator orchestrator;
@@ -58,7 +58,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         this.retrieve = retrieve;
         this.impact = impact;
         this.catalog = catalog;
-        this.store = store;
+        this.persister = new AnalysisPersister(store, ringSize);
         this.tokenizer = tokenizer;
         this.assembler = new EvidenceAssembler(retrieve, tokenizer);
         this.orchestrator = orchestrator;
@@ -94,10 +94,9 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         int used = evidence.stream().mapToInt(Evidence::tokenCost).sum()
                 + targets.stream().mapToInt(t -> tokenizer.count(t.signature())).sum();
 
-        store.save(new AnalysisResult(ran.analysisId(), repo, epoch.commit(), WORKFLOW,
+        persister.persist(new AnalysisResult(ran.analysisId(), repo, epoch.commit(), WORKFLOW,
                 Math.max(tokenBudget, 0), used, List.of(), ran.limitations(),
                 Instant.now().plus(ttl), evidence));
-        store.enforceRing(ringSize);
 
         return AnalysisEnvelope.builder()
                 .analysisId(ran.analysisId())

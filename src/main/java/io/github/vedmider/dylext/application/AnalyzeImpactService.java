@@ -47,7 +47,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private final RetrieveUseCase retrieve;
     private final ImpactUseCase impact;
     private final RepoCatalogUseCase catalog;
-    private final AnalysisStore store;
+    private final AnalysisPersister persister;
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
     private final EvidenceAssembler assembler;
@@ -63,7 +63,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this.retrieve = retrieve;
         this.impact = impact;
         this.catalog = catalog;
-        this.store = store;
+        this.persister = new AnalysisPersister(store, ringSize);
         this.tokenizer = tokenizer;
         this.orchestrator = orchestrator;
         this.assembler = new EvidenceAssembler(retrieve, tokenizer);
@@ -140,10 +140,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                 : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
 
-        store.save(new AnalysisResult(ran.analysisId(), repo, epoch.commit(), WORKFLOW,
+        persister.persist(new AnalysisResult(ran.analysisId(), repo, epoch.commit(), WORKFLOW,
                 Math.max(tokenBudget, 0), used, omitted, List.copyOf(limitations),
                 Instant.now().plus(ttl), evidence));
-        store.enforceRing(ringSize);
 
         return AnalysisEnvelope.builder()
                 .analysisId(ran.analysisId())
