@@ -28,20 +28,20 @@
    "truthFiles": 3,
    "stockFull": {
     "calls": 5,
-    "tokens": 18375
+    "tokens": 19410
    },
    "stockWindowed": {
     "calls": 5,
-    "tokens": 2062
+    "tokens": 2096
    },
    "dylext": {
     "calls": 1,
-    "tokens": 2308
+    "tokens": 2319
    },
    "dylextRecall": 1.0,
-   "dylextPrecision": 0.2,
+   "dylextPrecision": 0.19,
    "dylextStatus": "partial",
-   "dylextOmitted": 53,
+   "dylextOmitted": 62,
    "note": null
   },
   {
@@ -91,21 +91,21 @@
   {
    "repo": "dylext",
    "class": "AnalysisOrchestrator",
-   "truthFiles": 6,
+   "truthFiles": 10,
    "stockFull": {
-    "calls": 8,
-    "tokens": 16079
+    "calls": 9,
+    "tokens": 19317
    },
    "stockWindowed": {
-    "calls": 8,
-    "tokens": 2736
+    "calls": 9,
+    "tokens": 3328
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1163
+    "tokens": 1378
    },
    "dylextRecall": 1.0,
-   "dylextPrecision": 0.67,
+   "dylextPrecision": 0.77,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null
@@ -138,18 +138,18 @@
    "truthFiles": 5,
    "stockFull": {
     "calls": 7,
-    "tokens": 19515
+    "tokens": 20550
    },
    "stockWindowed": {
     "calls": 7,
-    "tokens": 2746
+    "tokens": 2796
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1036
+    "tokens": 1082
    },
    "dylextRecall": 1.0,
-   "dylextPrecision": 0.62,
+   "dylextPrecision": 0.56,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null
@@ -223,27 +223,27 @@
  ],
  "summary": {
   "stockWindowed": {
-   "tokenReductionPct": 15.8,
+   "tokenReductionPct": 15.9,
    "tokenCI95": [
-    -33.0,
-    53.9
+    -32.9,
+    54.1
    ],
-   "callReductionPct": 76.4,
+   "callReductionPct": 76.5,
    "callCI95": [
     68.5,
-    82.9
+    83.1
    ]
   },
   "stockFull": {
    "tokenReductionPct": 66.0,
    "tokenCI95": [
-    28.9,
-    88.3
+    29.0,
+    88.4
    ],
-   "callReductionPct": 76.4,
+   "callReductionPct": 76.5,
    "callCI95": [
     68.5,
-    82.9
+    83.1
    ]
   },
   "sufficiencyRate": 0.8,
