@@ -48,7 +48,7 @@ up() {
   # run a copy: `mvn package/verify` rewrites target/*.jar and breaks lazy class loading in the running JVM
   RUN_JAR=/tmp/tester-dylext-run.jar; cp "$JAR" "$RUN_JAR"
   nohup java -Dserver.port="$PORT" -DDB_URL="jdbc:postgresql://localhost:$PG_PORT/dylext" \
-    -Ddylext.snapshots.read="${SNAPSHOTS_READ:-shadow}" -Ddylext.sync.worktree-overlay="${WORKTREE_OVERLAY:-true}" -Ddylext.parsers.python="$PY_PARSER_URL" -Ddylext.parsers.go="$GO_PARSER_URL" \
+    -Ddylext.snapshots.read="${SNAPSHOTS_READ:-on}" -Ddylext.sync.worktree-overlay="${WORKTREE_OVERLAY:-true}" -Ddylext.parsers.python="$PY_PARSER_URL" -Ddylext.parsers.go="$GO_PARSER_URL" \
     -Ddylext.parsers.typescript="$TS_PARSER_URL" \
     -jar "$RUN_JAR" >"$LOG" 2>&1 &
   echo $! > "$PIDF"

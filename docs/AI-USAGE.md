@@ -51,6 +51,8 @@ or `tokenBudget` on the first call instead of drilling repeatedly.
 | is the code this answer cites real? | `dx verify_claims(answer, repo)` | Dylext |
 | how many tokens am I saving | `dx ledger()` / `dx savings()` | Dylext |
 
+Defaults: workflow tools read the call graph from the latest complete snapshot (`snapshotId` in the envelope) and sync also indexes uncommitted/untracked files; opt out with `SNAPSHOTS_READ=off` / `WORKTREE_OVERLAY=false`.
+
 Symbol ids: any `symbolId` argument accepts the legacy `repo:path:symbolPath` or the canonical `repo://<repo>/<path>#<symbolPath>`. Pass `contractVersion: 2` (or run with `dylext.contract.version=2`) to receive canonical URIs in engine-tool outputs too; the default (1) keeps legacy ids.
 
 ## Ground answers before trusting them (anti-hallucination)

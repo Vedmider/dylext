@@ -23,6 +23,9 @@ dylext:
   snapshots:
     async: ${SNAPSHOTS_ASYNC:true}              # capture the snapshot manifest/symbols off the index/sync thread
     keep: ${SNAPSHOTS_KEEP:20}
+    read: ${SNAPSHOTS_READ:on}                  # workflow tools read the call graph from the latest complete snapshot
+  sync:
+    worktree-overlay: ${WORKTREE_OVERLAY:true}  # sync also indexes uncommitted/untracked files (dirty snapshots)
   freshness:
     on-read: ${FRESHNESS_ON_READ:true}            # auto-sync a repo if git HEAD moved before a static read
   epoch:

@@ -23,7 +23,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "dylext.sync.worktree-overlay=false")
 class SyncServiceIT {
 
     @Container

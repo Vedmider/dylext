@@ -181,7 +181,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
         List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
         String worst = impact.worstIncomingCertainty(symbolId, graph);
-        boolean pendingReopen = (graph == null || graph.snapshotId() == null) && impact.pendingReopen(symbolId);
+        boolean pendingReopen = impact.pendingReopen(symbolId);
         ImpactCertainty certainty = im.ambiguousOverload() || pendingReopen ? ImpactCertainty.POTENTIAL_IMPACT
                 : worst == null ? ImpactCertainty.CONFIRMED
                 : io.github.vedmider.dylext.domain.analysis.RelationshipProjection.certainty(worst);

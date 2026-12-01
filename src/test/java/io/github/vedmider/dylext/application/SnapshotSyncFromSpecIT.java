@@ -28,7 +28,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.1-snapshot-entity-and-store.md (shadow-write rules), not from any implementation. */
 @Testcontainers
-@SpringBootTest(properties = "dylext.snapshots.async=false")
+@SpringBootTest(properties = {"dylext.snapshots.async=false", "dylext.sync.worktree-overlay=false"})
 class SnapshotSyncFromSpecIT {
 
     @Container
