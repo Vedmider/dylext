@@ -134,3 +134,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Re-verified: gateway 47 unit green; live query "cold-start partial-ready serving" now shows the sentence containing it.
 - Doubts: plain substring match (no stemming, no multi-term scoring: the FIRST occurrence of any term wins, so a common term can pull the window away from the best passage); get_project_context queries with fixed words ("architecture overview ...") so its anchor is generic.
 - Section 0 gateway HEAD is now a5fe6db (was b902ab0).
+
+### Iteration 6 - mutation check of the *FromSpec* tests (e2e/mutate.py)
+- Tool: PIT is not available offline, so `python3 e2e/mutate.py --n 40 --seed 7` flips one operator at a time (==, !=, >=, <=, &&, ||, return true/false, min/max, isEmpty) in 11 workflow classes and runs `-Dtest=*FromSpecTest`; the file is restored after each mutant. Results: `e2e/mutation-results.json`.
+- Baseline score 33/40 = 0.82 (my doubt "these tests may not discriminate" is partly answered: most mutants die, 7 survived). Added 2 tests (zero limit -> default 10 rows in explain_symbol; NUL byte at index 0 of workspacePath). Re-run: 34/40 = 0.85.
+- Remaining survivors (6), judged: RequestResolver:112 `>=0`->`>0` is EQUIVALENT in effect (a leading NUL then fails in Paths.get and still returns INVALID_SCOPE); `Math.max(budget,0)`->min at Prepare:111 and GetEvidence:80 and EnvelopeFitter:37 `<=0`->`<0` look equivalent for budget 0/negative (both mean "no budget") but I did NOT prove it; PrepareImplementationContextService:158 (omitted entries per category) and AnalyzeImpactService:182 (FULL verbosity counts targetUri tokens) are REAL gaps, not yet covered.
+- Limits of this check: 40 of the sampled mutants only (seeded), a handful of operator kinds, no statement deletion/return-value mutants, unit tests only (ITs and e2e not run per mutant).
+- Pending: cover the two real survivors; decisions in section 8 unchanged. Full verify not re-run (test-only change; the two touched test classes green).

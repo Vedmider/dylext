@@ -178,4 +178,10 @@ class RequestResolverFromSpecTest {
         assertThatThrownBy(() -> resolver.resolveSymbol("outer", null, "nope"))
                 .hasMessageNotContaining("parser");
     }
+
+    @Test
+    void aNulByteAtTheStartOfTheWorkspacePathIsRejected() {
+        assertThatThrownBy(() -> resolver.resolveRepo(null, "\0" + outer)).satisfies(
+                RequestResolverFromSpecTest::invalidScope);
+    }
 }

@@ -186,6 +186,12 @@ class ExplainSymbolFromSpecTest {
     }
 
     @Test
+    void aZeroLimitMeansTheDefaultOfTenRows() throws Exception {
+        relations(ids("C", 15), List.of(), List.of());
+        assertThat(json(service.explain(TARGET, 0, 0, Verbosity.COMPACT)).at("/payload/evidence")).hasSize(10);
+    }
+
+    @Test
     void persistedEvidenceCategoriesIncludeCallee() {
         relations(List.of(), List.of(), ids("D", 1));
         service.explain(TARGET, 10, 0, Verbosity.COMPACT);

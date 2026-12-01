@@ -1,0 +1,285 @@
+{
+ "score": 0.85,
+ "rows": [
+  {
+   "file": "PrepareImplementationContextService.java",
+   "line": 158,
+   "to": "!=",
+   "src": "List<String> ids = dropped.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId).toList();",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "EnvelopeFitter.java",
+   "line": 37,
+   "to": "<",
+   "src": "if (budget <= 0 || Math.max(size, measure(out, tokenizer)) + RESERVE <= budget) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 159,
+   "to": "!=",
+   "src": ".payload(new AnalyzeImpactPayload(verbosity == Verbosity.FULL ? targetUri : null,",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 100,
+   "to": "==",
+   "src": "if (root != null && real.startsWith(root) && root.getNameCount() > bestDepth) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 34,
+   "to": "==",
+   "src": "boolean hasRepo = repo != null && !repo.isBlank();",
+   "status": "KILLED"
+  },
+  {
+   "file": "GetEvidenceService.java",
+   "line": 69,
+   "to": "||",
+   "src": "AnalysisStatus status = missing.isEmpty() && omittedIds.isEmpty()",
+   "status": "KILLED"
+  },
+  {
+   "file": "ExplainSymbolService.java",
+   "line": 108,
+   "to": "<",
+   "src": "int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);",
+   "status": "KILLED"
+  },
+  {
+   "file": "PrepareImplementationContextService.java",
+   "line": 126,
+   "to": "!=",
+   "src": "AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 108,
+   "to": "!=",
+   "src": "if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 81,
+   "to": "!=",
+   "src": "if (revision == null || revision.isBlank() || \"HEAD\".equalsIgnoreCase(revision)) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 182,
+   "to": "!=",
+   "src": "int content = v == Verbosity.FULL ? tokenizer.count(targetUri) : 0;",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ExplainSymbolService.java",
+   "line": 181,
+   "to": ".isEmpty() == false",
+   "src": "if (!ids.isEmpty()) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "PrepareImplementationContextService.java",
+   "line": 111,
+   "to": "min(",
+   "src": "int budget = Math.max(tokenBudget, 0);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 100,
+   "to": "||",
+   "src": "if (root != null && real.startsWith(root) && root.getNameCount() > bestDepth) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "EnvelopeFitter.java",
+   "line": 48,
+   "to": "&&",
+   "src": "if (env.tokensUsed() == 0 || (env.tokensUsed() - contentTokens) / (double) env.tokensUsed() <= ceiling) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 112,
+   "to": ">",
+   "src": "if (workspacePath.indexOf('\\0') >= 0) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "GetEvidenceService.java",
+   "line": 94,
+   "to": "&&",
+   "src": "|| head.equals(result.repoRevision()) ? null : head;",
+   "status": "KILLED"
+  },
+  {
+   "file": "PrepareImplementationContextService.java",
+   "line": 110,
+   "to": "<",
+   "src": "int k = topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 129,
+   "to": "!=",
+   "src": "String step = cat == EvidenceCategory.CALLER ? \"callers\" : \"tests\";",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 34,
+   "to": "||",
+   "src": "boolean hasRepo = repo != null && !repo.isBlank();",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 105,
+   "to": "!=",
+   "src": "if (best == null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 136,
+   "to": "!=",
+   "src": "int total = cat == EvidenceCategory.CALLER ? callers.size() : tests.size();",
+   "status": "KILLED"
+  },
+  {
+   "file": "PrepareImplementationContextService.java",
+   "line": 107,
+   "to": "&&",
+   "src": "if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 58,
+   "to": ".isEmpty() == false",
+   "src": "if (exact.isEmpty()) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "GetEvidenceService.java",
+   "line": 69,
+   "to": ".isEmpty() == false",
+   "src": "AnalysisStatus status = missing.isEmpty() && omittedIds.isEmpty()",
+   "status": "KILLED"
+  },
+  {
+   "file": "ExplainSymbolService.java",
+   "line": 146,
+   "to": ".isEmpty() == false",
+   "src": ": (!omitted.isEmpty() || ran.status() != AnalysisStatus.COMPLETE)",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 81,
+   "to": "&&",
+   "src": "if (revision == null || revision.isBlank() || \"HEAD\".equalsIgnoreCase(revision)) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 153,
+   "to": "&&",
+   "src": "boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 35,
+   "to": "==",
+   "src": "boolean hasWorkspace = workspacePath != null && !workspacePath.isBlank();",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 155,
+   "to": "!=",
+   "src": "AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED",
+   "status": "KILLED"
+  },
+  {
+   "file": "GetEvidenceService.java",
+   "line": 80,
+   "to": "min(",
+   "src": ".tokenBudget(Math.max(maxTokens, 0))",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ExplainSymbolService.java",
+   "line": 179,
+   "to": "!=",
+   "src": "List<String> ids = all.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId)",
+   "status": "KILLED"
+  },
+  {
+   "file": "RequestResolver.java",
+   "line": 96,
+   "to": "!=",
+   "src": "if (info.root() == null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 137,
+   "to": "||",
+   "src": "if (byStep.containsKey(step) && total > PERSIST_CAP) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "EnvelopeFitter.java",
+   "line": 37,
+   "to": "<",
+   "src": "if (budget <= 0 || Math.max(size, measure(out, tokenizer)) + RESERVE <= budget) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 194,
+   "to": "!=",
+   "src": "List<String> ids = all.stream().filter(e -> e.category() == cat)",
+   "status": "KILLED"
+  },
+  {
+   "file": "GetEvidenceService.java",
+   "line": 88,
+   "to": "!=",
+   "src": "if (catalog == null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "AnalyzeImpactService.java",
+   "line": 153,
+   "to": "&&",
+   "src": "boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null",
+   "status": "KILLED"
+  },
+  {
+   "file": "PrepareImplementationContextService.java",
+   "line": 110,
+   "to": "max(",
+   "src": "int k = topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);",
+   "status": "KILLED"
+  },
+  {
+   "file": "ExplainSymbolService.java",
+   "line": 104,
+   "to": "&&",
+   "src": "if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {",
+   "status": "KILLED"
+  }
+ ]
+}
