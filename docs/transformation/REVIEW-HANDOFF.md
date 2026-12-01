@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `bd40e9d` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `0da3acf` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 353 unit + 148 IT green (iteration 23).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 353 unit + 152 IT green (iteration 27).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -106,10 +106,10 @@ Snapshots (T2)
 - OPEN no e2e case asserts dirty-file semantics either way; the suite passes with overlay on and off [21].
 
 Identity / API
-- ACCEPTED engine tools still emit legacy ids; plan criterion "canonical ids everywhere" not met for engine outputs [23].
+- [FIXED in Iteration 27: versioned output contract; `contractVersion: 2` makes every engine tool emit stored URIs; default 1 stays legacy] ACCEPTED engine tools still emit legacy ids; plan criterion "canonical ids everywhere" not met for engine outputs [23].
 - OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
 - OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
-- OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
+- [PARTLY FIXED in Iteration 27: id format is versioned via `contractVersion`; other payload shapes are not] OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
 - OPEN `search_knowledge` snippet anchors on the first matching term (substring, no scoring); `get_project_context` is a fixed query (needs T4 document lifecycle) [5].
 
 Performance / environment
@@ -344,7 +344,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - O18 (20k-file index throughput) went GAP during this iteration: 144 files/s in a full run, 112-132 in isolated runs (budget >= 167). I first suspected the per-symbol `dylext` mapping insert and removed it [CORRECTED in the same iteration: the slowdown was environmental, see the rest of this line] (V20 deletes those rows; the mapping table is now for external providers only, since the dylext id IS `symbols.id`). But a stash build WITHOUT any S2.7 change also measured 131 files/s, so the slowdown was environmental, not S2.7; a later full run measured 189 files/s (PASS). Earlier full runs today: 175-194 files/s. Conclusion: O18 is close to its budget and sensitive to machine/DB load; an isolated `--only O18` run is consistently slower than in the full suite (not investigated).
 - HARNESS LEAK FOUND AND FIXED: `e2e/run.sh` and `agents/tester/dylext.sh` removed their Postgres containers with `docker rm -f` (no `-v`), leaving one anonymous volume per run: dangling volumes grew 156 -> 174 today and `/local1` 74% -> 81%. Now `docker rm -fv`; verified the count stays flat after a run. The already-leaked volumes were NOT removed (only images were authorised).
 - Re-verified: `mvn verify` 353 unit + 148 IT; e2e strict PASS=106 (new WF16).
-- Doubts: (1) "canonical ids everywhere" from the plan's done-criterion is NOT met for engine-tool outputs (argued; would need a versioned wire contract); (2) URIs are not percent-encoded, so a path with `#` would be ambiguous (no such path in any indexed repo; not handled); (3) `provider_mappings` currently only ever holds the `dylext` provider.
+- Doubts: (1) [FIXED in Iteration 27] "canonical ids everywhere" from the plan's done-criterion is NOT met for engine-tool outputs (argued; would need a versioned wire contract); (2) URIs are not percent-encoded, so a path with `#` would be ambiguous (no such path in any indexed repo; not handled); (3) `provider_mappings` currently only ever holds the `dylext` provider.
 
 ### Iteration 24 - handoff consolidation (no code change)
 - User asked whether every problem is saved in the handoff. Honest answer: each problem was in its section 9 entry, but sections 2/4/5/8 were stale since iteration 1 and nothing listed the open items in one place. Added section 5b (open problems register with status and source iteration, plus a list of my corrected claims), refreshed section 2 numbers and marked which were NOT re-run (golden, latency, bench), and added the rule that 2 and 5b are updated every iteration.
@@ -355,3 +355,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 ### Iteration 26 - maximal Docker cleanup (user instruction "remove all docker not used. clean maximally")
 - Ran `docker system prune -a --volumes -f` (stopped containers, unused networks, all images not used by a running container, unused volumes, build cache) and `docker builder prune -a -f`, then removed the last dangling named volume `vscode` (empty, created 2025-07-15). Reclaimed 16.3 GB; `/local1` 81% -> 24% (20 GB free). Kept: the 10 running containers (sestacon rag-dev-*, tester parsers, dylext-agent-pg, cmself/cmrag) with their 7 images and 4 in-use volumes. Dylext, gateway and Sestacon still UP after the prune.
 - Consequence for the next runs: images not in use were removed (e.g. `testcontainers/ryuk`, sestacon:0.1.0); they are re-pulled/rebuilt on demand from the mirror.
+
+### Iteration 27 - S2.7 finished: versioned output contract (dylext 0da3acf)
+- User: "finish 2.7 then proceed". Closed the two missing done-criteria without breaking clients: a `contractVersion` tool argument (1|2; anything else -32602, validated before the tool runs) with server default `dylext.contract.version` (default 1). At version 2 `McpDispatcher` rewrites every symbol id in the payload (keys `id`, `symbolId`, `srcId`, `dstId`; elements of `callers`/`tests`, any depth) to the STORED `symbol_uri` via one batch lookup (`DigestStore.urisForIds`), and the result carries `contractVersion: 2`. Version 1 is byte-identical to before. So on the v2 output path the URI is read from the store, not derived; `SymbolUri` remains the format definition (input parsing, workflow evidence) and the generated column uses the same expression (asserted for every stored symbol).
+- Tests first: `ContractVersionFromSpecIT` (3: v2 outputs of search_symbols/outline/get_digest/impact_of contain only stored URIs which round-trip as inputs; v1/absent unchanged with no version field; v3 rejected), `ContractDefaultVersionFromSpecIT` (server default 2). Live via the gateway: `search_symbols` with `contractVersion: 2` returns `repo://` ids. `docs/AI-USAGE.md` documents it.
+- Re-verified: `mvn verify` 353 unit + 152 IT; e2e strict PASS=106.
+- Doubts: (1) the rewrite is key-based; an id under any other key (e.g. inside free text, `verify_claims` details) stays legacy; (2) workflow evidence URIs are still built by the codec, not read from the store (equal by construction and by test); (3) the gateway passes `contractVersion` through unchanged but its own knowledge tools have no ids to rewrite.
+- Next: S2.8 (relationship dimensions). Note: the user wrote "proceed with 2/9"; S2.9 was done in Iteration 21, so I read it as the next open T2 step, S2.8.
