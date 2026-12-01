@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `b0c1425` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `eec8778` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -45,7 +45,7 @@ Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor 
 - dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 162 IT green (iteration 30).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
-- benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
+- benchmark (S0.4b, iteration 32: 20 tasks/3 repos; zone tokens 66.6% calls 85.6% PASS, sufficiency 0.40 FAIL, full overhead 0.924 FAIL, compact cost ratio 0.147 PASS) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
@@ -88,8 +88,10 @@ Status: OPEN = not fixed; ACCEPTED = known limitation by design; WATCH = fixed o
 explained is in brackets.
 
 Decisions / measurement
-- OPEN token gate S0.4 undecided: `class` truth +15.9% (CI -32.9..54.1, FAIL), `interface` truth +57.8% (PASS); emulated arms, no real-agent runs [3].
-- OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
+- [RESOLVED in Iteration 32 as a decision (S0.4b stratified gate); RESULT: gate FAILS on sufficiency 0.40 because of F-038] OPEN token gate S0.4 undecided: `class` truth +15.9% (CI -32.9..54.1, FAIL), `interface` truth +57.8% (PASS); emulated arms, no real-agent runs [3].
+- [RESOLVED in Iteration 32 as a decision (per-verbosity); RESULT: compact cost ratio 0.147 PASS, full 0.924 FAIL = F-039] OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
+- OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
+- OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
 - OPEN merge/PR strategy for 3 repos (sestacon change is on `feat/get-document`) [baseline].
 - WATCH mutation score 40/40 is for ONE seeded 40-mutant sample and a few operator kinds, unit tests only [12].
 - WATCH WF09 threshold was changed after measurement [baseline].
@@ -398,3 +400,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Three ITs encode the overlay-OFF contract (sync ignores uncommitted files): `SnapshotSyncFromSpecIT`, `SyncServiceIT` now pin `dylext.sync.worktree-overlay=false` explicitly (behaviour still supported, now opt-out).
 - Re-verified: `mvn verify` 356 unit + 162 IT; e2e strict PASS=106 with the new defaults (async capture). Live same-time A/B on the 8 bench targets: 8/8 answered from the snapshot, 8/8 payloads byte-identical to `SNAPSHOTS_READ=off` (an earlier comparison against hours-old off-mode payloads showed differences only because the dylext repo itself had changed meanwhile).
 - Opt-out: `SNAPSHOTS_READ=off` / `WORKTREE_OVERLAY=false`. Consequences of the defaults that users will notice: uncommitted and untracked code is visible to every tool; workflow envelopes carry `snapshotId`; reads may run a rate-limited working-tree status (2 s per repo).
+
+### Iteration 32 - S0.4b: stratified token gate + per-verbosity overhead, implemented and re-measured (dylext eec8778)
+- User: "implement proposed". Spec `specs/S0.4b-stratified-gate-and-overhead.md`; old S0.4 gate and the single 0.20 overhead ceiling are marked SUPERSEDED in place in the plan and kept in the benchmark output as `legacyGate` / `overhead.legacy`.
+- `e2e/bench.py`: 20 tasks over 3 repos (dylext, sestacon, and new: 10 classes from sec-certm, chosen from a seeded scan by referencing-file count; 2 initial picks replaced because their names were ambiguous). New outputs: `gate.zone` (>=3 truth files), `gate.sufficiency` (all tasks), `gate.outsideZone` (reported only), `overhead.full` (median metadata share at `verbosity=full`), `overhead.compactCostRatio` (Dylext tokens per useful row / windowed-grep tokens per useful read).
+- RESULTS (class truth, emulated arms, provisional): zone n=14: tokens -66.6% (CI95 52.1..80.3), calls -85.6% -> PASS; sufficiency 0.40 (8/20 tasks with recall >= 0.8) -> FAIL; outside zone n=6: tokens +35.4% MORE than grep, calls -65.3%; overall GATE FAIL. Overhead: full median 0.924 -> FAIL; compact cost ratio median 0.147 (Dylext ~7x cheaper per useful row) -> PASS. Legacy all-task mean: tokens 36.0%, would now pass - which shows how much the old number depended on the task mix.
+- NEW FINDINGS (they explain the failures; both OPEN, plans in FINDINGS): F-038 (H) calls on a variable/field receiver (`jobQueue.register...(...)`) carry no receiver and are resolved like implicit-`this` calls, so they stay unresolved: 4 sec-certm classes used through injected fields show ZERO callers (recall 0.00). F-039 (M) full-verbosity rows repeat revision, URI, path, provider, freshness per row: 92% metadata.
+- Doubts: (1) "useful read" for the stock arm counts truth files among the <=8 it read, which favours Dylext when truth > 8; (2) n=20 distinct analyses per verbosity, below the n>=30 I proposed; (3) the sec-certm picks are a seeded sample, not curated.
+- Recommendation: fix F-038 next (extractor change + IndexGeneration bump = full re-extract of every repo), then re-run; it is the single cause of the sufficiency failure on the third repo.
