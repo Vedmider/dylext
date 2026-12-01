@@ -75,6 +75,19 @@ public interface DigestStore {
 
     Optional<String> repoCursor(String repo);
 
+    /** Uncommitted paths the index currently reflects (specs/S2.9); empty when none. */
+    default List<String> dirtyPaths(String repo) {
+        return List.of();
+    }
+
+    /** Fingerprint of the working tree the index reflects; empty when clean. */
+    default Optional<String> worktreeFingerprint(String repo) {
+        return Optional.empty();
+    }
+
+    default void saveWorktreeState(String repo, String fingerprint, List<String> dirtyPaths) {
+    }
+
     /** Replace all outgoing edges for a source symbol (called on (re)index of its file). */
     void replaceEdgesFrom(String srcId, List<CodeEdge> edges);
 

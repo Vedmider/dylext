@@ -64,4 +64,7 @@ public interface SnapshotStore {
     List<String> callersOf(String snapshotId, String symbolId);
 
     void recordParity(ParityResult result);
+
+    /** As {@link #captureIncremental(String, java.util.Collection)} against an explicit READY parent (null: full). */
+    boolean captureIncremental(String snapshotId, String parentSnapshotId, java.util.Collection<String> changedPaths);
 }

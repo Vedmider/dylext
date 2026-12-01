@@ -202,6 +202,25 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<String> dirtyPaths(String repo) {
+        List<String[]> rows = jdbc.query("SELECT dirty_paths FROM repo_state WHERE repo = ?",
+                (rs, i) -> (String[]) rs.getArray(1).getArray(), repo);
+        return rows.isEmpty() ? List.of() : List.of(rows.get(0));
+    }
+
+    @Override
+    public Optional<String> worktreeFingerprint(String repo) {
+        return jdbc.query("SELECT worktree_fingerprint FROM repo_state WHERE repo = ?",
+                (rs, i) -> rs.getString(1), repo).stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    @Override
+    public void saveWorktreeState(String repo, String fingerprint, List<String> dirtyPaths) {
+        jdbc.update("UPDATE repo_state SET worktree_fingerprint = ?, dirty_paths = ? WHERE repo = ?", fingerprint,
+                dirtyPaths.toArray(String[]::new), repo);
+    }
+
+    @Override
     public void saveRepoCursor(String repo, String sha) {
         jdbc.update("UPDATE repo_state SET git_cursor=?, updated_at=now() WHERE repo=?", sha, repo);
     }

@@ -76,20 +76,40 @@ public class SnapshotRecorder {
      * meanwhile the snapshot would contain a later state, so it is marked FAILED instead of READY.
      */
     public void ready(Optional<String> id, List<String> changedPaths, BooleanSupplier stillCurrent) {
+        ready(id, changedPaths, null, stillCurrent);
+    }
+
+    /** With an explicit READY parent snapshot id the capture is incremental against it (specs/S2.9). */
+    public void ready(Optional<String> id, List<String> changedPaths, String parentSnapshotId,
+                      BooleanSupplier stillCurrent) {
         id.ifPresent(s -> {
             if (async == null) {
-                publish(s, changedPaths, stillCurrent);
+                publish(s, changedPaths, parentSnapshotId, stillCurrent);
             } else {
-                async.execute(Mdc.wrap(() -> publish(s, changedPaths, stillCurrent)));
+                async.execute(Mdc.wrap(() -> publish(s, changedPaths, parentSnapshotId, stillCurrent)));
             }
         });
+    }
+
+    /** Id of the READY snapshot with this identity, if any. */
+    public Optional<String> readySnapshotOf(String repo, String base, String fingerprint) {
+        if (store == null || base == null) {
+            return Optional.empty();
+        }
+        try {
+            return store.findByIdentity(repo, base, fingerprint).filter(s -> s.status() == Snapshot.Status.READY)
+                    .map(Snapshot::snapshotId);
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
     }
 
     public void failed(Optional<String> id) {
         id.ifPresent(this::markFailed);
     }
 
-    private void publish(String snapshotId, List<String> changedPaths, BooleanSupplier stillCurrent) {
+    private void publish(String snapshotId, List<String> changedPaths, String parentSnapshotId,
+                         BooleanSupplier stillCurrent) {
         try {
             if (!stillCurrent.getAsBoolean()) {
                 markFailed(snapshotId);
@@ -99,6 +119,8 @@ public class SnapshotRecorder {
                 store.captureFiles(snapshotId);
                 store.captureSymbols(snapshotId);
                 store.captureEdges(snapshotId);
+            } else if (parentSnapshotId != null) {
+                store.captureIncremental(snapshotId, parentSnapshotId, changedPaths);
             } else {
                 store.captureIncremental(snapshotId, changedPaths);
             }

@@ -75,11 +75,21 @@ public class PgSnapshotStore implements SnapshotStore {
     @org.springframework.transaction.annotation.Transactional
     public boolean captureIncremental(String snapshotId, java.util.Collection<String> changedPaths) {
         Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
+        String parentId = s.parentRevision() == null ? null : findByIdentity(s.repo(), s.parentRevision(), null)
+                .filter(p -> p.status() == Status.READY).map(Snapshot::snapshotId).orElse(null);
+        return captureIncremental(snapshotId, parentId, changedPaths);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public boolean captureIncremental(String snapshotId, String parentSnapshotId,
+                                      java.util.Collection<String> changedPaths) {
+        Snapshot s = find(snapshotId).orElseThrow(() -> new NoSuchElementException("snapshot " + snapshotId));
         if (s.status() != Status.BUILDING) {
             throw new IllegalStateException("snapshot " + snapshotId + " is " + s.status() + ", not BUILDING");
         }
-        Optional<Snapshot> parent = s.parentRevision() == null ? Optional.empty()
-                : findByIdentity(s.repo(), s.parentRevision(), null).filter(p -> p.status() == Status.READY);
+        Optional<Snapshot> parent = parentSnapshotId == null || parentSnapshotId.equals(snapshotId) ? Optional.empty()
+                : find(parentSnapshotId).filter(p -> p.status() == Status.READY && p.repo().equals(s.repo()));
         Integer members = parent.map(p -> jdbc.queryForObject(
                 "SELECT count(*) FROM snapshot_symbols WHERE snapshot_id = ?", Integer.class, p.snapshotId())).orElse(0);
         copyEdges(snapshotId, s.repo());

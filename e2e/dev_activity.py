@@ -43,7 +43,8 @@ class Mcp(object):
         # cap the DB pool per spawned server: the suite starts many stdio servers against one Postgres,
         # and the default HikariCP pool (10) exhausts max_connections, making late spawns fail to start.
         cmd = ["java", "-jar", JAR, "--dylext.mcp.stdio=true",
-               "--spring.datasource.hikari.maximum-pool-size=3"] + list(extra or [])
+               "--spring.datasource.hikari.maximum-pool-size=3"] \
+            + os.environ.get("DYLEXT_E2E_EXTRA", "").split() + list(extra or [])
         env = dict(os.environ, DB_URL=DB_URL, DB_USERNAME="dylext", DB_PASSWORD="dylext")
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",

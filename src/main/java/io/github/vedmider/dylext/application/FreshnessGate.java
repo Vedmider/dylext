@@ -24,6 +24,18 @@ public class FreshnessGate {
     private final io.micrometer.core.instrument.MeterRegistry metrics;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FreshnessGate.class);
 
+    private boolean overlay;
+    private long worktreeIntervalNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> lastWorktreeCheck =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOverlay(@Value("${dylext.sync.worktree-overlay:false}") boolean overlay,
+                    @Value("${dylext.freshness.worktree-interval:2}") long intervalSeconds) {
+        this.overlay = overlay;
+        this.worktreeIntervalNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(Math.max(0, intervalSeconds));
+    }
+
     public FreshnessGate(DigestStore store, VcsClient vcs, SyncUseCase sync,
                          @Value("${dylext.freshness.on-read:true}") boolean onRead,
                          io.micrometer.core.instrument.MeterRegistry metrics) {
@@ -48,7 +60,8 @@ public class FreshnessGate {
             return;
         }
         if (!head.equals(store.repoCursor(repo).orElse(null))
-                || store.indexGeneration(repo) < io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT) {
+                || store.indexGeneration(repo) < io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT
+                || worktreeDrifted(repo, root.get())) {
             try {
                 sync.sync(repo, root.get());
             } catch (RuntimeException e) {
@@ -58,5 +71,20 @@ public class FreshnessGate {
                         store.repoCursor(repo).orElse("none"), e.toString());
             }
         }
+    }
+
+    /** Overlay only: has the working tree changed since the index? Rate-limited per repo (one status read). */
+    private boolean worktreeDrifted(String repo, String root) {
+        if (!overlay) {
+            return false;
+        }
+        long now = System.nanoTime();
+        Long last = lastWorktreeCheck.get(repo);
+        if (last != null && now - last < worktreeIntervalNanos) {
+            return false;
+        }
+        lastWorktreeCheck.put(repo, now);
+        String fp = new WorktreeFingerprint(vcs).of(root);
+        return !java.util.Objects.equals(fp, store.worktreeFingerprint(repo).orElse(null));
     }
 }

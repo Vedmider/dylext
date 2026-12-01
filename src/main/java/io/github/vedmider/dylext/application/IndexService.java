@@ -74,11 +74,16 @@ public class IndexService implements IndexUseCase {
     public IndexResult index(String repo, String root) {
         activity.begin(repo);
         String beginHead = safeHead(root);
-        java.util.Optional<String> snapshot = snapshots.begin(repo, beginHead, new WorktreeFingerprint(vcs).of(root));
+        WorktreeFingerprint.State tree = new WorktreeFingerprint(vcs).state(root);
+        String fp = tree.fingerprint();
+        java.util.Optional<String> snapshot = snapshots.begin(repo, beginHead, fp);
         try {
             IndexResult result = doIndex(repo, root);
+            store.saveWorktreeState(repo, fp, tree.changes().stream().map(VcsClient.WorkingChange::path)
+                    .filter(router::supports).toList());
             if (java.util.Objects.equals(beginHead, result.head())) {
-                snapshots.ready(snapshot, null, () -> java.util.Objects.equals(beginHead, store.repoCursor(repo).orElse(null)));
+                snapshots.ready(snapshot, null, () -> java.util.Objects.equals(beginHead, store.repoCursor(repo).orElse(null))
+                        && java.util.Objects.equals(fp, store.worktreeFingerprint(repo).orElse(null)));
             } else {
                 snapshots.failed(snapshot);
             }

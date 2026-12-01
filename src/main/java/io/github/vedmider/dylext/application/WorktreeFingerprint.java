@@ -13,6 +13,11 @@ import java.util.List;
 /** Content identity of the uncommitted changes under a root (specs/S2.2); null when the tree is clean. */
 public class WorktreeFingerprint {
 
+    /** The working tree as one read: its fingerprint (null when clean) and the changes it was computed from. */
+    public record State(String fingerprint, List<WorkingChange> changes) {
+        static final State UNKNOWN = new State(null, List.of());
+    }
+
     private final VcsClient vcs;
 
     public WorktreeFingerprint(VcsClient vcs) {
@@ -20,20 +25,25 @@ public class WorktreeFingerprint {
     }
 
     public String of(String root) {
+        return state(root).fingerprint();
+    }
+
+    /** Never throws: a failing status read is reported as a clean, unknown state. */
+    public State state(String root) {
         try {
             List<WorkingChange> changes = vcs.workingChanges(root, null).stream()
                     .sorted(Comparator.comparing(WorkingChange::path)).toList();
             if (changes.isEmpty()) {
-                return null;
+                return new State(null, List.of());
             }
             MessageDigest all = MessageDigest.getInstance("SHA-256");
             for (WorkingChange c : changes) {
                 String line = c.path() + "\0" + c.changeType() + "\0" + contentHash(root, c) + "\n";
                 all.update(line.getBytes(StandardCharsets.UTF_8));
             }
-            return HexFormat.of().formatHex(all.digest());
+            return new State(HexFormat.of().formatHex(all.digest()), changes);
         } catch (Exception e) {
-            return null;
+            return State.UNKNOWN;
         }
     }
 
