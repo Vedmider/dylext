@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `0d98d8f` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `0535da8` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a5fe6db` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -160,3 +160,12 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Doubts: (1) the head is read BEFORE indexing for the snapshot but the cursor uses the head AFTER, so a commit landing mid-index makes them differ (not handled); (2) `latestReady` recency uses `updated_at`, re-touched by any `begin`, so a no-op sync on an old identity can reorder it; (3) a clean fingerprint is stored as '' under a unique key (null != null in SQL) and mapped back; (4) a SyncService full fallback produces one snapshot, not two (IT checks count == 1); (5) no pruning of snapshots yet (retention is a later step); (6) parent = latest READY base at begin time, wrong if two indexers interleave.
 - Process note: the first version of this entry was corrupted by shell backtick expansion in a heredoc and was rewritten; two commits were used (code, then handoff) so the handoff could carry the real hash.
 - Next in plan: S2.2 worktree fingerprint (dirty states get distinct snapshots).
+
+### Iteration 10 - S2.2 worktree fingerprint (dylext 0535da8)
+- Spec `specs/S2.2-worktree-fingerprint.md` (ingested to Sestacon). Tests first: `WorktreeFingerprintFromSpecTest` (8, mocks + temp files), `SnapshotDirtyIndexFromSpecIT` (real git: two different uncommitted edits at one HEAD -> two READY snapshots, re-index of the same edit reuses it, clean tree -> a third).
+- Code: `WorktreeFingerprint` (SHA-256 over path, changeType, content hash of the files that differ from HEAD; null when clean; null on any failure). `IndexService` passes it to the snapshot; `SnapshotRecorder.begin` now takes the fingerprint.
+- DELIBERATE DEVIATION from the architecture text (argued in the spec): it hashes every tracked+staged+unstaged file; I hash only files differing from HEAD, since `base_revision` is already in the identity key. Reviewer: confirm that equivalence, especially for a base revision that is not the checked-out HEAD (not possible today: snapshots are only taken at HEAD).
+- KNOWN LIMITATION (documented in the spec): incremental `sync` still records the clean `(HEAD, null)` identity and does NOT index uncommitted files, so after a dirty full index a later no-op sync can create a clean snapshot whose index content is actually the dirty state. S2.9 (dirty overlay) is the real fix; until then the snapshot identity can be wrong for sync-after-dirty-index.
+- Cost doubt: the fingerprint runs a full `workingChanges` diff (including diff text) on every full index, even though only the changed paths are needed; not measured.
+- Re-verified: full `mvn verify` 330 unit + 114 IT green. Full e2e still not re-run (owed since Iteration 1).
+- Next: S2.3 files become snapshot-scoped (migration + backfill) - the first step that changes existing tables; will need care and a parity story before readers move (S2.6).
