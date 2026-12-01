@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `0535da8` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `fb83bc8` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a5fe6db` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -169,3 +169,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Cost doubt: the fingerprint runs a full `workingChanges` diff (including diff text) on every full index, even though only the changed paths are needed; not measured.
 - Re-verified: full `mvn verify` 330 unit + 114 IT green. Full e2e still not re-run (owed since Iteration 1).
 - Next: S2.3 files become snapshot-scoped (migration + backfill) - the first step that changes existing tables; will need care and a parity story before readers move (S2.6).
+
+### Iteration 11 - fixes for the problems listed in Iterations 9-10 (dylext fb83bc8)
+- FIXED snapshot head race (Iteration 9 doubt 1): a full index now compares HEAD at begin with the HEAD the index finished on (`IndexResult.head`); a difference marks the snapshot FAILED (index result unchanged). Test `aCommitLandingDuringTheIndexMarksTheSnapshotFailedButTheIndexStillReturns` (red first).
+- FIXED the wrong clean snapshot after a dirty index (Iteration 10 limitation): a no-op sync now touches no snapshot; a moving sync records one only when the working tree is clean. Test `aSyncWhileTheTreeIsDirtyRecordsNoSnapshotBecauseItDoesNotIndexUncommittedFiles`. This also removes the old "touch" behaviour from the S2.1 spec (specs updated, acceptance lines added). Cost: moving syncs now compute the fingerprint (a status diff), not no-op syncs, so the per-read freshness path is unchanged.
+- MEASURED the fingerprint cost doubt: `working_changes` on a ~600-file repo took 0.13-0.21 s including the dx process start; not measured on a 20k-file repo, so large-repo cost remains unknown.
+- Owed e2e DONE: `bash e2e/run.sh --strict` PASS=105 on the jar built from this code (a first run on the older jar also gave 105). Full `mvn verify`: 331 unit + 115 IT green.
+- NOT fixed (still open): the parent-revision race between two interleaved indexers (Iteration 9 doubt 6); snapshot pruning; `latestReady` recency being reordered by a begin on an old identity (now only by moving syncs/index, which is the intended meaning); the 4 equivalent-looking mutation survivors; token-gate and overhead decisions (yours).
