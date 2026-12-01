@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `e7b743d` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `1f4f1cf` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -232,3 +232,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Bug found by the tests: my first SQL used `E'\x00'` as a NULL sentinel; Postgres text cannot contain NUL ("invalid byte sequence"). Replaced by `'<null>'`.
 - Re-verified: `mvn verify` 347 unit + 134 IT green. Full e2e NOT run (see blocker). The full capture cost on the 475k-edge repo could NOT be measured: Postgres failed with "No space left on device".
 - BLOCKER (environment, needs the user): the Docker data filesystem (`/local/docker` = `/local1`, 25 GB) is 99% full, 465 MB free. `docker system df`: ~10.4 GB reclaimable images, ~7.4 GB in 156 dangling volumes (28 created today, ~1.7 GB, very likely from my test runs; ~5.7 GB from November), ~2.7 GB build cache. Pruning is a shared-machine action, so I did NOT do it; asked the user.
+
+### Iteration 19 - disk cleanup (user-approved) and the S2.5 measurements it unblocked (dylext 1f4f1cf)
+- User instruction: "clean up local1 from docker images unused". Ran `docker image prune -a -f` only (no volumes, no build cache): 78 image layers/tags removed, 7.3 GB reclaimed, `/local1` 99% -> 71% (6.6-7.4 GB free). Images of running containers kept (sestacon, parsers, redis, code-memory, pgvector). `testcontainers/ryuk:0.11.0` was removed; ITs still pass after it (re-pulled or not required). Dangling volumes (~7.4 GB) and build cache (~2.7 GB) were NOT touched.
+- CORRECTION of Iteration 18 / spec S2.5: the "0.18 s hash scan" was a mis-measurement (my query was `count(*)` over a subquery whose md5 column Postgres pruned as unused). Real numbers on the 474,897-edge repo: hash ~3.1 s with the default collation, ~1.7 s with byte-order `COLLATE "C"`; steady-state capture (sets already stored) ~3.9 s; first capture writing all 475k set rows ~10.4 s. The capture was then restructured: hash per file first, write set rows only for NEW hashes (was: generate every row then filter), and all orderings use `COLLATE "C"` (deterministic across locales). Spec updated and re-ingested. It runs on the async capture thread, but ~4 s per commit on that repo is real background load; a per-file incremental re-hash would need tracking which files' edges were re-resolved (F-026 reopen), not built.
+- Bug found by the tests: Java text blocks strip the space before `"""`, so `ORDER BY""" + ...` produced `ORDER BYe.src_id` (Postgres syntax error); 15 ITs went red and caught it before commit.
+- Harness incident: the gateway was found DOWN. Cause (inferred): an earlier tool call that hit the 120 s timeout (`sestacon.sh logs` follows forever) was killed with its process group, which included the gateway I had just restarted in that same call. Restarted with `setsid`; ingest via the gateway works again. Lesson: never chain a service start with a long/following command.
+- Re-verified: `mvn verify` 347 unit + 134 IT green; `e2e/run.sh --strict` PASS=105.
