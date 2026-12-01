@@ -42,8 +42,8 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> I saw 311 unit + 103 IT green.
-- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> I saw PASS=104 (includes my WF01-WF14 and SEC01 cases in `e2e/dev_activity.py`).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> I saw 313 unit + 103 IT green (iteration 1).
+- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> I saw PASS=105 (iteration 1; includes my WF01-WF15 and SEC01 cases in `e2e/dev_activity.py`).
 - gateway: `mvn -B -o verify` -> 45 green. sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py` -> stored in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
@@ -103,3 +103,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Covers T0/T1 work above. Verified at that point: dylext 311 unit + 103 IT, full e2e 104 PASS (strict), gateway 45, sestacon 203 (+ store IT 17).
 - Pending: the four decisions in section 8; no reviewer verdict yet.
 - No code changed in this entry.
+
+### Iteration 1 - INV-07 for workflow tools, WF08 deterministic
+- Changes: new e2e WF15 (dead python sidecar; analyze_impact/explain_symbol on an unparsed python symbol). It was a real GAP: the error read as plain "no symbol". `RequestResolver` now appends "parser unreachable for <langs>: symbols in those files are not indexed" when `languages()` reports a configured-but-unreachable parser (not for merely unconfigured ones). Unit tests `unknownSymbolNamesAnUnreachableParserInsteadOfReadingAsAbsent` and `unknownSymbolWithAllParsersHealthyHasNoParserHint`. WF08 no longer SKIPs: a missing ambiguous overload is now a GAP (3 consecutive runs PASS).
+- Re-verified: `mvn -B -o verify` 313 unit + 103 IT; `e2e/run.sh --strict` PASS=105.
+- Doubts: the hint is repo-agnostic (any unreachable parser, not only ones with files in that repo); it is an error-message hint, not a structured `parser_unreachable` limitation on a partial envelope. A reviewer may want the structured form (needs per-repo degraded-file persistence, not present today).
+- Pending: same four decisions in section 8.

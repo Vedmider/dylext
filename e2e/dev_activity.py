@@ -1903,7 +1903,7 @@ def wf08(ctx, c):
                      "ambiguous but status=%s limitations=%s" % (env["status"], env["limitations"]))
             c.expect(env["payload"].get("certainty") == "potential_impact", "label %s" % env["payload"].get("certainty"))
     if not flagged:
-        raise Skip("fixture produced no ambiguous overload edge (resolver bound it); not a product verdict")
+        c.expect(False, "no overload flagged ambiguous for ids=%s" % ids)
 
 
 # ================================================================ reporting / main
@@ -1934,6 +1934,26 @@ def write_report(path, results, meta):
         out.append("| %s | %s | %s | %s |" % (cs["id"], st, cs["sev"], cs["title"]))
     with io.open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
+
+
+@case("WF15", "workflow tools stay honest when the Python parser sidecar is down (INV-07)", "H",
+      "a python symbol never indexed because its parser is unreachable must not read as 'no callers'")
+def wf15(ctx, c):
+    srv = ctx.server(extra=["--dylext.parsers.python=http://127.0.0.1:1"])
+    name = ctx.rname("wf15")
+    r = Repo.create(name)
+    r.write("A.java", java("p", "A"))
+    r.write("mod.py", "def pyfunc_1():\n    return 1\n")
+    r.commit("init")
+    res = srv.call("index", {"repo": name, "root": r.path})
+    c.expect(res.ok and has_signal(res.data), "index gave no degraded signal: %s" % show(res))
+    for tool, args in (("analyze_impact", {"repo": name, "symbol": "pyfunc_1"}),
+                       ("explain_symbol", {"repo": name, "symbol": "pyfunc_1"})):
+        out = srv.call(tool, args)
+        text = json.dumps(out.data if out.ok else {"code": out.code, "msg": out.msg}, default=str)
+        c.note("%s -> %s" % (tool, text[:300]))
+        c.expect(("parser" in text) or ("degraded" in text) or ("not indexed" in text),
+                 "%s gave no parser/degraded/not-indexed signal for an unparsed python symbol" % tool)
 
 
 def main():

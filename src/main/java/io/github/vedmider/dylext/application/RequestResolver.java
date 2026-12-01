@@ -56,7 +56,7 @@ public class RequestResolver {
         List<SymbolDigest> exact = retrieve.searchSymbols(repo, symbol, 10).stream()
                 .filter(s -> symbol.equals(s.name())).toList();
         if (exact.isEmpty()) {
-            throw invalid("no symbol named '" + symbol + "' in repo " + repo);
+            throw invalid("no symbol named '" + symbol + "' in repo " + repo + unreachableParserHint());
         }
         if (exact.size() == 1) {
             return exact.get(0).id();
@@ -68,6 +68,13 @@ public class RequestResolver {
         List<String> shown = new ArrayList<>();
         exact.stream().limit(CANDIDATES_SHOWN).forEach(s -> shown.add(s.id()));
         throw invalid("ambiguous symbol name '" + symbol + "'; pass symbolId, one of: " + String.join(", ", shown));
+    }
+
+    private String unreachableParserHint() {
+        List<String> down = catalog.languages().stream().filter(l -> !l.available() && l.parser() != null && l.parser().contains("unreachable"))
+                .map(RepoCatalogUseCase.LanguageInfo::language).toList();
+        return down.isEmpty() ? "" : " (parser unreachable for " + String.join(", ", down)
+                + ": symbols in those files are not indexed)";
     }
 
     public void checkRevision(String repo, String revision) {

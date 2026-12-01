@@ -158,4 +158,24 @@ class RequestResolverFromSpecTest {
                     RequestResolverFromSpecTest::invalidScope);
         }
     }
+
+    @Test
+    void unknownSymbolNamesAnUnreachableParserInsteadOfReadingAsAbsent() {
+        when(retrieve.searchSymbols(anyString(), anyString(), anyInt())).thenReturn(List.of());
+        when(catalog.languages()).thenReturn(List.of(
+                new RepoCatalogUseCase.LanguageInfo("python", List.of(".py"), false, "http://x (unreachable)", "REMOTE"),
+                new RepoCatalogUseCase.LanguageInfo("java", List.of(".java"), true, "built-in", "BUILTIN")));
+        assertThatThrownBy(() -> resolver.resolveSymbol("outer", null, "pyfunc"))
+                .hasMessageContaining("parser unreachable").hasMessageContaining("python")
+                .satisfies(RequestResolverFromSpecTest::invalidScope);
+    }
+
+    @Test
+    void unknownSymbolWithAllParsersHealthyHasNoParserHint() {
+        when(retrieve.searchSymbols(anyString(), anyString(), anyInt())).thenReturn(List.of());
+        when(catalog.languages()).thenReturn(List.of(
+                new RepoCatalogUseCase.LanguageInfo("java", List.of(".java"), true, "built-in", "BUILTIN")));
+        assertThatThrownBy(() -> resolver.resolveSymbol("outer", null, "nope"))
+                .hasMessageNotContaining("parser");
+    }
 }
