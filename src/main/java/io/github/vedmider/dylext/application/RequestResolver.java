@@ -101,6 +101,11 @@ public class RequestResolver {
                 .orElseThrow(() -> invalid("unknown symbol_uri " + symbolId + " (not indexed, or the repo moved on)"));
     }
 
+    /** Stored URIs for these legacy ids (one lookup); unknown ids are absent. */
+    public java.util.Map<String, String> urisFor(java.util.Collection<String> symbolIds) {
+        return digests == null ? java.util.Map.of() : digests.urisForIds(symbolIds);
+    }
+
     public void checkRevision(String repo, String revision) {
         if (revision == null || revision.isBlank() || "HEAD".equalsIgnoreCase(revision)) {
             return;

@@ -252,6 +252,7 @@ public class McpDispatcher {
     private ObjectNode callTool(JsonNode params) {
         String name = params.path("name").asText("");
         JsonNode args = normalizeSymbolUri(params.path("arguments"));
+        int version = contractVersion(args);
         io.github.vedmider.dylext.domain.model.EpochRef epoch = epochEnabled ? epochFor(name, args) : null;
         String cacheKey = cacheKey(name, args, epoch);
 
@@ -271,11 +272,17 @@ public class McpDispatcher {
             cache.invalidateAll();   // a state change the epoch can't see (e.g. signals) must bust reads
         }
 
+        if (version == 2) {
+            payloadJson = idsToUris(payloadJson);
+        }
         ObjectNode result = json.createObjectNode();
         ArrayNode content = result.putArray("content");
         ObjectNode item = content.addObject();
         item.put("type", "text");
         item.set("json", payloadJson);
+        if (version == 2) {
+            result.put("contractVersion", 2);
+        }
         result.set("tokens", json.valueToTree(ledger.totals()));
         if (epoch != null) {
             result.set("epoch", json.valueToTree(epoch));
@@ -569,6 +576,81 @@ public class McpDispatcher {
         r.set("id", id == null ? null : id);
         r.set("result", result);
         return r.toString();
+    }
+
+    private static final java.util.Set<String> ID_KEYS = java.util.Set.of("id", "symbolId", "srcId", "dstId");
+    private static final java.util.Set<String> ID_ARRAYS = java.util.Set.of("callers", "tests");
+
+    private int defaultContractVersion = 1;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDefaultContractVersion(@org.springframework.beans.factory.annotation.Value(
+            "${dylext.contract.version:1}") int version) {
+        if (version != 1 && version != 2) {
+            throw new IllegalArgumentException("dylext.contract.version must be 1 or 2, was: " + version);
+        }
+        this.defaultContractVersion = version;
+    }
+
+    /** Output id format: 1 = legacy {@code repo:path:symbolPath}, 2 = stored {@code repo://} URIs (specs/S2.7). */
+    private int contractVersion(JsonNode args) {
+        JsonNode v = args.get("contractVersion");
+        if (v == null || v.isNull()) {
+            return defaultContractVersion;
+        }
+        if (!v.canConvertToInt() || (v.asInt() != 1 && v.asInt() != 2)) {
+            throw new IllegalArgumentException("contractVersion must be 1 or 2, was: " + v);
+        }
+        return v.asInt();
+    }
+
+    private JsonNode idsToUris(JsonNode payload) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        visitIds(payload, null, ids::add, null);
+        if (ids.isEmpty()) {
+            return payload;
+        }
+        java.util.Map<String, String> uris = resolver.urisFor(ids);
+        if (uris.isEmpty()) {
+            return payload;
+        }
+        JsonNode copy = payload.deepCopy();
+        visitIds(copy, null, x -> { }, uris);
+        return copy;
+    }
+
+    /** Walks id-bearing fields; collects them, or replaces them in place when {@code uris} is given. */
+    private static void visitIds(JsonNode n, String key, java.util.function.Consumer<String> seen,
+                                 java.util.Map<String, String> uris) {
+        if (n.isObject()) {
+            ObjectNode o = (ObjectNode) n;
+            java.util.List<String> names = new java.util.ArrayList<>();
+            o.fieldNames().forEachRemaining(names::add);
+            for (String f : names) {
+                JsonNode v = o.get(f);
+                if (v.isTextual() && ID_KEYS.contains(f)) {
+                    seen.accept(v.asText());
+                    if (uris != null && uris.containsKey(v.asText())) {
+                        o.put(f, uris.get(v.asText()));
+                    }
+                } else {
+                    visitIds(v, f, seen, uris);
+                }
+            }
+        } else if (n.isArray()) {
+            ArrayNode a = (ArrayNode) n;
+            for (int i = 0; i < a.size(); i++) {
+                JsonNode v = a.get(i);
+                if (v.isTextual() && key != null && ID_ARRAYS.contains(key)) {
+                    seen.accept(v.asText());
+                    if (uris != null && uris.containsKey(v.asText())) {
+                        a.set(i, a.textNode(uris.get(v.asText())));
+                    }
+                } else {
+                    visitIds(v, key, seen, uris);
+                }
+            }
+        }
     }
 
     /** Lets every symbolId argument be a canonical {@code repo://} URI (specs/S2.7). */

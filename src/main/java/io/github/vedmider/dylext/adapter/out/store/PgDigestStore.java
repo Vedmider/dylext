@@ -208,6 +208,17 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public java.util.Map<String, String> urisForIds(java.util.Collection<String> symbolIds) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        if (symbolIds.isEmpty()) {
+            return out;
+        }
+        jdbc.query("SELECT id, symbol_uri FROM symbols WHERE id = ANY (?)",
+                rs -> { out.put(rs.getString(1), rs.getString(2)); }, (Object) symbolIds.toArray(String[]::new));
+        return out;
+    }
+
+    @Override
     public Optional<String> uriForId(String symbolId) {
         return jdbc.query("SELECT symbol_uri FROM symbols WHERE id = ?", (rs, i) -> rs.getString(1), symbolId)
                 .stream().findFirst();

@@ -84,6 +84,11 @@ public interface DigestStore {
         return Optional.empty();
     }
 
+    /** Stored {@code symbol_uri} of each known id, in one lookup; unknown ids are absent from the map. */
+    default java.util.Map<String, String> urisForIds(java.util.Collection<String> symbolIds) {
+        return java.util.Map.of();
+    }
+
     /** Uncommitted paths the index currently reflects (specs/S2.9); empty when none. */
     default List<String> dirtyPaths(String repo) {
         return List.of();
