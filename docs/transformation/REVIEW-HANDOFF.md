@@ -115,7 +115,7 @@ Identity / API
 Performance / environment
 - WATCH O18 (20k-file index) is close to its budget (>=167 files/s); measured 112-194 depending on load; an isolated `--only O18` run is slower than in the full suite (not investigated) [23].
 - OPEN first read after new commits blocks on the inline freshness sync (60 s observed once on rw-sec-certm) [16, pre-existing].
-- OPEN ~174 dangling Docker volumes on `/local1` (81% full), most leaked by my harness before the fix in [23]; not removed (only image cleanup was authorised). Build cache ~2.7 GB also untouched.
+- [RESOLVED in Iteration 26: user-approved `docker system prune -a --volumes` + builder prune, 16.3 GB freed, /local1 24%] OPEN ~174 dangling Docker volumes on `/local1` (81% full), most leaked by my harness before the fix in [23]; not removed (only image cleanup was authorised). Build cache ~2.7 GB also untouched.
 
 Corrections of my own earlier claims (read these first; they show where my reporting was wrong)
 - [2]->[3] F-037 was not a product gap; the "fix" was a measurement change.
@@ -148,7 +148,7 @@ Tester catalog scenarios never run (18 `todo` rows in `agents/tester/CATALOG.md`
 
 Process debt
 - Many built-in reads/greps in this session were NOT logged as FALLBACK in `TOOL-LOG.md` (13 FALLBACK lines exist, all from earlier sessions). That breaks the tester HARD RULE's logging part; the recurring capability gaps are: non-Java config/SQL files are not indexed, filename lookup is not a Dylext capability, and `expand` is not used to read whole files before editing.
-- Leaked Docker volumes and the build cache (see 5b) need a decision.
+- [RESOLVED in Iteration 26] Leaked Docker volumes and the build cache (see 5b) need a decision.
 
 ## 6. Process/rule deviations
 Hard rule "apps first" was followed for grounding (dx search/outline/impact) but I read many source files with built-in tools before editing (logged as FALLBACK in `agents/tester/TOOL-LOG.md`). I ran `sestacon.sh rebuild` (wipes the dev Sestacon DB) and re-ingested the docs. I created a branch in sestacon instead of committing on `main`. `tester-prompt.md.bak` is git-ignored. Commit messages contain claims (e.g. "Full verify green") that you can check by re-running.
@@ -351,3 +351,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 
 ### Iteration 25 - backlog section and in-place correction marks (no code change)
 - User: "everything worth to return and fix should be in handoff" and "if you correct something - need to mark as corrected". Added 5c (plan steps left, re-measurements owed after T2, pre-existing FINDINGS opens, 18 never-run catalog scenarios, snapshot scenarios to add, process debt incl. unlogged built-in fallbacks). Marked 20 earlier statements in place as CORRECTED / FIXED / ADDRESSED / RESOLVED with the iteration that changed them; nothing was deleted.
+
+### Iteration 26 - maximal Docker cleanup (user instruction "remove all docker not used. clean maximally")
+- Ran `docker system prune -a --volumes -f` (stopped containers, unused networks, all images not used by a running container, unused volumes, build cache) and `docker builder prune -a -f`, then removed the last dangling named volume `vscode` (empty, created 2025-07-15). Reclaimed 16.3 GB; `/local1` 81% -> 24% (20 GB free). Kept: the 10 running containers (sestacon rag-dev-*, tester parsers, dylext-agent-pg, cmself/cmrag) with their 7 images and 4 in-use volumes. Dylext, gateway and Sestacon still UP after the prune.
+- Consequence for the next runs: images not in use were removed (e.g. `testcontainers/ryuk`, sestacon:0.1.0); they are re-pulled/rebuilt on demand from the mirror.
