@@ -207,6 +207,42 @@ class SnapshotSymbolsFromSpecIT {
     }
 
     @Test
+    void backfillRepairsLegacyReadySnapshotsThatHaveNoSymbolMembership() {
+        String repo = "snaplegacy-" + UUID.randomUUID();
+        insertSymbol(repo, "A.java", "one", "sig");
+        jdbc.update("INSERT INTO repo_state (repo, root, git_cursor) VALUES (?,?,?)", repo, "/q", "abc555");
+        jdbc.update("INSERT INTO snapshots (snapshot_id, repo, base_revision, worktree_fingerprint, status) "
+                + "VALUES ('legacy-" + repo + "', ?, 'old000', '', 'READY')", repo);
+
+        backfill.run();
+        backfill.run();
+
+        assertThat(snapshots.find("legacy-" + repo)).isEmpty();
+        Snapshot s = snapshots.latestReady(repo).orElseThrow();
+        assertThat(s.baseRevision()).isEqualTo("abc555");
+        assertThat(snapshots.symbols(s.snapshotId())).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM snapshots WHERE repo = ?", Integer.class, repo)).isEqualTo(1);
+    }
+
+    @Test
+    void aReadySnapshotWithMembershipOrARepoWithoutSymbolsIsNeverDropped() {
+        String repo = "snapkeep-" + UUID.randomUUID();
+        insertSymbol(repo, "A.java", "one", "sig");
+        Snapshot ok = snapshots.begin(repo, "aaa111", null);
+        snapshots.captureSymbols(ok.snapshotId());
+        snapshots.markReady(ok.snapshotId());
+        String empty = "snapempty-" + UUID.randomUUID();
+        Snapshot e = snapshots.begin(empty, "aaa111", null);
+        snapshots.markReady(e.snapshotId());
+
+        assertThat(snapshots.dropReadyWithoutSymbols(repo)).isZero();
+        assertThat(snapshots.dropReadyWithoutSymbols(empty)).isZero();
+
+        assertThat(snapshots.find(ok.snapshotId())).isPresent();
+        assertThat(snapshots.find(e.snapshotId())).isPresent();
+    }
+
+    @Test
     void backfilledSnapshotsHaveTheirSymbolsCaptured() {
         String repo = "snapsym4-" + UUID.randomUUID();
         insertSymbol(repo, "A.java", "one", "sig");

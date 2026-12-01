@@ -35,7 +35,7 @@ public class AnalysisOrchestrator {
         }
         List<Future<Object>> futures = new ArrayList<>();
         for (WorkflowStep s : req.steps()) {
-            futures.add(pool.submit(s.task()));
+            futures.add(pool.submit(Mdc.wrap(s.task())));
         }
         long deadline = System.nanoTime() + req.timeout().toNanos();
         Map<String, Object> payload = new LinkedHashMap<>();

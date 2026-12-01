@@ -9,7 +9,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
-/** At startup adopts already indexed repos (with a cursor) that have no snapshot yet (specs/S2.3). */
+/** At startup repairs pre-V13 snapshots and adopts indexed repos (with a cursor) that have none (specs/S2.3/S2.4). */
 @Component
 public class SnapshotBackfill implements ApplicationRunner {
 
@@ -38,6 +38,7 @@ public class SnapshotBackfill implements ApplicationRunner {
         int adopted = 0;
         for (DigestStore.RepoRow r : digests.listRepos()) {
             try {
+                snapshots.dropReadyWithoutSymbols(r.repo());
                 if (r.cursor() != null && snapshots.backfill(r.repo(), r.cursor())) {
                     adopted++;
                 }

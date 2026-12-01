@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpDispatcher {
 
+    private static final org.slf4j.Logger ACCESS = org.slf4j.LoggerFactory.getLogger("dylext.access");
+
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final IndexUseCase index;
     private final RetrieveUseCase retrieve;
@@ -94,6 +96,20 @@ public class McpDispatcher {
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
     public String handle(String requestJson) {
+        boolean ownTrace = org.slf4j.MDC.get("traceId") == null;
+        if (ownTrace) {
+            org.slf4j.MDC.put("traceId", java.util.UUID.randomUUID().toString().replace("-", ""));
+        }
+        try {
+            return handleTraced(requestJson);
+        } finally {
+            if (ownTrace) {
+                org.slf4j.MDC.remove("traceId");
+            }
+        }
+    }
+
+    private String handleTraced(String requestJson) {
         JsonNode req;
         try {
             req = json.readTree(requestJson);
@@ -102,6 +118,31 @@ public class McpDispatcher {
         }
         JsonNode idNode = req.get("id");
         String method = req.path("method").asText("");
+        if (!"tools/call".equals(method)) {
+            return dispatch(req, idNode, method);
+        }
+        long start = System.nanoTime();
+        String tool = req.path("params").path("name").asText("");
+        String out = dispatch(req, idNode, method);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        int code = out == null ? 0 : errorCode(out);
+        if (code == 0) {
+            ACCESS.info("tool={} outcome=ok durationMs={}", tool, ms);
+        } else {
+            ACCESS.warn("tool={} outcome=error code={} durationMs={}", tool, code, ms);
+        }
+        return out;
+    }
+
+    private int errorCode(String response) {
+        try {
+            return json.readTree(response).path("error").path("code").asInt(0);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private String dispatch(JsonNode req, JsonNode idNode, String method) {
         try {
             return switch (method) {
                 case "initialize" -> ok(idNode, initializeResult());

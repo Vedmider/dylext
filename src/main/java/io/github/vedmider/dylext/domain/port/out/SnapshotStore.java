@@ -46,4 +46,7 @@ public interface SnapshotStore {
      * only. Returns false (after doing the full capture) when no usable parent exists.
      */
     boolean captureIncremental(String snapshotId, java.util.Collection<String> changedPaths);
+
+    /** Deletes READY snapshots of a repo that has symbols but no recorded membership (pre-V13 leftovers). */
+    int dropReadyWithoutSymbols(String repo);
 }

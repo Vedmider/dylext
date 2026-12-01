@@ -194,6 +194,15 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    public int dropReadyWithoutSymbols(String repo) {
+        return jdbc.update("""
+                DELETE FROM snapshots s WHERE s.repo = ? AND s.status = 'READY'
+                  AND NOT EXISTS (SELECT 1 FROM snapshot_symbols m WHERE m.snapshot_id = s.snapshot_id)
+                  AND EXISTS (SELECT 1 FROM symbols y WHERE y.repo = s.repo)
+                """, repo);
+    }
+
+    @Override
     public int prune(String repo, int keep) {
         if (keep < 1) {
             return 0;

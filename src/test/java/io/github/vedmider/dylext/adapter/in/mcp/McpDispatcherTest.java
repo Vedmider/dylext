@@ -751,4 +751,48 @@ class McpDispatcherTest {
         assertThat(cap.getValue().branch()).isEqualTo("feature/x");
         assertThat(res.toString()).contains("warning").contains("not indexed");
     }
+
+    private java.util.List<ch.qos.logback.classic.spi.ILoggingEvent> captureAccess(Runnable r) {
+        ch.qos.logback.classic.Logger log =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("dylext.access");
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> app =
+                new ch.qos.logback.core.read.ListAppender<>();
+        app.start();
+        log.addAppender(app);
+        try {
+            r.run();
+        } finally {
+            log.detachAppender(app);
+        }
+        return app.list;
+    }
+
+    @Test
+    void everyToolCallWritesOneAccessLineCarryingTheRequestsTraceId() {
+        org.slf4j.MDC.put("traceId", "trace-abc");
+        try {
+            var events = captureAccess(() -> dispatcher.handle(
+                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ledger\",\"arguments\":{}}}"));
+
+            assertThat(events).hasSize(1);
+            assertThat(events.get(0).getMDCPropertyMap()).containsEntry("traceId", "trace-abc");
+            assertThat(events.get(0).getFormattedMessage()).contains("tool=ledger").contains("outcome=ok")
+                    .contains("durationMs=");
+        } finally {
+            org.slf4j.MDC.clear();
+        }
+    }
+
+    @Test
+    void aCallWithoutAnInboundTraceGetsAGeneratedOneThatIsClearedAfterwards() {
+        org.slf4j.MDC.clear();
+        var events = captureAccess(() -> dispatcher.handle(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"no_such_tool\",\"arguments\":{}}}"));
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getMDCPropertyMap().get("traceId")).matches("[0-9a-f]{32}");
+        assertThat(events.get(0).getFormattedMessage()).contains("tool=no_such_tool").contains("outcome=error")
+                .contains("code=-32602");
+        assertThat(org.slf4j.MDC.get("traceId")).isNull();
+    }
 }

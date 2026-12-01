@@ -80,7 +80,7 @@ public class SnapshotRecorder {
             if (async == null) {
                 publish(s, changedPaths, stillCurrent);
             } else {
-                async.execute(() -> publish(s, changedPaths, stillCurrent));
+                async.execute(Mdc.wrap(() -> publish(s, changedPaths, stillCurrent)));
             }
         });
     }
