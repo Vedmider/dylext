@@ -5,8 +5,8 @@ import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -29,7 +29,18 @@ public class SnapshotRecorder {
 
     private final SnapshotStore store;
     private final int keep;
-    private final ExecutorService async;
+    private final ScheduledExecutorService async;
+    private static final int PENDING_RETRY_MS = 1000;
+    private static final int PENDING_MAX_RETRIES = 120;
+    private io.github.vedmider.dylext.domain.port.out.DigestStore pendingGate;
+    private DeferredReopenWorker drainer;
+
+    /** Snapshots must not freeze bindings that a deferred reopen is about to change (specs/S2.10). */
+    @Autowired(required = false)
+    void setPendingGate(io.github.vedmider.dylext.domain.port.out.DigestStore pendingGate, DeferredReopenWorker drainer) {
+        this.pendingGate = pendingGate;
+        this.drainer = drainer;
+    }
 
     public SnapshotRecorder(SnapshotStore store) {
         this(store, DEFAULT_KEEP, false);
@@ -40,7 +51,7 @@ public class SnapshotRecorder {
                             @Value("${dylext.snapshots.async:false}") boolean async) {
         this.store = store;
         this.keep = keep;
-        this.async = async ? Executors.newSingleThreadExecutor(r -> {
+        this.async = async ? Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "dylext-snapshot-capture");
             t.setDaemon(true);
             return t;
@@ -84,9 +95,12 @@ public class SnapshotRecorder {
                       BooleanSupplier stillCurrent) {
         id.ifPresent(s -> {
             if (async == null) {
+                if (drainer != null) {
+                    repoOf(s).ifPresent(r -> drainer.drainAll(r));
+                }
                 publish(s, changedPaths, parentSnapshotId, stillCurrent);
             } else {
-                async.execute(Mdc.wrap(() -> publish(s, changedPaths, parentSnapshotId, stillCurrent)));
+                async.execute(Mdc.wrap(() -> publishWhenSettled(s, changedPaths, parentSnapshotId, stillCurrent, 0)));
             }
         });
     }
@@ -99,6 +113,27 @@ public class SnapshotRecorder {
         try {
             return store.findByIdentity(repo, base, fingerprint).filter(s -> s.status() == Snapshot.Status.READY)
                     .map(Snapshot::snapshotId);
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    private void publishWhenSettled(String snapshotId, List<String> changedPaths, String parentSnapshotId,
+                                    BooleanSupplier stillCurrent, int attempt) {
+        boolean pending = pendingGate != null && repoOf(snapshotId).map(pendingGate::hasPendingReopen).orElse(false);
+        if (!pending) {
+            publish(snapshotId, changedPaths, parentSnapshotId, stillCurrent);
+        } else if (attempt >= PENDING_MAX_RETRIES || !stillCurrent.getAsBoolean()) {
+            markFailed(snapshotId);
+        } else {
+            async.schedule(Mdc.wrap(() -> publishWhenSettled(snapshotId, changedPaths, parentSnapshotId, stillCurrent,
+                    attempt + 1)), PENDING_RETRY_MS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private Optional<String> repoOf(String snapshotId) {
+        try {
+            return store.find(snapshotId).map(Snapshot::repo);
         } catch (RuntimeException e) {
             return Optional.empty();
         }

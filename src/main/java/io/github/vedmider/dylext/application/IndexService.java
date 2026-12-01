@@ -115,6 +115,8 @@ public class IndexService implements IndexUseCase {
         if (replaced != null) {
             store.clearRepo(repo);
         }
+        // a repo with no indexed files has no unchanged-file edges to re-bind, so the reopen pass is pure cost
+        boolean fresh = store.filesInRepo(repo).isEmpty();
         store.saveRepoRoot(repo, rootStr);
 
         Tally tally = new Tally();
@@ -134,7 +136,9 @@ public class IndexService implements IndexUseCase {
                 }
             }
         }
-        store.reopenEdgesTo(repo, reopened);
+        if (!fresh) {
+            store.reopenEdgesTo(repo, reopened);
+        }
         store.resolvePendingEdges(repo);
         store.saveIndexGeneration(repo, IndexGeneration.CURRENT);
 

@@ -13,6 +13,11 @@ public interface ImpactUseCase {
         return null;
     }
 
+    /** True when an edge into the symbol (or its members, for a type) awaits a deferred re-resolve (specs/S2.10). */
+    default boolean pendingReopen(String symbolId) {
+        return false;
+    }
+
     /** Same, with the call graph read through {@code graph} (live index or a snapshot). */
     default Impact impactOf(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         return impactOf(symbolId, limit);

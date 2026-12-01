@@ -60,6 +60,16 @@ public class ImpactService implements ImpactUseCase {
     }
 
     @Override
+    public boolean pendingReopen(String symbolId) {
+        Symbol sym = store.findSymbol(symbolId).orElse(null);
+        if (store.hasPendingIncoming(symbolId)) {
+            return true;
+        }
+        return sym != null && isAggregate(sym.kind()) && store.symbolsInFile(sym.repo(), sym.filePath()).stream()
+                .anyMatch(m -> m.id().startsWith(symbolId + "#") && store.hasPendingIncoming(m.id()));
+    }
+
+    @Override
     public String worstIncomingCertainty(String symbolId,
                                          io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
         io.github.vedmider.dylext.domain.port.out.GraphReader graph =

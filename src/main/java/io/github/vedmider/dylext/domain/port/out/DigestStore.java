@@ -75,6 +75,24 @@ public interface DigestStore {
 
     Optional<String> repoCursor(String repo);
 
+    /** True while some edge of the repo awaits a deferred (hot-name / over-cap) reopen (specs/S2.10). */
+    default boolean hasPendingReopen(String repo) {
+        return false;
+    }
+
+    default boolean hasPendingIncoming(String symbolId) {
+        return false;
+    }
+
+    default List<String> reposWithPendingReopen() {
+        return List.of();
+    }
+
+    /** Re-resolves a batch of deferred names; returns how many edges were processed. */
+    default int drainPendingReopen(String repo, int batch) {
+        return 0;
+    }
+
     /** Assigns the relationship dimensions to unclassified or re-bound edges of the repo (specs/S2.8). */
     default void classifyEdges(String repo) {
     }

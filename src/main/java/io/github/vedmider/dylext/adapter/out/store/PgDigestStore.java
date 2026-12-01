@@ -256,6 +256,57 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public void reopenEdgesTo(String repo, java.util.Collection<String> names) {
+        reopenEdgesTo(repo, names, hotNameThreshold, maxSyncReopen);
+    }
+
+    private int hotNameThreshold = 2000;
+    private int maxSyncReopen = 5000;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setReopenBounds(@org.springframework.beans.factory.annotation.Value("${dylext.edges.hot-name-threshold:2000}")
+                         int hotNameThreshold,
+                         @org.springframework.beans.factory.annotation.Value("${dylext.edges.max-sync-reopen:5000}")
+                         int maxSyncReopen) {
+        this.hotNameThreshold = hotNameThreshold;
+        this.maxSyncReopen = maxSyncReopen;
+    }
+
+    /**
+     * Reopens names smallest-first; a hot name, or one that would push the synchronous total past {@code maxSync},
+     * is deferred: its edges keep their binding and the NAME is queued in {@code edge_reopen_pending} (O(1), specs/S2.10).
+     * Returns the number of edges deferred.
+     */
+    public int reopenEdgesTo(String repo, java.util.Collection<String> names, int hotThreshold, int maxSync) {
+        if (names.isEmpty()) {
+            return 0;
+        }
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        jdbc.query("SELECT dst_name, count(*) FROM edges WHERE repo = ? AND dst_name = ANY (?) GROUP BY dst_name",
+                rs -> { counts.put(rs.getString(1), rs.getInt(2)); }, repo, names.toArray(String[]::new));
+        List<String> now = new java.util.ArrayList<>();
+        List<String> later = new java.util.ArrayList<>();
+        int total = 0;
+        for (String n : names.stream().distinct().sorted(java.util.Comparator
+                .comparingInt((String x) -> counts.getOrDefault(x, 0)).thenComparing(x -> x)).toList()) {
+            int c = counts.getOrDefault(n, 0);
+            if (c > hotThreshold || total + c > maxSync) {
+                later.add(n);
+            } else {
+                now.add(n);
+                total += c;
+            }
+        }
+        reopenNow(repo, now);
+        if (later.isEmpty()) {
+            return 0;
+        }
+        for (String n : later) {
+            jdbc.update("INSERT INTO edge_reopen_pending (repo, dst_name) VALUES (?,?) ON CONFLICT DO NOTHING", repo, n);
+        }
+        return later.stream().mapToInt(n -> counts.getOrDefault(n, 0)).sum();
+    }
+
+    private void reopenNow(String repo, java.util.Collection<String> names) {
         if (names.isEmpty()) {
             return;
         }
@@ -270,11 +321,54 @@ public class PgDigestStore implements DigestStore {
             ps.setString(1, repo);
             ps.setArray(2, ps.getConnection().createArrayOf("text", arr));
         });
-        jdbc.update("UPDATE edges SET dst_id = NULL, ambiguous = false WHERE repo = ? AND dst_name = ANY(?)", ps -> {
+        jdbc.update("DELETE FROM edge_reopen_pending WHERE repo = ? AND dst_name = ANY(?)", repo, arr);
+        jdbc.update("UPDATE edges SET dst_id = NULL, ambiguous = false, "
+                + "resolution_status = NULL, impact_certainty = NULL WHERE repo = ? AND dst_name = ANY(?)", ps -> {
             ps.setString(1, repo);
             ps.setArray(2, ps.getConnection().createArrayOf("text", arr));
         });
     }
+
+    @Override
+    public boolean hasPendingReopen(String repo) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM edge_reopen_pending WHERE repo = ?)", Boolean.class, repo));
+    }
+
+    @Override
+    public boolean hasPendingIncoming(String symbolId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM symbols s JOIN edge_reopen_pending p ON p.repo = s.repo AND p.dst_name = s.name "
+                        + "WHERE s.id = ?)", Boolean.class, symbolId));
+    }
+
+    @Override
+    public List<String> reposWithPendingReopen() {
+        return jdbc.queryForList("SELECT DISTINCT repo FROM edge_reopen_pending", String.class);
+    }
+
+    /** Re-resolves whole pending names, at most ~{@code batch} edges (always at least one name); returns edges done. */
+    @Override
+    public int drainPendingReopen(String repo, int batch) {
+        List<String> names = new java.util.ArrayList<>();
+        int total = 0;
+        for (var row : jdbc.queryForList("SELECT p.dst_name, (SELECT count(*) FROM edges e WHERE e.repo = p.repo "
+                + "AND e.dst_name = p.dst_name) c FROM edge_reopen_pending p WHERE p.repo = ? ORDER BY c, p.dst_name", repo)) {
+            int c = ((Number) row.get("c")).intValue();
+            if (!names.isEmpty() && total + c > batch) {
+                break;
+            }
+            names.add((String) row.get("dst_name"));
+            total += c;
+        }
+        if (names.isEmpty()) {
+            return 0;
+        }
+        reopenNow(repo, names);
+        resolvePendingEdges(repo);
+        return total;
+    }
+
 
     @Override
     public int indexGeneration(String repo) {

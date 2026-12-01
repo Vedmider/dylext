@@ -165,7 +165,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
         List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
         String worst = impact.worstIncomingCertainty(symbolId, graph);
-        ImpactCertainty certainty = im.ambiguousOverload() ? ImpactCertainty.POTENTIAL_IMPACT
+        boolean pendingReopen = (graph == null || graph.snapshotId() == null) && impact.pendingReopen(symbolId);
+        ImpactCertainty certainty = im.ambiguousOverload() || pendingReopen ? ImpactCertainty.POTENTIAL_IMPACT
                 : worst == null ? ImpactCertainty.CONFIRMED
                 : io.github.vedmider.dylext.domain.analysis.RelationshipProjection.certainty(worst);
         String targetUri = SymbolUri.fromId(symbolId);
@@ -173,10 +174,14 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         if (im.ambiguousOverload()) {
             base.add(Limitation.UNRESOLVED_DYNAMIC_EDGES);
         }
+        if (pendingReopen) {
+            base.add(Limitation.INDEX_PARTIAL);
+        }
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
             boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null
+                    || pendingReopen
                     || ran.status() != AnalysisStatus.COMPLETE;
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
