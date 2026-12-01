@@ -12,7 +12,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
 | dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `c003688` | 26 commits since `293e3af`, 127 files, +8376/-13 |
-| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `f04d629` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
+| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `b902ab0` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
 
@@ -122,3 +122,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Bench now has `--truth class|interface`; both result files are kept and neither replaces the other. class truth (original definition): tokens +15.9% (CI -32.9..54.1), calls 76.5%, sufficiency 0.80, mean recall 0.95, gate FAIL. interface truth (upper bound, penalizes dylext for non-call mentions and inflates stock reads): tokens +57.8% (CI 40.9..69.8), calls 85.9%, sufficiency 0.60, gate PASS. The reviewer should treat the gate as UNDECIDED: the two defensible definitions disagree.
 - Superseded: the Iteration 2 claims "F-037 open", and the single `bench-results.json` (deleted).
 - Re-verified: ImpactServiceIT 16 green; bench re-run for both modes. Full verify not re-run (test-only + e2e script change).
+
+### Iteration 4 - search_knowledge compaction (gateway b902ab0)
+- Change: hit `text` is cut at a word boundary to `maxChars` (default 400; 0 = whole) and ends with an ellipsis; hit shape stays {source,score,text}. Test `McpAggregatorKnowledgeToolsFromSpecTest.longHitTextIsTruncatedToTheSnippetCapAndMaxCharsOverridesIt`.
+- Re-verified: gateway 46 unit green; live via gateway :18070, 2 hits for "token ledger baseline": 6629 bytes -> 1058 bytes (maxChars=0 still 6629). Dylext not touched, not re-run.
+- Doubts: the cut is positional, not query-centered, so the matching sentence can fall after the cap (the chunk head is shown, not the best passage); no per-hit `truncated` flag (ellipsis only, to keep the spec'd hit shape); get_project_context shares the default and may lose detail the agent wanted.
+- Section 0 gateway HEAD is now b902ab0.
