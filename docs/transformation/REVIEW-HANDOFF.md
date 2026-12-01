@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `0da3acf` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `362c65a` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 353 unit + 152 IT green (iteration 27).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 155 IT green (iteration 28).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -107,6 +107,9 @@ Snapshots (T2)
 
 Identity / API
 - [FIXED in Iteration 27: versioned output contract; `contractVersion: 2` makes every engine tool emit stored URIs; default 1 stays legacy] ACCEPTED engine tools still emit legacy ids; plan criterion "canonical ids everywhere" not met for engine outputs [23].
+- OPEN 62% of live edges are `resolved_concrete/potential` from ambiguous overload fan-out; it will dominate certainty statistics (resolver fan-out, F-024 family) [28].
+- OPEN `unresolved_external` uses a simple-name type match; a repo type named like an external one hides it [28].
+- ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
 - OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
 - OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
 - [PARTLY FIXED in Iteration 27: id format is versioned via `contractVersion`; other payload shapes are not] OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
@@ -128,7 +131,7 @@ Corrections of my own earlier claims (read these first; they show where my repor
 Sources: plan section 7, `agents/tester/FINDINGS.md` "open" notes, `agents/tester/CATALOG.md` `todo` rows, `TOOL-LOG.md`.
 
 Plan steps not done (in planned order)
-- S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
+- [DONE in Iteration 28: S2.8] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
 - T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
 
 Re-measurements owed after T2 (numbers in section 2 predate the snapshot work)
@@ -362,3 +365,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Re-verified: `mvn verify` 353 unit + 152 IT; e2e strict PASS=106.
 - Doubts: (1) the rewrite is key-based; an id under any other key (e.g. inside free text, `verify_claims` details) stays legacy; (2) workflow evidence URIs are still built by the codec, not read from the store (equal by construction and by test); (3) the gateway passes `contractVersion` through unchanged but its own knowledge tools have no ids to rewrite.
 - Next: S2.8 (relationship dimensions). Note: the user wrote "proceed with 2/9"; S2.9 was done in Iteration 21, so I read it as the next open T2 step, S2.8.
+
+### Iteration 28 - S2.8 four relationship dimensions + 3-value projection (dylext 362c65a)
+- Spec `specs/S2.8-relationship-dimensions.md` (ingested). Every live edge now carries `edge_type` (always `CALLS`: no extractor emits the other §18.B types yet - documented, not faked), `resolution_status` (`resolved_concrete` | `resolved_interface` when the target or its owner type, or the call's receiver type, is an interface | `unresolved_external` when the receiver names a type not in the repo | `unresolved_dynamic`), `impact_certainty` (direct | potential | speculative) and provenance (`dylext_ast`, `gen-<N>`, confidence 1.0/0.6/0.5/0.2) (V21). Classification runs after every edge resolution and only touches edges that are new or whose binding flipped (bound <-> unbound), so its cost follows changed edges. Snapshot edge sets carry the dimensions (in the set hash); the capture bit 8 marks them, so older snapshots are incomplete and re-adopted. `RelationshipProjection` maps direct/potential/speculative -> Confirmed/Potential impact/Unknown and the wire labels. `analyze_impact` certainty = worst incoming certainty (target + members for a type), or potential for an ambiguous overload as before.
+- Tests first: `RelationshipProjectionFromSpecTest` (3), `RelationshipDimensionsFromSpecIT` (4: all five classifications on one fixture incl. an ambiguous concrete edge = invariant IV; a non-ambiguous interface call makes `analyze_impact` `potential_impact` (red before the read path change) while a concrete one stays `confirmed`; snapshot edges carry the same dimensions; a later commit that adds the missing callee reclassifies speculative -> direct; edges from before the migration are classified by the startup backfill).
+- Live (tester DB, 693k edges, one-time startup classification ~112 s): resolved_concrete/potential 431,910 (ambiguous fan-outs, mostly rw-sec-certm), unresolved_dynamic 131,375, resolved_concrete/direct 102,361, resolved_interface 19,696, unresolved_external 8,004; all 54 READY snapshots re-adopted at `captured = 15`. The 8 bench targets keep their previous certainty labels (6 potential from ambiguity, 2 confirmed).
+- Re-verified: `mvn verify` 356 unit + 155 IT; e2e strict PASS=106 default and PASS=106 with `snapshots.read=on` + overlay.
+- Doubts: (1) 62% of live edges are `resolved_concrete/potential` because of ambiguous overload fan-out; that label is technically right but will dominate any certainty statistic - the resolver's fan-out is the real issue (F-024 family); (2) `unresolved_external` relies on a type name match by simple name; a repo type that shares a name with an external type (e.g. its own `List`) hides externals; (3) a class<->interface kind change of a target without its edges being re-bound keeps the old status (documented edge case); (4) the startup classification is one-time but took ~112 s on this DB and blocks nothing only because it runs in the backfill runner after startup.
