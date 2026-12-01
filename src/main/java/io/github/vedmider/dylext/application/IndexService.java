@@ -73,7 +73,7 @@ public class IndexService implements IndexUseCase {
     @Override
     public IndexResult index(String repo, String root) {
         activity.begin(repo);
-        java.util.Optional<String> snapshot = snapshots.begin(repo, safeHead(root));
+        java.util.Optional<String> snapshot = snapshots.begin(repo, safeHead(root), new WorktreeFingerprint(vcs).of(root));
         try {
             IndexResult result = doIndex(repo, root);
             snapshots.ready(snapshot);

@@ -167,4 +167,5 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | S1.16 routing policy | DONE | `docs/AI-USAGE.md`, `AGENTS.md`, tester prompt. Smoke check is emulated (the driver is an LLM): `analyze_impact` chosen first on all 10 tasks. |
 | S1.17 harness migration | DONE | WF group on the workflow tools alongside the untouched engine-tool cases; tester prompt migrated. |
 | S2.1 Snapshot + SnapshotStore (shadow-written) | DONE | spec `specs/S2.1-snapshot-entity-and-store.md`; V11 `snapshots`; written on index and incremental sync; no reader uses it yet. Identity key `(repo, base_revision, worktree_fingerprint)` is in the contract; fingerprint computation is S2.2. Started on the user's go-ahead with the S0.4 gate still UNDECIDED (T2 is storage-only; it does not change the payloads the gate measures). |
-| S2.2-S2.11, T3, T4 | NOT STARTED | in order, each spec-first. |
+| S2.2 worktree fingerprint | DONE (with a documented limitation) | spec `specs/S2.2-worktree-fingerprint.md`; full `index` records `(HEAD, fingerprint)` so two dirty edits are distinct snapshots. Fingerprint hashes files differing from HEAD (argued deviation). Incremental `sync` still records the clean identity: fixed properly by S2.9. |
+| S2.3-S2.11, T3, T4 | NOT STARTED | in order, each spec-first. |

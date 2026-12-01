@@ -56,7 +56,7 @@ public class SyncService implements SyncUseCase {
             return new SyncResult(repo, null, head, changed, true, branch);
         }
 
-        Optional<String> snapshot = snapshots.begin(repo, head);
+        Optional<String> snapshot = snapshots.begin(repo, head, null);
         List<String> changed;
         try {
             changed = vcs.changedFilesSince(root, cursor.get()).stream().filter(router::supports).toList();

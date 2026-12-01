@@ -20,14 +20,14 @@ public class SnapshotRecorder {
     }
 
     /** Snapshot id to finish later; empty when there is no revision, recording failed, or it is already finished. */
-    public Optional<String> begin(String repo, String head) {
+    public Optional<String> begin(String repo, String head, String worktreeFingerprint) {
         if (head == null || store == null) {
             return Optional.empty();
         }
         try {
             String parent = store.latestReady(repo).map(Snapshot::baseRevision)
                     .filter(base -> !base.equals(head)).orElse(null);
-            Snapshot s = store.begin(repo, head, parent, null);
+            Snapshot s = store.begin(repo, head, parent, worktreeFingerprint);
             return s.status() == Snapshot.Status.BUILDING ? Optional.of(s.snapshotId()) : Optional.empty();
         } catch (RuntimeException e) {
             LOG.warn("snapshot begin failed for {}: {}", repo, e.toString());
