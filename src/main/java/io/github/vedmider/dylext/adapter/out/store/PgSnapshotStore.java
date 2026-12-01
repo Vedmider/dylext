@@ -116,40 +116,44 @@ public class PgSnapshotStore implements SnapshotStore {
         copyEdges(snapshotId, s.repo());
     }
 
-    private static final String EDGE_ORDER = "src_id, dst_name, dst_id, kind, dst_arity, dst_recv, dst_param_types, "
-            + "ambiguous";
+    // byte order (COLLATE "C") is deterministic across locales and ~2x cheaper to sort than the default collation
+    private static final String EDGE_ORDER = "src_id COLLATE \"C\", dst_name COLLATE \"C\", dst_id COLLATE \"C\", "
+            + "kind COLLATE \"C\", dst_arity, dst_recv COLLATE \"C\", dst_param_types COLLATE \"C\", ambiguous";
 
     private void copyEdges(String snapshotId, String repo) {
         jdbc.update("DELETE FROM snapshot_edge_files WHERE snapshot_id = ?", snapshotId);
         jdbc.update("""
-                WITH e AS (
-                    SELECT y.file_path AS fp, e.src_id, e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv,
-                           e.dst_param_types, e.ambiguous,
-                           row_number() OVER (PARTITION BY y.file_path ORDER BY e.src_id, e.dst_name, e.dst_id,
-                               e.kind, e.dst_arity, e.dst_recv, e.dst_param_types, e.ambiguous) AS ord
-                    FROM edges e JOIN symbols y ON y.id = e.src_id WHERE e.repo = ?),
-                h AS (
-                    SELECT fp, md5(string_agg(concat_ws(E'\\x1f', src_id, dst_name, kind, COALESCE(dst_id, '<null>'),
-                               COALESCE(dst_arity::text, '<null>'), COALESCE(dst_recv, '<null>'),
-                               COALESCE(dst_param_types, '<null>'), ambiguous::text), E'\\x1e' ORDER BY ord)) AS sh
-                    FROM e GROUP BY fp),
+                WITH h AS (
+                    SELECT y.file_path AS fp,
+                           md5(string_agg(concat_ws(E'\\x1f', e.src_id, e.dst_name, e.kind, COALESCE(e.dst_id, '<null>'),
+                               COALESCE(e.dst_arity::text, '<null>'), COALESCE(e.dst_recv, '<null>'),
+                               COALESCE(e.dst_param_types, '<null>'), e.ambiguous::text), E'\\x1e'
+                               ORDER BY""" + " " + qualified("e.") + """
+                           )) AS sh
+                    FROM edges e JOIN symbols y ON y.id = e.src_id WHERE e.repo = ? GROUP BY y.file_path),
+                n AS (SELECT fp, sh FROM h WHERE NOT EXISTS (
+                          SELECT 1 FROM edge_sets x WHERE x.set_hash = h.sh AND x.ord = 1)),
                 ins AS (
                     INSERT INTO edge_sets (set_hash, ord, src_id, dst_name, kind, dst_id, dst_arity, dst_recv,
                                            dst_param_types, ambiguous)
-                    SELECT h.sh, e.ord, e.src_id, e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv,
-                           e.dst_param_types, e.ambiguous
-                    FROM e JOIN h ON h.fp = e.fp
-                    WHERE NOT EXISTS (SELECT 1 FROM edge_sets x WHERE x.set_hash = h.sh)
+                    SELECT n.sh, row_number() OVER (PARTITION BY n.fp ORDER BY""" + " " + qualified("e.") + """
+                           ), e.src_id, e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv, e.dst_param_types,
+                           e.ambiguous
+                    FROM edges e JOIN symbols y ON y.id = e.src_id JOIN n ON n.fp = y.file_path WHERE e.repo = ?
                     ON CONFLICT (set_hash, ord) DO NOTHING)
                 INSERT INTO snapshot_edge_files (snapshot_id, file_path, set_hash) SELECT ?, fp, sh FROM h
-                """, repo, snapshotId);
+                """, repo, repo, snapshotId);
+    }
+
+    private static String qualified(String alias) {
+        return EDGE_ORDER.replaceAll("(^|, )(\\w+)", "$1" + alias + "$2");
     }
 
     @Override
     public List<SnapshotEdge> edges(String snapshotId) {
         return jdbc.query("SELECT x.src_id, x.dst_name, x.kind, x.dst_id, x.dst_arity, x.dst_recv, x.dst_param_types, "
                         + "x.ambiguous FROM snapshot_edge_files f JOIN edge_sets x ON x.set_hash = f.set_hash "
-                        + "WHERE f.snapshot_id = ? ORDER BY " + EDGE_ORDER,
+                        + "WHERE f.snapshot_id = ? ORDER BY " + qualified("x."),
                 (rs, i) -> new SnapshotEdge(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         (Integer) rs.getObject(5), rs.getString(6), rs.getString(7), rs.getBoolean(8)), snapshotId);
     }

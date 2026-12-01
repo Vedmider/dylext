@@ -51,7 +51,8 @@ class SnapshotEdgesFromSpecIT {
 
     private List<SnapshotEdge> global(String repo) {
         return jdbc.query("SELECT src_id, dst_name, kind, dst_id, dst_arity, dst_recv, dst_param_types, ambiguous "
-                + "FROM edges WHERE repo = ? ORDER BY src_id, dst_name, dst_id, kind, dst_arity, dst_recv, dst_param_types, ambiguous", (rs, i) -> new SnapshotEdge(
+                + "FROM edges WHERE repo = ? ORDER BY src_id COLLATE \"C\", dst_name COLLATE \"C\", dst_id COLLATE \"C\", "
+                + "kind COLLATE \"C\", dst_arity, dst_recv COLLATE \"C\", dst_param_types COLLATE \"C\", ambiguous", (rs, i) -> new SnapshotEdge(
                 rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5),
                 rs.getString(6), rs.getString(7), rs.getBoolean(8)), repo);
     }
