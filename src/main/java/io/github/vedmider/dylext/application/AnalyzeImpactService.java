@@ -101,8 +101,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         int n = 1;
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
             @SuppressWarnings("unchecked")
-            List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(
-                    cat == EvidenceCategory.CALLER ? "callers" : "tests", List.of());
+            List<Evidence> drafts = ranked((List<Evidence>) byStep.getOrDefault(
+                    cat == EvidenceCategory.CALLER ? "callers" : "tests", List.of()), im);
             List<String> droppedIds = new ArrayList<>();
             int idx = 0;
             for (Evidence d : drafts) {
@@ -156,6 +156,22 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                 .omitted(omitted)
                 .limitations(List.copyOf(limitations))
                 .build();
+    }
+
+    private static List<Evidence> ranked(List<Evidence> drafts, Impact im) {
+        Map<String, Double> weight = new java.util.HashMap<>();
+        if (im.signalRanking() != null) {
+            im.signalRanking().forEach(r -> weight.put(SymbolUri.fromId(r.id()), r.weight()));
+        }
+        ImpactCertainty certainty = im.ambiguousOverload()
+                ? ImpactCertainty.POTENTIAL_IMPACT : ImpactCertainty.CONFIRMED;
+        List<io.github.vedmider.dylext.domain.analysis.RankItem> items = drafts.stream()
+                .map(d -> new io.github.vedmider.dylext.domain.analysis.RankItem(
+                        d.subjectUri(), 1, certainty, weight.getOrDefault(d.subjectUri(), 0.0), d.tokenCost()))
+                .toList();
+        Map<String, Evidence> byUri = new LinkedHashMap<>();
+        drafts.forEach(d -> byUri.putIfAbsent(d.subjectUri(), d));
+        return EvidenceRanker.rank(items).stream().map(i -> byUri.get(i.id())).toList();
     }
 
     private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision) {

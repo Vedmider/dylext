@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""S0.1-S0.4 emulated benchmark: stock grep/read agent vs Dylext workflow tools (Python 3.6).
+
+Each task asks "what references this class?" in a real repo. Arms are scripted agents (deterministic):
+  stock-full      grep -rnw, then Read whole files (<=8 files)
+  stock-windowed  grep -rnw, then Read a +-15-line window around the first hit per file (<=8 files)
+  dylext          search_symbols -> analyze_impact(limit=20)
+Measured: discovery tokens served to the agent (ceil(chars/4), the Tokenizer baseline) and discovery calls.
+NOT measured: LLM reasoning/completion tokens, or how a real agent deviates from the script.
+Run: python3 e2e/bench.py [--port 18070] [--out e2e/bench-results.json]
+"""
+import argparse
+import json
+import math
+import os
+import random
+import re
+import subprocess
+import sys
+import urllib.request
+
+TASKS = [  # (repo, root, class name)
+    ("dylext", "/local/IdeaProjects/dylext", "FreshnessGate"),
+    ("dylext", "/local/IdeaProjects/dylext", "ResponseCache"),
+    ("dylext", "/local/IdeaProjects/dylext", "LedgerService"),
+    ("dylext", "/local/IdeaProjects/dylext", "SessionService"),
+    ("dylext", "/local/IdeaProjects/dylext", "AnalysisOrchestrator"),
+    ("dylext", "/local/IdeaProjects/dylext", "RepoPathScopeGuard"),
+    ("dylext", "/local/IdeaProjects/dylext", "McpDispatcher"),
+    ("sestacon", "/local/IdeaProjects/sestacon", "RetrievalService"),
+    ("sestacon", "/local/IdeaProjects/sestacon", "RedisAnswerCache"),
+    ("sestacon", "/local/IdeaProjects/sestacon", "EvalHarness"),
+]
+MAX_READS = 8
+WINDOW = 15
+GREP_LINE_CAP = 250
+
+
+def tokens(text):
+    return int(math.ceil(len(text) / 4.0))
+
+
+def mcp(port, name, args):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": name, "arguments": args}}).encode()
+    req = urllib.request.Request("http://localhost:%d/mcp" % port, data=body,
+                                 headers={"Content-Type": "application/json"})
+    r = json.loads(urllib.request.urlopen(req, timeout=120).read().decode())
+    if "error" in r:
+        raise RuntimeError("%s -> %s" % (name, r["error"]))
+    payload = r["result"]["content"][0]["json"]
+    return payload, json.dumps(payload, separators=(",", ":"))
+
+
+def java_files(root):
+    out = subprocess.run(["grep", "-rlw", "--include=*.java", "-e", "."], cwd=root + "/src",
+                         stdout=subprocess.PIPE, universal_newlines=True).stdout
+    return [l for l in out.splitlines() if l]
+
+
+def grep_hits(root, name):
+    p = subprocess.run(["grep", "-rnw", "--include=*.java", name, "src"], cwd=root,
+                       stdout=subprocess.PIPE, universal_newlines=True)
+    lines = [l for l in p.stdout.splitlines() if l]
+    return lines
+
+
+def window(path, lineno):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        ls = f.read().splitlines()
+    lo, hi = max(0, lineno - 1 - WINDOW), min(len(ls), lineno + WINDOW)
+    return "\n".join(ls[lo:hi])
+
+
+def stock(root, cls, windowed):
+    hits = grep_hits(root, cls)
+    shown = hits[:GREP_LINE_CAP]
+    calls, toks = 1, tokens("\n".join(shown))
+    by_file = {}
+    for h in hits:
+        f, ln = h.split(":", 2)[0], int(h.split(":", 2)[1])
+        by_file.setdefault(f, []).append(ln)
+    files = sorted(by_file, key=lambda f: -len(by_file[f]))[:MAX_READS]
+    for f in files:
+        full = os.path.join(root, f)
+        txt = window(full, by_file[f][0]) if windowed else open(full, encoding="utf-8", errors="replace").read()
+        calls += 1
+        toks += tokens(txt)
+    return {"calls": calls, "tokens": toks, "files": set(by_file)}
+
+
+def dylext(port, repo, cls):
+    calls, toks = 0, 0
+    found, text = mcp(port, "search_symbols", {"repo": repo, "query": cls, "topK": 5})
+    calls, toks = calls + 1, toks + tokens(text)
+    exact = [s for s in found if s["name"] == cls and s["kind"] in ("CLASS", "INTERFACE", "RECORD", "ENUM")]
+    if not exact:
+        return {"calls": calls, "tokens": toks, "files": set(), "note": "class not found"}
+    env, text = mcp(port, "analyze_impact", {"symbolId": exact[0]["id"], "limit": 20})
+    calls, toks = calls + 1, toks + tokens(text)
+    files = set()
+    for e in env["payload"]["evidence"]:
+        files.add(e["repoPath"])
+    return {"calls": calls, "tokens": toks, "files": files, "omitted": sum(o["count"] for o in env["omitted"]),
+            "status": env["status"]}
+
+
+def pct(a, b):
+    return 0.0 if b == 0 else 100.0 * (b - a) / b
+
+
+def bootstrap_ci(deltas, seed=7, n=4000):
+    rnd = random.Random(seed)
+    means = sorted(sum(rnd.choice(deltas) for _ in deltas) / float(len(deltas)) for _ in range(n))
+    return means[int(0.025 * n)], means[int(0.975 * n)]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=18070)
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args()
+    rows = []
+    for repo, root, cls in TASKS:
+        truth = {f for f in {h.split(":", 1)[0] for h in grep_hits(root, cls)}
+                 if not f.endswith("/%s.java" % cls)}
+        full, win, dx = stock(root, cls, False), stock(root, cls, True), dylext(a.port, repo, cls)
+        dfiles = {f for f in dx["files"] if not f.endswith("/%s.java" % cls)}
+        rows.append({"repo": repo, "class": cls, "truthFiles": len(truth),
+                     "stockFull": {k: full[k] for k in ("calls", "tokens")},
+                     "stockWindowed": {k: win[k] for k in ("calls", "tokens")},
+                     "dylext": {k: dx[k] for k in ("calls", "tokens") if k in dx},
+                     "dylextRecall": round(len(dfiles & truth) / float(len(truth)), 2) if truth else 1.0,
+                     "dylextPrecision": round(len(dfiles & truth) / float(len(dfiles)), 2) if dfiles else 1.0,
+                     "dylextStatus": dx.get("status"), "dylextOmitted": dx.get("omitted", 0),
+                     "note": dx.get("note")})
+    print("%-22s %5s | %-15s | %-15s | %-9s | recall prec" % ("task", "files", "stock-win t/c", "stock-full t/c", "dylext t/c"))
+    for r in rows:
+        print("%-22s %5d | %6d/%-7d | %6d/%-7d | %5d/%-3d | %.2f   %.2f" % (
+            r["class"], r["truthFiles"], r["stockWindowed"]["tokens"], r["stockWindowed"]["calls"],
+            r["stockFull"]["tokens"], r["stockFull"]["calls"], r["dylext"]["tokens"], r["dylext"]["calls"],
+            r["dylextRecall"], r["dylextPrecision"]))
+    summary = {}
+    for arm in ("stockWindowed", "stockFull"):
+        tdel = [pct(r["dylext"]["tokens"], r[arm]["tokens"]) for r in rows]
+        cdel = [pct(r["dylext"]["calls"], r[arm]["calls"]) for r in rows]
+        summary[arm] = {"tokenReductionPct": round(sum(tdel) / len(tdel), 1),
+                        "tokenCI95": [round(x, 1) for x in bootstrap_ci(tdel)],
+                        "callReductionPct": round(sum(cdel) / len(cdel), 1),
+                        "callCI95": [round(x, 1) for x in bootstrap_ci(cdel)]}
+    suff = [r for r in rows if r["dylextRecall"] >= 0.8]
+    summary["sufficiencyRate"] = round(len(suff) / float(len(rows)), 2)
+    summary["meanRecall"] = round(sum(r["dylextRecall"] for r in rows) / len(rows), 2)
+    w = summary["stockWindowed"]
+    summary["gate"] = {"rule": ">=20% tokens AND >=30% fewer discovery calls vs the stronger (windowed) stock arm",
+                       "pass": w["tokenReductionPct"] >= 20 and w["callReductionPct"] >= 30,
+                       "provisional": "emulated deterministic arms; confirm with real agent runs"}
+    print(json.dumps(summary, indent=1))
+    if a.out:
+        json.dump({"tasks": rows, "summary": summary}, open(a.out, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

@@ -132,6 +132,20 @@ class AnalyzeImpactFromSpecTest {
     }
 
     @Test
+    void rankedHotCallerSurvivesALimitThatWouldOtherwiseCutIt() {
+        List<String> cs = callers(5);
+        String hot = cs.get(4);
+        when(impact.impactOf(TARGET, 0)).thenReturn(new Impact(TARGET, cs, List.of(), false, null,
+                List.of(new ImpactUseCase.SignalRank(hot, 9.0))));
+
+        AnalysisEnvelope e = service.analyze(TARGET, 1, 0);
+
+        assertThat(payload(e).evidence()).singleElement()
+                .satisfies(ev -> assertThat(ev.subjectUri()).isEqualTo(
+                        io.github.vedmider.dylext.domain.analysis.SymbolUri.fromId(hot)));
+    }
+
+    @Test
     void ambiguousOverloadIsPotentialImpactPartialWithLimitation() {
         impactIs(callers(1), List.of(), true, null);
 
