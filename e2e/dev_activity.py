@@ -1821,6 +1821,69 @@ def wf12(ctx, c):
     c.expect(sv.get("analysis", {}).get("analyses") == after["analyses"], "savings.analysis missing/stale: %s" % sv.get("analysis"))
 
 
+@case("WF13", "get_evidence after HEAD moved discloses revision_superseded and still returns the original evidence", "H",
+      "limitation revision_superseded + supersededBy = new commit; evidence unchanged (ST-02)")
+def wf13(ctx, c):
+    name, r = _callers_repo(ctx, "wf13", 3)
+    a = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Target", "limit": 1}).data
+    ids = a["omitted"][0]["evidenceIds"]
+    same = ctx.m.call("get_evidence", {"analysisId": a["analysisId"], "evidenceIds": ids}).data
+    c.expect("revision_superseded" not in same.get("limitations", []), "flagged although HEAD did not move")
+    r.write("Extra.java", "package p;\npublic class Extra { }\n")
+    r.commit("advance head")
+    ctx.m.call("search_symbols", {"repo": name, "query": "Extra"})
+    moved = ctx.m.call("get_evidence", {"analysisId": a["analysisId"], "evidenceIds": ids}).data
+    c.expect("revision_superseded" in moved.get("limitations", []), "stale drill-down not disclosed: %s" % moved.get("limitations"))
+    c.expect(moved["payload"].get("supersededBy") and moved["payload"]["supersededBy"] != a["repoRevision"], "supersededBy missing")
+    c.expect(moved["payload"]["evidence"] == same["payload"]["evidence"], "evidence changed between revisions")
+
+
+@case("WF14", "explain_symbol and prepare_implementation_context see a newly committed caller (INV-05)", "H",
+      "freshness-on-read applies to every workflow tool, not just analyze_impact")
+def wf14(ctx, c):
+    name, r = _callers_repo(ctx, "wf14", 1)
+    r.write("Late.java", "package p;\npublic class Late { public void l(){ new Target().hot(); } }\n")
+    r.commit("late caller")
+    ex = ctx.m.call("explain_symbol", {"repo": name, "symbol": "hot"})
+    c.expect(ex.ok and ex.data["payload"].get("callers") == 2, "explain stale: callers=%s" % (ex.data or {}).get("payload", {}).get("callers"))
+    r.write("Later.java", "package p;\npublic class Later { public void m(){ new Target().hot(); } }\n")
+    r.commit("later caller")
+    pr = ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot", "verbosity": "full"})
+    uris = [e["subjectUri"] for e in pr.data["payload"]["evidence"]] if pr.ok else []
+    c.expect(any("Later" in u for u in uris), "prepare stale: %s" % uris)
+
+
+@case("SEC01", "an untrusted repo's hooks and git config never execute during index/sync/changes (§23)", "H",
+      "no hook, fsmonitor, pager, external diff or ssh command runs; reads still work")
+def sec01(ctx, c):
+    name = ctx.rname("sec01")
+    r = Repo.create(name)
+    r.write("A.java", java("p", "A", "one"))
+    r.commit("init")
+    marker_dir = tempfile.mkdtemp(prefix="tester-sec01-")
+    marker = lambda n: os.path.join(marker_dir, n)
+    hooks = os.path.join(r.path, ".git", "hooks")
+    for h in ("post-checkout", "post-merge", "pre-commit", "post-commit", "post-rewrite", "reference-transaction",
+              "pre-push", "post-index-change"):
+        path = os.path.join(hooks, h)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\ntouch %s\n" % marker("hook-" + h))
+        os.chmod(path, 0o755)
+    with open(os.path.join(r.path, ".git", "config"), "a") as f:
+        f.write("[core]\n\tfsmonitor = touch %s\n\tpager = touch %s\n\tsshCommand = touch %s\n"
+                "[diff]\n\texternal = touch %s\n[alias]\n\tst = !touch %s\n"
+                % (marker("fsmonitor"), marker("pager"), marker("ssh"), marker("diffext"), marker("alias")))
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    r.write("A.java", java("p", "A", "one", "two"))
+    ws = ctx.m.call("working_changes", {"repo": name})
+    rc = ctx.m.call("recent_changes", {"repo": name})
+    sy = ctx.m.call("sync", {"repo": name, "root": r.path})
+    c.expect(ws.ok and rc.ok and sy.ok, "reads failed: %s %s %s" % (ws.msg, rc.msg, sy.msg))
+    ran = sorted(os.listdir(marker_dir))
+    c.expect(not ran, "repo-controlled code executed: %s" % ran)
+    shutil.rmtree(marker_dir, ignore_errors=True)
+
+
 @case("WF08", "an ambiguous overload makes analyze_impact partial with potential_impact labels (INV-03)", "H",
       "certainty is disclosed, not silently confirmed")
 def wf08(ctx, c):

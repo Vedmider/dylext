@@ -23,11 +23,17 @@ public class GetEvidenceService implements GetEvidenceUseCase {
 
     private final AnalysisStore store;
     private final MetricsRecorder metricsRecorder = new MetricsRecorder();
+    private io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog;
 
     public GetEvidenceService(AnalysisStore store) {
         this.store = store;
     }
 
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCatalog(io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog) {
+        this.catalog = catalog;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
@@ -63,15 +69,31 @@ public class GetEvidenceService implements GetEvidenceUseCase {
         AnalysisStatus status = missing.isEmpty() && omittedIds.isEmpty()
                 ? AnalysisStatus.COMPLETE : AnalysisStatus.PARTIAL;
 
+        String newer = supersededBy(result);
         return AnalysisEnvelope.builder()
                 .analysisId(result.analysisId())
                 .repoId(result.repoId())
                 .repoRevision(result.repoRevision())
                 .status(status)
-                .payload(new GetEvidencePayload(included, missing))
+                .payload(new GetEvidencePayload(included, missing, newer))
                 .tokensUsed(used)
                 .tokenBudget(Math.max(maxTokens, 0))
                 .omitted(omitted)
+                .limitations(newer == null ? List.of() : List.of(io.github.vedmider.dylext.domain.analysis.Limitation.REVISION_SUPERSEDED))
                 .build();
+    }
+
+    /** The current commit when HEAD moved since the analysis; null when unchanged or not determinable. */
+    private String supersededBy(AnalysisResult result) {
+        if (catalog == null) {
+            return null;
+        }
+        try {
+            String head = catalog.epochFor(result.repoId()).commit();
+            return head == null || io.github.vedmider.dylext.domain.model.EpochRef.UNINDEXED.equals(head)
+                    || head.equals(result.repoRevision()) ? null : head;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }
