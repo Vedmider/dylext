@@ -86,6 +86,21 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this.overheadCeiling = overheadCeiling;
     }
 
+    private long partialWaitMs = 3000;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPartialWaitMs(@org.springframework.beans.factory.annotation.Value("${dylext.index.partial-wait-ms:3000}")
+                          long partialWaitMs) {
+        this.partialWaitMs = partialWaitMs;
+    }
+
+    private boolean hasDigest(String symbolId) {
+        try {
+            return retrieve.getDigest(symbolId) != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setActivity(IndexActivity activity) {
@@ -125,8 +140,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             throw new IllegalArgumentException("missing required argument: symbolId");
         }
         String repo = repoOf(symbolId);
-        IndexNotReady.check(activity, repo);
-        EpochRef epoch = repo == null ? null : catalog.epochFor(repo);
+        boolean building = IndexNotReady.awaitTarget(activity, repo, symbolId, () -> hasDigest(symbolId),
+                partialWaitMs);
+        EpochRef epoch = IndexNotReady.epochOf(activity, repo == null ? null : catalog.epochFor(repo), repo, building);
         if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
@@ -174,14 +190,14 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         if (im.ambiguousOverload()) {
             base.add(Limitation.UNRESOLVED_DYNAMIC_EDGES);
         }
-        if (pendingReopen) {
+        if (pendingReopen || building) {
             base.add(Limitation.INDEX_PARTIAL);
         }
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
             boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null
-                    || pendingReopen
+                    || pendingReopen || building
                     || ran.status() != AnalysisStatus.COMPLETE;
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;

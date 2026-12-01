@@ -36,6 +36,13 @@ public class FreshnessGate {
         this.worktreeIntervalNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(Math.max(0, intervalSeconds));
     }
 
+    private IndexActivity activity;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setActivity(IndexActivity activity) {
+        this.activity = activity;
+    }
+
     public FreshnessGate(DigestStore store, VcsClient vcs, SyncUseCase sync,
                          @Value("${dylext.freshness.on-read:true}") boolean onRead,
                          io.micrometer.core.instrument.MeterRegistry metrics) {
@@ -48,8 +55,8 @@ public class FreshnessGate {
 
     /** Ensure the repo's index reflects HEAD; sync on drift. Safe to call before any static read. */
     public void ensureFresh(String repo) {
-        if (!onRead || repo == null || repo.isBlank()) {
-            return;
+        if (!onRead || repo == null || repo.isBlank() || (activity != null && activity.isBuilding(repo))) {
+            return;   // a running index is already making the repo fresh; a second writer would race it (S2.11)
         }
         Optional<String> root = store.repoRoot(repo);
         if (root.isEmpty() || !vcs.isRepo(root.get())) {

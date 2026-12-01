@@ -117,8 +117,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("missing required argument: query");
         }
-        IndexNotReady.check(activity, repo);
-        EpochRef epoch = catalog.epochFor(repo);
+        boolean building = IndexNotReady.awaitTarget(activity, repo, null, () -> true, 0);
+        EpochRef epoch = IndexNotReady.epochOf(activity, catalog.epochFor(repo), repo, building);
         if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
@@ -141,13 +141,13 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             List<Evidence> shown = evidence.subList(0, shownCount);
             List<OmittedEntry> omitted = omittedOf(evidence.subList(shownCount, evidence.size()));
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
-                    : !omitted.isEmpty() ? AnalysisStatus.PARTIAL : ran.status();
+                    : !omitted.isEmpty() || building ? AnalysisStatus.PARTIAL : ran.status();
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new PrepareContextPayload(targets,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))
-                    .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(ran.limitations())
-                    .build();
+                    .tokensUsed(used).tokenBudget(budget).omitted(omitted)
+                    .limitations(ExplainSymbolService.withIndexPartial(ran.limitations(), building)).build();
         });
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();

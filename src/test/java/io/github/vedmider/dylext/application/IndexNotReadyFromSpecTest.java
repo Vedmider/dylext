@@ -105,7 +105,7 @@ class IndexNotReadyFromSpecTest {
     }
 
     @Test
-    void workflowsRefuseWhileBuildingAndOtherReposAreNotBlocked() {
+    void workflowsWithAnAbsentTargetRefuseWhileBuildingAndPrepareAnswersPartial() {
         RetrieveUseCase retrieve = mock(RetrieveUseCase.class);
         ImpactUseCase impact = mock(ImpactUseCase.class);
         RepoCatalogUseCase catalog = mock(RepoCatalogUseCase.class);
@@ -125,15 +125,17 @@ class IndexNotReadyFromSpecTest {
         analyze.setActivity(activity);
         explain.setActivity(activity);
 
+        analyze.setPartialWaitMs(0);
+        explain.setPartialWaitMs(0);
+        when(retrieve.searchSymbols(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(java.util.List.of());
         activity.begin("r");
-        assertThatThrownBy(() -> prepare.prepare("r", "q", 5, 0, Verbosity.COMPACT))
-                .satisfies(IndexNotReadyFromSpecTest::notReady);
+        assertThat(prepare.prepare("r", "q", 5, 0, Verbosity.COMPACT).status())
+                .isEqualTo(io.github.vedmider.dylext.domain.analysis.AnalysisStatus.PARTIAL);
         assertThatThrownBy(() -> analyze.analyze("r:a.java:A#m()", 5, 0, Verbosity.COMPACT))
                 .satisfies(IndexNotReadyFromSpecTest::notReady);
         assertThatThrownBy(() -> explain.explain("r:a.java:A#m()", 5, 0, Verbosity.COMPACT))
                 .satisfies(IndexNotReadyFromSpecTest::notReady);
 
-        when(retrieve.searchSymbols(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(java.util.List.of());
         assertThat(prepare.prepare("other", "q", 5, 0, Verbosity.COMPACT).analysisId()).isNotBlank();
         activity.end("r");
         assertThat(prepare.prepare("r", "q", 5, 0, Verbosity.COMPACT).analysisId()).isNotBlank();

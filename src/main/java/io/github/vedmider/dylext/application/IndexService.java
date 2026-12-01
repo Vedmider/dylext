@@ -72,8 +72,8 @@ public class IndexService implements IndexUseCase {
 
     @Override
     public IndexResult index(String repo, String root) {
-        activity.begin(repo);
         String beginHead = safeHead(root);
+        activity.begin(repo, beginHead);
         WorktreeFingerprint.State tree = new WorktreeFingerprint(vcs).state(root);
         String fp = tree.fingerprint();
         java.util.Optional<String> snapshot = snapshots.begin(repo, beginHead, fp);
@@ -94,6 +94,19 @@ public class IndexService implements IndexUseCase {
         } finally {
             activity.end(repo);
         }
+    }
+
+    /** A file a caller is waiting for goes first (target-first, specs/S2.11); otherwise walk order. */
+    private String nextFile(String repo, java.util.LinkedHashSet<String> remaining) {
+        for (String p = activity.pollPriority(repo); p != null; p = activity.pollPriority(repo)) {
+            if (remaining.remove(p)) {
+                return p;
+            }
+        }
+        java.util.Iterator<String> it = remaining.iterator();
+        String next = it.next();
+        it.remove();
+        return next;
     }
 
     private String safeHead(String root) {
@@ -120,7 +133,9 @@ public class IndexService implements IndexUseCase {
         store.saveRepoRoot(repo, rootStr);
 
         Tally tally = new Tally();
-        for (String rel : candidateFiles(base, rootStr)) {
+        java.util.LinkedHashSet<String> remaining = new java.util.LinkedHashSet<>(candidateFiles(base, rootStr));
+        while (!remaining.isEmpty()) {
+            String rel = nextFile(repo, remaining);
             LanguageRouter.Routing routing = router.route(rel);
             switch (routing.route()) {
                 case UNSUPPORTED -> {
