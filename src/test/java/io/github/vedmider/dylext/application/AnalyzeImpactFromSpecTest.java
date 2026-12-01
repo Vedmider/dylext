@@ -103,10 +103,10 @@ class AnalyzeImpactFromSpecTest {
         assertThat(e.status()).isEqualTo(AnalysisStatus.COMPLETE);
         assertThat(e.repoRevision()).isEqualTo("abc123");
         assertThat(payload(e).target()).isEqualTo("repo://r/t.java#T#hit()");
-        assertThat(payload(e).evidence()).extracting(Evidence::evidenceId).containsExactly("e1", "e2", "e3");
-        assertThat(payload(e).evidence()).extracting(Evidence::category).containsExactly(
+        assertThat(payload(e).fullEvidence()).extracting(Evidence::evidenceId).containsExactly("e1", "e2", "e3");
+        assertThat(payload(e).fullEvidence()).extracting(Evidence::category).containsExactly(
                 EvidenceCategory.CALLER, EvidenceCategory.CALLER, EvidenceCategory.TEST_REF);
-        assertThat(payload(e).certainty().values()).containsOnly(ImpactCertainty.CONFIRMED);
+        assertThat(payload(e).effectiveCertainty()).isEqualTo(ImpactCertainty.CONFIRMED);
         assertThat(e.omitted()).isEmpty();
     }
 
@@ -116,7 +116,7 @@ class AnalyzeImpactFromSpecTest {
 
         AnalysisEnvelope e = service.analyze(TARGET, 2, 0);
 
-        assertThat(payload(e).evidence()).hasSize(2);
+        assertThat(payload(e).fullEvidence()).hasSize(2);
         assertThat(e.status()).isEqualTo(AnalysisStatus.PARTIAL);
         assertThat(e.omitted()).singleElement().satisfies(o -> {
             assertThat(o.category()).isEqualTo("caller");
@@ -140,7 +140,7 @@ class AnalyzeImpactFromSpecTest {
 
         AnalysisEnvelope e = service.analyze(TARGET, 1, 0);
 
-        assertThat(payload(e).evidence()).singleElement()
+        assertThat(payload(e).fullEvidence()).singleElement()
                 .satisfies(ev -> assertThat(ev.subjectUri()).isEqualTo(
                         io.github.vedmider.dylext.domain.analysis.SymbolUri.fromId(hot)));
     }
@@ -151,7 +151,7 @@ class AnalyzeImpactFromSpecTest {
 
         AnalysisEnvelope e = service.analyze(TARGET, 20, 0);
 
-        assertThat(payload(e).certainty().values()).containsOnly(ImpactCertainty.POTENTIAL_IMPACT);
+        assertThat(payload(e).effectiveCertainty()).isEqualTo(ImpactCertainty.POTENTIAL_IMPACT);
         assertThat(payload(e).ambiguousOverload()).isTrue();
         assertThat(e.status()).isEqualTo(AnalysisStatus.PARTIAL);
         assertThat(e.limitations()).contains(Limitation.UNRESOLVED_DYNAMIC_EDGES);
@@ -193,7 +193,7 @@ class AnalyzeImpactFromSpecTest {
 
         assertThat(e.status()).isEqualTo(AnalysisStatus.PARTIAL);
         assertThat(e.limitations()).contains(Limitation.INDEX_PARTIAL);
-        assertThat(payload(e).evidence()).extracting(Evidence::category)
+        assertThat(payload(e).fullEvidence()).extracting(Evidence::category)
                 .containsExactly(EvidenceCategory.TEST_REF);
     }
 
@@ -223,8 +223,8 @@ class AnalyzeImpactFromSpecTest {
     @Test
     void limitDefaultsToTwentyAndIsClampedToOneHundred() {
         impactIs(callers(130), List.of(), false, null);
-        assertThat(payload(service.analyze(TARGET, 0, 0)).evidence()).hasSize(20);
-        assertThat(payload(service.analyze(TARGET, 500, 0)).evidence()).hasSize(100);
+        assertThat(payload(service.analyze(TARGET, 0, 0)).fullEvidence()).hasSize(20);
+        assertThat(payload(service.analyze(TARGET, 500, 0)).fullEvidence()).hasSize(100);
     }
 
     @Test

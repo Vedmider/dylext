@@ -97,7 +97,7 @@ class PrepareImplementationContextFromSpecTest {
 
         assertThat(e.status()).isEqualTo(AnalysisStatus.COMPLETE);
         assertThat(e.repoRevision()).isEqualTo("abc123");
-        List<Evidence> ev = payload(e).evidence();
+        List<Evidence> ev = payload(e).fullEvidence();
         assertThat(ev).extracting(Evidence::evidenceId).containsExactly("e1", "e2", "e3");
         assertThat(ev).extracting(Evidence::category).containsExactly(
                 EvidenceCategory.CALLER, EvidenceCategory.TEST_REF, EvidenceCategory.CALLER);
@@ -123,7 +123,7 @@ class PrepareImplementationContextFromSpecTest {
         verify(store).save(saved.capture());
         assertThat(saved.getValue().analysisId()).isEqualTo(e.analysisId());
         assertThat(saved.getValue().workflow()).isEqualTo("prepare_implementation_context");
-        assertThat(saved.getValue().evidence()).isEqualTo(payload(e).evidence());
+        assertThat(saved.getValue().evidence()).isEqualTo(payload(e).fullEvidence());
     }
 
     @Test
@@ -134,7 +134,7 @@ class PrepareImplementationContextFromSpecTest {
                 new Impact("x", List.of("r:c.java:C#shared()"), List.of()));
         digestOf("r:c.java:C#shared()");
 
-        assertThat(payload(service.prepare("r", "q", 5, 0)).evidence()).hasSize(1);
+        assertThat(payload(service.prepare("r", "q", 5, 0)).fullEvidence()).hasSize(1);
     }
 
     @Test
@@ -150,7 +150,7 @@ class PrepareImplementationContextFromSpecTest {
 
         assertThat(e.status()).isEqualTo(AnalysisStatus.PARTIAL);
         assertThat(e.limitations()).containsExactly(Limitation.INDEX_PARTIAL);
-        assertThat(payload(e).evidence()).hasSize(1);
+        assertThat(payload(e).fullEvidence()).hasSize(1);
     }
 
     @Test
@@ -161,7 +161,7 @@ class PrepareImplementationContextFromSpecTest {
 
         assertThat(e.status()).isEqualTo(AnalysisStatus.COMPLETE);
         assertThat(payload(e).targets()).isEmpty();
-        assertThat(payload(e).evidence()).isEmpty();
+        assertThat(payload(e).fullEvidence()).isEmpty();
         verify(store).save(org.mockito.ArgumentMatchers.any());
     }
 
@@ -201,7 +201,7 @@ class PrepareImplementationContextFromSpecTest {
         when(impact.impactOf(eq("r:a.java:A#t1()"), anyInt())).thenReturn(
                 new Impact("r:a.java:A#t1()", callers, List.of()));
 
-        assertThat(payload(service.prepare("r", "q", 5, 0)).evidence()).hasSize(10);
+        assertThat(payload(service.prepare("r", "q", 5, 0)).fullEvidence()).hasSize(10);
     }
 
     @Test

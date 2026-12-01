@@ -149,13 +149,15 @@ public class McpDispatcher {
         tools.add(tool("prepare_implementation_context",
                 "Preflight for an edit: resolves target symbols for a task intent and their callers/covering tests "
                 + "into one persisted evidence set (returns analysisId + evidence; drill down with get_evidence). "
-                + "Optional topK (targets, max 20), tokenBudget. Raw order; knowledge/rules are not included.",
+                + "Optional topK (targets, max 20), tokenBudget (ceiling for the whole response), verbosity (compact default | full). "
+                + "Compact rows are {id,cat,sym,at,sig}; full provenance via get_evidence. Knowledge/rules are not included.",
                 "repo", "query"));
         tools.add(tool("analyze_impact",
                 "Blast radius of ONE symbol as persisted evidence: callers and covering tests, each labelled "
                 + "confirmed or potential_impact. Optional limit (items per category in the first response, "
                 + "default 20, max 100); the rest are listed under omitted and fetched with get_evidence. "
-                + "An unknown symbol returns INVALID_SCOPE. Raw order; knowledge is not included.",
+                + "tokenBudget caps the whole response (lowest-ranked rows move to omitted; too small -> BUDGET_EXCEEDED). "
+                + "verbosity: compact (default, rows {id,cat,sym,at,sig}) | full. An unknown symbol returns INVALID_SCOPE.",
                 "symbolId"));
         tools.add(tool("get_evidence",
                 "Drill down into a prior analysis: fetch specific evidence items by analysisId + evidenceIds[] "
@@ -244,9 +246,10 @@ public class McpDispatcher {
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
             case "prepare_implementation_context" -> prepareContext.prepare(
                     req(args, "repo"), req(args, "query"), args.path("topK").asInt(0),
-                    args.path("tokenBudget").asInt(0));
+                    args.path("tokenBudget").asInt(0), verbosity(args));
             case "analyze_impact" -> analyzeImpact.analyze(
-                    req(args, "symbolId"), args.path("limit").asInt(0), args.path("tokenBudget").asInt(0));
+                    req(args, "symbolId"), args.path("limit").asInt(0), args.path("tokenBudget").asInt(0),
+                    verbosity(args));
             case "get_evidence" -> getEvidence.getEvidence(
                     req(args, "analysisId"), parseEvidenceIds(args), args.path("maxTokens").asInt(0));
             case "ingest_signals" -> signals.ingest(req(args, "repo"), parseSignals(args));
@@ -352,6 +355,10 @@ public class McpDispatcher {
             return null;
         }
         return io.github.vedmider.dylext.domain.model.Session.Status.valueOf(s.toUpperCase());
+    }
+
+    private static io.github.vedmider.dylext.domain.analysis.Verbosity verbosity(JsonNode args) {
+        return io.github.vedmider.dylext.domain.analysis.Verbosity.fromWire(args.path("verbosity").asText(null));
     }
 
     private java.util.List<String> parseEvidenceIds(JsonNode args) {

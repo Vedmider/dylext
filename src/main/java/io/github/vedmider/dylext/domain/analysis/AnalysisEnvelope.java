@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.domain.analysis;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -9,8 +10,10 @@ import java.util.Objects;
  * and {@code limitations} are never null and are unmodifiable. Build via {@link #builder()}.
  */
 public record AnalysisEnvelope(String analysisId, String repoId, String repoRevision,
-                               AnalysisStatus status, Object payload, int tokensUsed, int tokenBudget,
-                               List<OmittedEntry> omitted, List<Limitation> limitations) {
+                               AnalysisStatus status, Object payload, int tokensUsed,
+                               @JsonInclude(JsonInclude.Include.NON_DEFAULT) int tokenBudget,
+                               @JsonInclude(JsonInclude.Include.NON_EMPTY) List<OmittedEntry> omitted,
+                               @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Limitation> limitations) {
 
     public AnalysisEnvelope {
         Objects.requireNonNull(analysisId, "analysisId");

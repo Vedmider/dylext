@@ -13,6 +13,7 @@ import io.github.vedmider.dylext.domain.analysis.Limitation;
 import io.github.vedmider.dylext.domain.analysis.OmittedEntry;
 import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.analysis.WorkflowRequest;
+import io.github.vedmider.dylext.domain.analysis.Verbosity;
 import io.github.vedmider.dylext.domain.analysis.WorkflowStep;
 import io.github.vedmider.dylext.domain.model.Digest;
 import io.github.vedmider.dylext.domain.model.EpochRef;
@@ -54,12 +55,21 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private final Duration timeout;
     private final Duration ttl;
     private final int ringSize;
+    private final double overheadCeiling;
 
+    public AnalyzeImpactService(RetrieveUseCase retrieve, ImpactUseCase impact, RepoCatalogUseCase catalog,
+            AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
+            Duration timeout, Duration ttl, int ringSize) {
+        this(retrieve, impact, catalog, store, tokenizer, orchestrator, timeout, ttl, ringSize, 1.0);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public AnalyzeImpactService(RetrieveUseCase retrieve, ImpactUseCase impact, RepoCatalogUseCase catalog,
             AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
             @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
             @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
-            @Value("${dylext.analysis.ring-size:1000}") int ringSize) {
+            @Value("${dylext.analysis.ring-size:1000}") int ringSize,
+            @Value("${dylext.analysis.envelope-overhead-ceiling:0.20}") double overheadCeiling) {
         this.retrieve = retrieve;
         this.impact = impact;
         this.catalog = catalog;
@@ -70,10 +80,11 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this.timeout = timeout;
         this.ttl = ttl;
         this.ringSize = ringSize;
+        this.overheadCeiling = overheadCeiling;
     }
 
     @Override
-    public AnalysisEnvelope analyze(String symbolId, int limit, int tokenBudget) {
+    public AnalysisEnvelope analyze(String symbolId, int limit, int tokenBudget, Verbosity verbosity) {
         if (symbolId == null || symbolId.isBlank()) {
             throw new IllegalArgumentException("missing required argument: symbolId");
         }
@@ -84,78 +95,95 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         }
         Digest target = digestOrInvalidScope(symbolId);
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+        int budget = Math.max(tokenBudget, 0);
 
         Impact im = impact.impactOf(symbolId, 0);
-        List<String> callers = im.callers();
-        List<String> tests = im.tests();
-        List<WorkflowStep> steps = List.of(
-                batch("callers", callers, EvidenceCategory.CALLER, epoch.commit()),
-                batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit()));
-        AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(
-                repo, epoch.commit(), WORKFLOW, Math.max(tokenBudget, 0), timeout, steps));
+        Set<String> testIds = new LinkedHashSet<>(im.tests());
+        List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
+        List<String> tests = List.copyOf(testIds);
+        AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
+                timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit()),
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit()))));
 
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
         List<Evidence> evidence = new ArrayList<>();
-        List<OmittedEntry> omitted = new ArrayList<>();
+        List<OmittedEntry> unpersisted = new ArrayList<>();
         int n = 1;
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
+            String step = cat == EvidenceCategory.CALLER ? "callers" : "tests";
             @SuppressWarnings("unchecked")
-            List<Evidence> drafts = ranked((List<Evidence>) byStep.getOrDefault(
-                    cat == EvidenceCategory.CALLER ? "callers" : "tests", List.of()), im);
-            List<String> droppedIds = new ArrayList<>();
+            List<Evidence> drafts = ranked((List<Evidence>) byStep.getOrDefault(step, List.of()), im);
             int idx = 0;
             for (Evidence d : drafts) {
-                boolean included = idx++ < initial;
-                String id = "e" + n++;
-                evidence.add(EvidenceAssembler.withId(d, id, included));
-                if (!included) {
-                    droppedIds.add(id);
-                }
-            }
-            if (!droppedIds.isEmpty()) {
-                omitted.add(new OmittedEntry(cat.wire(), droppedIds.size(), droppedIds));
+                evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
             }
             int total = cat == EvidenceCategory.CALLER ? callers.size() : tests.size();
-            if (byStep.containsKey(cat == EvidenceCategory.CALLER ? "callers" : "tests")
-                    && total > PERSIST_CAP) {
-                omitted.add(new OmittedEntry(cat.wire() + "_unpersisted", total - PERSIST_CAP, List.of()));
+            if (byStep.containsKey(step) && total > PERSIST_CAP) {
+                unpersisted.add(new OmittedEntry(cat.wire() + "_unpersisted", total - PERSIST_CAP, List.of()));
             }
         }
 
-        List<Evidence> included = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
+        List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
         ImpactCertainty certainty = im.ambiguousOverload()
                 ? ImpactCertainty.POTENTIAL_IMPACT : ImpactCertainty.CONFIRMED;
-        Map<String, ImpactCertainty> labels = new LinkedHashMap<>();
-        included.forEach(e -> labels.put(e.evidenceId(), certainty));
-        int used = included.stream().mapToInt(Evidence::tokenCost).sum()
-                + tokenizer.count(target.symbol().signature());
-
-        Set<Limitation> limitations = new LinkedHashSet<>(ran.limitations());
+        String targetUri = SymbolUri.fromId(symbolId);
+        Set<Limitation> base = new LinkedHashSet<>(ran.limitations());
         if (im.ambiguousOverload()) {
-            limitations.add(Limitation.UNRESOLVED_DYNAMIC_EDGES);
+            base.add(Limitation.UNRESOLVED_DYNAMIC_EDGES);
         }
-        boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null
-                || ran.status() != AnalysisStatus.COMPLETE;
-        AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
-                : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
+        AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
+            List<Evidence> shown = candidates.subList(0, k);
+            List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
+            boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null
+                    || ran.status() != AnalysisStatus.COMPLETE;
+            AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
+                    : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
+            return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
+                    .repoRevision(epoch.commit()).status(status)
+                    .payload(new AnalyzeImpactPayload(verbosity == Verbosity.FULL ? targetUri : null,
+                            shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList(),
+                            AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote()))
+                    .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(List.copyOf(base))
+                    .build();
+        });
 
-        persister.persist(new AnalysisResult(ran.analysisId(), repo, epoch.commit(), WORKFLOW,
-                Math.max(tokenBudget, 0), used, omitted, List.copyOf(limitations),
-                Instant.now().plus(ttl), evidence));
+        int shownCount = ((AnalyzeImpactPayload) fitted.payload()).evidence().size();
+        List<Evidence> shown = candidates.subList(0, shownCount);
+        AnalysisEnvelope result = flagMetadataHeavy(fitted, shown, verbosity, targetUri);
+        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
+        List<Evidence> persisted = evidence.stream().map(e -> EvidenceAssembler.withId(
+                e, e.evidenceId(), shownIds.contains(e.evidenceId()))).toList();
+        persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
+                result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
+        return result;
+    }
 
-        return AnalysisEnvelope.builder()
-                .analysisId(ran.analysisId())
-                .repoId(repo)
-                .repoRevision(epoch.commit())
-                .status(status)
-                .payload(new AnalyzeImpactPayload(SymbolUri.fromId(symbolId), included, labels,
-                        im.ambiguousOverload(), im.capabilityNote()))
-                .tokensUsed(used)
-                .tokenBudget(Math.max(tokenBudget, 0))
-                .omitted(omitted)
-                .limitations(List.copyOf(limitations))
-                .build();
+    private AnalysisEnvelope flagMetadataHeavy(AnalysisEnvelope env, List<Evidence> shown, Verbosity v,
+                                               String targetUri) {
+        if (shown.isEmpty()) {
+            return env;
+        }
+        int content = v == Verbosity.FULL ? tokenizer.count(targetUri) : 0;
+        for (Evidence e : shown) {
+            content += EvidenceView.contentTokens(e, v, tokenizer);
+        }
+        return EnvelopeFitter.flagOverhead(env, content, overheadCeiling, tokenizer);
+    }
+
+    private static List<OmittedEntry> omitted(List<Evidence> all, List<Evidence> shown,
+                                              List<OmittedEntry> unpersisted) {
+        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
+        List<OmittedEntry> out = new ArrayList<>();
+        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
+            List<String> ids = all.stream().filter(e -> e.category() == cat)
+                    .map(Evidence::evidenceId).filter(id -> !shownIds.contains(id)).toList();
+            if (!ids.isEmpty()) {
+                out.add(new OmittedEntry(cat.wire(), ids.size(), ids));
+            }
+        }
+        out.addAll(unpersisted);
+        return out;
     }
 
     private static List<Evidence> ranked(List<Evidence> drafts, Impact im) {

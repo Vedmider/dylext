@@ -8,6 +8,9 @@ import io.github.vedmider.dylext.domain.analysis.Evidence;
 import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
 import io.github.vedmider.dylext.domain.analysis.Limitation;
 import io.github.vedmider.dylext.domain.analysis.PrepareContextPayload;
+import io.github.vedmider.dylext.domain.analysis.OmittedEntry;
+import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
+import io.github.vedmider.dylext.domain.analysis.Verbosity;
 import io.github.vedmider.dylext.domain.analysis.WorkflowRequest;
 import io.github.vedmider.dylext.domain.analysis.WorkflowStep;
 import io.github.vedmider.dylext.domain.model.EpochRef;
@@ -48,13 +51,22 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private final Duration timeout;
     private final Duration ttl;
     private final int ringSize;
+    private final double overheadCeiling;
 
+    public PrepareImplementationContextService(RetrieveUseCase retrieve, ImpactUseCase impact,
+            RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer,
+            AnalysisOrchestrator orchestrator, Duration timeout, Duration ttl, int ringSize) {
+        this(retrieve, impact, catalog, store, tokenizer, orchestrator, timeout, ttl, ringSize, 1.0);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public PrepareImplementationContextService(RetrieveUseCase retrieve, ImpactUseCase impact,
             RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer,
             AnalysisOrchestrator orchestrator,
             @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
             @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
-            @Value("${dylext.analysis.ring-size:1000}") int ringSize) {
+            @Value("${dylext.analysis.ring-size:1000}") int ringSize,
+            @Value("${dylext.analysis.envelope-overhead-ceiling:0.20}") double overheadCeiling) {
         this.retrieve = retrieve;
         this.impact = impact;
         this.catalog = catalog;
@@ -65,10 +77,11 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         this.timeout = timeout;
         this.ttl = ttl;
         this.ringSize = ringSize;
+        this.overheadCeiling = overheadCeiling;
     }
 
     @Override
-    public AnalysisEnvelope prepare(String repo, String query, int topK, int tokenBudget) {
+    public AnalysisEnvelope prepare(String repo, String query, int topK, int tokenBudget, Verbosity verbosity) {
         if (repo == null || repo.isBlank()) {
             throw new IllegalArgumentException("missing required argument: repo");
         }
@@ -80,6 +93,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
         int k = topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);
+        int budget = Math.max(tokenBudget, 0);
         List<SymbolDigest> targets = retrieve.searchSymbols(repo, query, k);
 
         List<WorkflowStep> steps = new ArrayList<>();
@@ -88,26 +102,48 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                     () -> impactEvidence(t.id(), epoch.commit())));
         }
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(
-                repo, epoch.commit(), WORKFLOW, Math.max(tokenBudget, 0), timeout, steps));
+                repo, epoch.commit(), WORKFLOW, budget, timeout, steps));
 
         List<Evidence> evidence = numbered(ran.payload());
-        int used = evidence.stream().mapToInt(Evidence::tokenCost).sum()
-                + targets.stream().mapToInt(t -> tokenizer.count(t.signature())).sum();
+        AnalysisEnvelope fitted = EnvelopeFitter.fit(evidence.size(), budget, tokenizer, (shownCount, used) -> {
+            List<Evidence> shown = evidence.subList(0, shownCount);
+            List<OmittedEntry> omitted = omittedOf(evidence.subList(shownCount, evidence.size()));
+            AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
+                    : !omitted.isEmpty() ? AnalysisStatus.PARTIAL : ran.status();
+            return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
+                    .repoRevision(epoch.commit()).status(status)
+                    .payload(new PrepareContextPayload(targets,
+                            shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))
+                    .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(ran.limitations())
+                    .build();
+        });
 
-        persister.persist(new AnalysisResult(ran.analysisId(), repo, epoch.commit(), WORKFLOW,
-                Math.max(tokenBudget, 0), used, List.of(), ran.limitations(),
-                Instant.now().plus(ttl), evidence));
+        int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();
+        List<Evidence> shown = evidence.subList(0, shownCount);
+        int content = targets.stream().mapToInt(t -> tokenizer.count(t.signature())).sum();
+        for (Evidence e : shown) {
+            content += EvidenceView.contentTokens(e, verbosity, tokenizer);
+        }
+        AnalysisEnvelope result = EnvelopeFitter.flagOverhead(fitted, content, overheadCeiling, tokenizer);
 
-        return AnalysisEnvelope.builder()
-                .analysisId(ran.analysisId())
-                .repoId(repo)
-                .repoRevision(epoch.commit())
-                .status(ran.status())
-                .payload(new PrepareContextPayload(targets, evidence))
-                .tokensUsed(used)
-                .tokenBudget(Math.max(tokenBudget, 0))
-                .limitations(ran.limitations())
-                .build();
+        List<Evidence> persisted = new ArrayList<>();
+        for (int i = 0; i < evidence.size(); i++) {
+            persisted.add(EvidenceAssembler.withId(evidence.get(i), evidence.get(i).evidenceId(), i < shownCount));
+        }
+        persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
+                result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
+        return result;
+    }
+
+    private static List<OmittedEntry> omittedOf(List<Evidence> dropped) {
+        List<OmittedEntry> out = new ArrayList<>();
+        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
+            List<String> ids = dropped.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId).toList();
+            if (!ids.isEmpty()) {
+                out.add(new OmittedEntry(cat.wire(), ids.size(), ids));
+            }
+        }
+        return out;
     }
 
     private List<Evidence> impactEvidence(String targetId, String revision) {

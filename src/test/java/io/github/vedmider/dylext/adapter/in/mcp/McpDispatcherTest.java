@@ -135,7 +135,8 @@ class McpDispatcherTest {
 
     @Test
     void prepareImplementationContextIsAdvertisedAndRoutesRepoQueryAndClampInputs() throws Exception {
-        when(prepareUc.prepare("r", "add cache", 3, 500)).thenReturn(
+        when(prepareUc.prepare("r", "add cache", 3, 500,
+                io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT)).thenReturn(
                 io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder()
                         .repoId("r").repoRevision("abc").status(
                                 io.github.vedmider.dylext.domain.analysis.AnalysisStatus.COMPLETE)
@@ -157,7 +158,8 @@ class McpDispatcherTest {
 
     @Test
     void analyzeImpactIsAdvertisedAndRoutesSymbolIdAndLimit() throws Exception {
-        when(analyzeUc.analyze("r:a.java:A#m()", 5, 0)).thenReturn(
+        when(analyzeUc.analyze("r:a.java:A#m()", 5, 0,
+                io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT)).thenReturn(
                 io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder()
                         .repoId("r").repoRevision("abc").status(
                                 io.github.vedmider.dylext.domain.analysis.AnalysisStatus.PARTIAL)

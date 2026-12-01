@@ -100,8 +100,8 @@ def dylext(port, repo, cls):
     calls, toks = calls + 1, toks + tokens(text)
     files = set()
     for e in env["payload"]["evidence"]:
-        files.add(e["repoPath"])
-    return {"calls": calls, "tokens": toks, "files": files, "omitted": sum(o["count"] for o in env["omitted"]),
+        files.add(e["at"].rsplit(":", 1)[0])
+    return {"calls": calls, "tokens": toks, "files": files, "omitted": sum(o["count"] for o in env.get("omitted", [])),
             "status": env["status"]}
 
 

@@ -1643,7 +1643,7 @@ def _hot(m, name):
       "targets and caller evidence are returned with an analysisId; drilling the ids returns identical evidence")
 def wf01(ctx, c):
     name, r = _callers_repo(ctx, "wf01", 2)
-    res = ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot"})
+    res = ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot", "verbosity": "full"})
     c.expect(res.ok, "call failed: %s %s" % (res.code, res.msg))
     if not res.ok:
         return
@@ -1695,8 +1695,8 @@ def wf04(ctx, c):
     r.commit("add caller")
     after = ctx.m.call("analyze_impact", {"symbolId": sid}).data
     c.expect(len(before["payload"]["evidence"]) == 1, "before: %s" % len(before["payload"]["evidence"]))
-    c.expect(any("CallerNew" in e["subjectUri"] for e in after["payload"]["evidence"]),
-             "stale: new committed caller missing: %s" % [e["subjectUri"] for e in after["payload"]["evidence"]])
+    c.expect(any("CallerNew" in e["sym"] for e in after["payload"]["evidence"]),
+             "stale: new committed caller missing: %s" % [e["sym"] for e in after["payload"]["evidence"]])
     c.expect(after["repoRevision"] != before["repoRevision"], "repoRevision did not advance with HEAD")
 
 
@@ -1733,6 +1733,30 @@ def wf07(ctx, c):
     c.expect(not a.cached and not b.cached, "workflow result flagged cached: %s %s" % (a.cached, b.cached))
 
 
+@case("WF09", "compact rows are token-cheap, and a token budget trims by rank with disclosed omissions", "H",
+      "compact rows carry only id/cat/sym/at/sig; budget keeps tokensUsed within it; too-small budget is BUDGET_EXCEEDED")
+def wf09(ctx, c):
+    name, r = _callers_repo(ctx, "wf09", 12)
+    sid = _hot(ctx.m, name)
+    compact = ctx.m.call("analyze_impact", {"symbolId": sid, "limit": 20}).data
+    full = ctx.m.call("analyze_impact", {"symbolId": sid, "limit": 20, "verbosity": "full"}).data
+    row = [x for x in compact["payload"]["evidence"] if x["cat"] == "caller"][0]
+    c.expect(set(row) == {"id", "cat", "sym", "at", "sig"}, "compact row fields: %s" % sorted(row))
+    c.expect("target" not in compact["payload"], "compact payload must not echo the target")
+    rows_c = len(json.dumps(compact["payload"]["evidence"], separators=(",", ":")))
+    rows_f = len(json.dumps(full["payload"]["evidence"], separators=(",", ":")))
+    c.expect(rows_c * 2 <= rows_f, "compact rows %d chars vs full %d: expected >=50%% saving" % (rows_c, rows_f))
+    c.expect(compact["tokensUsed"] < full["tokensUsed"], "compact response must be cheaper overall")
+    budget = compact["tokensUsed"] // 2
+    trimmed = ctx.m.call("analyze_impact", {"symbolId": sid, "limit": 20, "tokenBudget": budget}).data
+    kept = len(trimmed["payload"]["evidence"])
+    dropped = sum(len(o["evidenceIds"]) for o in trimmed["omitted"])
+    c.expect(trimmed["tokensUsed"] <= budget and 0 < kept < 12, "budget %s used %s kept %s" % (budget, trimmed["tokensUsed"], kept))
+    c.expect(kept + dropped == 12 and trimmed["status"] == "partial", "rows unaccounted: kept %s dropped %s" % (kept, dropped))
+    tiny = ctx.m.call("analyze_impact", {"symbolId": sid, "tokenBudget": 1})
+    c.expect(not tiny.ok and (tiny.data or {}).get("code") == "BUDGET_EXCEEDED", "got %s %s" % (tiny.code, tiny.data))
+
+
 @case("WF08", "an ambiguous overload makes analyze_impact partial with potential_impact labels (INV-03)", "H",
       "certainty is disclosed, not silently confirmed")
 def wf08(ctx, c):
@@ -1750,7 +1774,7 @@ def wf08(ctx, c):
             flagged = True
             c.expect(env["status"] == "partial" and "unresolved_dynamic_edges" in env["limitations"],
                      "ambiguous but status=%s limitations=%s" % (env["status"], env["limitations"]))
-            c.expect(set(env["payload"]["certainty"].values()) <= {"potential_impact"}, "labels %s" % env["payload"]["certainty"])
+            c.expect(env["payload"].get("certainty") == "potential_impact", "label %s" % env["payload"].get("certainty"))
     if not flagged:
         raise Skip("fixture produced no ambiguous overload edge (resolver bound it); not a product verdict")
 
