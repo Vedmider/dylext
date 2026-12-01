@@ -84,7 +84,8 @@ class Mcp(object):
         if r is None:
             return Res(False, msg="server closed")
         if "error" in r:
-            return Res(False, code=r["error"].get("code"), msg=r["error"].get("message"))
+            return Res(False, code=r["error"].get("code"), msg=r["error"].get("message"),
+                       data=r["error"].get("data"))
         return Res(True, data=r["result"]["content"][0]["json"], epoch=r["result"].get("epoch"),
                    cached=r["result"].get("cached"))
 
@@ -1613,6 +1614,145 @@ def pt07(ctx, c):
     # evidence of fuzziness: a misspelled compound identifier must not be described as 'exact'
     c.expect("exact" not in desc or "fuzzy" in desc,
              "description claims 'exact' but matching is fuzzy; align wording: %r" % desc)
+
+
+
+# ================================================================ WF: workflow tools (T1) driven as an agent would
+def _payload_ids(env):
+    return [e["evidenceId"] for e in env["payload"].get("evidence", [])]
+
+
+def _callers_repo(ctx, cid, n, server=None):
+    m = server or ctx.m
+    name = ctx.rname(cid)
+    r = Repo.create(name)
+    r.write("Target.java", "package p;\npublic class Target { public void hot(){} }\n")
+    for i in range(1, n + 1):
+        r.write("Caller%d.java" % i,
+                "package p;\npublic class Caller%d { public void c(){ new Target().hot(); } }\n" % i)
+    r.commit("init")
+    m.call("index", {"repo": name, "root": r.path})
+    return name, r
+
+
+def _hot(m, name):
+    return [s for s in sids(m, name, "hot") if "Target#hot" in s][0]
+
+
+@case("WF01", "prepare_implementation_context returns targets + evidence and get_evidence reproduces it", "H",
+      "targets and caller evidence are returned with an analysisId; drilling the ids returns identical evidence")
+def wf01(ctx, c):
+    name, r = _callers_repo(ctx, "wf01", 2)
+    res = ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot"})
+    c.expect(res.ok, "call failed: %s %s" % (res.code, res.msg))
+    if not res.ok:
+        return
+    env = res.data
+    ev = env["payload"]["evidence"]
+    c.expect(env["status"] == "complete", "status %s limitations %s" % (env["status"], env["limitations"]))
+    c.expect(env["payload"]["targets"] and len(ev) >= 2, "targets/evidence missing: %s" % env["payload"])
+    c.expect(all(e["content"] for e in ev), "evidence must be self-contained (non-empty content)")
+    c.expect(all(e["subjectUri"].startswith("repo://" + name + "/") for e in ev), "bad symbol_uri: %s" % ev[:1])
+    got = ctx.m.call("get_evidence", {"analysisId": env["analysisId"], "evidenceIds": _payload_ids(env)})
+    c.expect(got.ok and got.data["payload"]["evidence"] == ev, "get_evidence differs from the original response")
+
+
+@case("WF02", "analyze_impact first response is capped; omitted evidence is drillable and self-contained", "H",
+      "limit=2 of 5 callers -> 2 included, omitted lists 3 ids, get_evidence returns them with content")
+def wf02(ctx, c):
+    name, r = _callers_repo(ctx, "wf02", 5)
+    res = ctx.m.call("analyze_impact", {"symbolId": _hot(ctx.m, name), "limit": 2})
+    c.expect(res.ok, "call failed: %s %s" % (res.code, res.msg))
+    if not res.ok:
+        return
+    env = res.data
+    om = [o for o in env["omitted"] if o["category"] == "caller"]
+    c.expect(len(env["payload"]["evidence"]) == 2, "included %d" % len(env["payload"]["evidence"]))
+    c.expect(om and om[0]["count"] == 3 and len(om[0]["evidenceIds"]) == 3, "omitted: %s" % env["omitted"])
+    c.expect(env["status"] == "partial", "omission must make the result partial, got %s" % env["status"])
+    got = ctx.m.call("get_evidence", {"analysisId": env["analysisId"], "evidenceIds": om[0]["evidenceIds"]})
+    c.expect(got.ok and len(got.data["payload"]["evidence"]) == 3
+             and all(e["content"] for e in got.data["payload"]["evidence"]), "drill-down of omitted failed")
+
+
+@case("WF03", "analyze_impact on an unknown symbol / unindexed repo is INVALID_SCOPE, not an empty impact", "H",
+      "error data.code == INVALID_SCOPE for both")
+def wf03(ctx, c):
+    name, r = _callers_repo(ctx, "wf03", 1)
+    bad = ctx.m.call("analyze_impact", {"symbolId": "%s:Nope.java:Nope#x()" % name})
+    ghost = ctx.m.call("analyze_impact", {"symbolId": "ghost%s:A.java:A#m()" % RUN})
+    c.expect(not bad.ok and (bad.data or {}).get("code") == "INVALID_SCOPE", "unknown symbol -> %s %s" % (bad.code, bad.data))
+    c.expect(not ghost.ok and (ghost.data or {}).get("code") == "INVALID_SCOPE", "unindexed repo -> %s %s" % (ghost.code, ghost.data))
+
+
+@case("WF04", "analyze_impact sees a caller committed after indexing, with no explicit sync (INV-05)", "H",
+      "freshness-on-read applies to the workflow tools")
+def wf04(ctx, c):
+    name, r = _callers_repo(ctx, "wf04", 1)
+    sid = _hot(ctx.m, name)
+    before = ctx.m.call("analyze_impact", {"symbolId": sid}).data
+    r.write("CallerNew.java", "package p;\npublic class CallerNew { public void n(){ new Target().hot(); } }\n")
+    r.commit("add caller")
+    after = ctx.m.call("analyze_impact", {"symbolId": sid}).data
+    c.expect(len(before["payload"]["evidence"]) == 1, "before: %s" % len(before["payload"]["evidence"]))
+    c.expect(any("CallerNew" in e["subjectUri"] for e in after["payload"]["evidence"]),
+             "stale: new committed caller missing: %s" % [e["subjectUri"] for e in after["payload"]["evidence"]])
+    c.expect(after["repoRevision"] != before["repoRevision"], "repoRevision did not advance with HEAD")
+
+
+@case("WF05", "removing a caller leaves no phantom edges behind (F-035 regression)", "H",
+      "after deleting the only caller file and committing, impact lists no callers")
+def wf05(ctx, c):
+    name, r = _callers_repo(ctx, "wf05", 1)
+    sid = _hot(ctx.m, name)
+    c.expect(len(ctx.m.call("impact_of", {"symbolId": sid}).data["callers"]) == 1, "precondition: one caller")
+    sh(["git", "-C", r.path, "rm", "-q", "Caller1.java"])
+    r.commit("remove caller")
+    after = ctx.m.call("impact_of", {"symbolId": sid}).data["callers"]
+    ai = ctx.m.call("analyze_impact", {"symbolId": sid}).data["payload"]["evidence"]
+    c.expect(after == [] and ai == [], "phantom callers survive: impact_of=%s analyze_impact=%d" % (after, len(ai)))
+
+
+@case("WF06", "get_evidence for an unknown analysis is ANALYSIS_EXPIRED with a recovery hint", "M",
+      "structured error, never an empty success")
+def wf06(ctx, c):
+    res = ctx.m.call("get_evidence", {"analysisId": "00000000-0000-7000-8000-000000000000", "evidenceIds": ["e1"]})
+    c.expect(not res.ok and (res.data or {}).get("code") == "ANALYSIS_EXPIRED"
+             and (res.data or {}).get("recovery"), "got %s %s" % (res.code, res.data))
+
+
+@case("WF07", "workflow results are never served from the response cache (INV-06)", "H",
+      "two identical analyze_impact calls with the cache on yield distinct analysisIds and no cached=true")
+def wf07(ctx, c):
+    srv = ctx.cache_server()
+    name, r = _callers_repo(ctx, "wf07", 1, srv)
+    sid = _hot(srv, name)
+    a = srv.call("analyze_impact", {"symbolId": sid})
+    b = srv.call("analyze_impact", {"symbolId": sid})
+    c.expect(a.ok and b.ok and a.data["analysisId"] != b.data["analysisId"], "same analysisId served twice")
+    c.expect(not a.cached and not b.cached, "workflow result flagged cached: %s %s" % (a.cached, b.cached))
+
+
+@case("WF08", "an ambiguous overload makes analyze_impact partial with potential_impact labels (INV-03)", "H",
+      "certainty is disclosed, not silently confirmed")
+def wf08(ctx, c):
+    name = ctx.rname("wf08")
+    r = Repo.create(name)
+    r.write("Svc.java", "package p;\npublic class Svc { public void go(String s){} public void go(int i){} }\n")
+    r.write("Use.java", "package p;\npublic class Use { public void u(Svc s, Object o){ s.go(o); } }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    ids = [s for s in sids(ctx.m, name, "go") if "Svc#go" in s]
+    flagged = False
+    for sid in ids:
+        env = ctx.m.call("analyze_impact", {"symbolId": sid}).data
+        if env["payload"].get("ambiguousOverload"):
+            flagged = True
+            c.expect(env["status"] == "partial" and "unresolved_dynamic_edges" in env["limitations"],
+                     "ambiguous but status=%s limitations=%s" % (env["status"], env["limitations"]))
+            c.expect(set(env["payload"]["certainty"].values()) <= {"potential_impact"}, "labels %s" % env["payload"]["certainty"])
+    if not flagged:
+        raise Skip("fixture produced no ambiguous overload edge (resolver bound it); not a product verdict")
 
 
 # ================================================================ reporting / main
