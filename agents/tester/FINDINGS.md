@@ -433,3 +433,12 @@ renamed or overload-changed symbols (F-014 id change) survived re-index. Only `r
 Fix: both deletes now remove the symbol's outgoing edges first; V9 migration drops existing orphans (derived data).
 Tests: PgDigestStoreIT.f035_deletingASymbolRemovesItsOutgoingEdges, f035_deletingAFileRemovesTheOutgoingEdgesOfItsSymbols (red first).
 Verified live: dangling edges 3795 -> 0; S1.6 call went partial -> complete. Full verify green (235 unit + 98 IT).
+
+
+## F-036 explain_symbol warm p95 405 ms (>300 ms target) from serial digest fetching   [status: FIXED] [sev: M] [app: dylext]
+Scenario: S1.15 latency criterion, measured with 30 warm calls on the real repo.
+Repro: `explain_symbol {repo:dylext, symbol:ResponseCache}` fetches ~90 digests (40 callers + 50 tests) one by one, each ~3-4 ms
+inside the server (freshness check + lookup) -> p50 357 ms / p95 405 ms; analyze_impact 195 ms, prepare 241 ms were fine.
+Root cause: `batch()` in Explain/AnalyzeImpact built evidence rows sequentially.
+Fix: rows are built with an ordered parallel stream (order and failure semantics preserved; each batch is still isolated).
+Verified: p95 explain 279 ms, analyze 186 ms, prepare 239 ms; unit 311 + e2e 104 green.

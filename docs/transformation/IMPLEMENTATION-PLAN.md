@@ -163,7 +163,7 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | S1.12 metrics | DONE | `analysis_metrics`, `savings.analysis`. |
 | S1.13 gateway surface | DONE | workflow tools first, engine tools kept. |
 | S1.14 invariants | DONE | INV-05 (WF04/WF14), INV-06 (WF07), INV-03 (WF08), §23 hooks (SEC01). INV-07 (parser-unreachable honesty) is covered by the pre-existing `parserUnreachable` index result, not re-tested for workflows. |
-| S1.15 acceptance benchmark | NOT DONE | depends on S0.4's gate decision and a real-agent run; warm p95 <300 ms is not yet measured. |
+| S1.15 acceptance benchmark | PARTIAL | measured: warm p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms (<300 ms, after F-036); contract compliance covered by e2e (104 cases green); token/call gate and sufficiency >=80% need the S0.4 decision and a real-agent run; envelope overhead criterion not met (see S1.11). |
 | S1.16 routing policy | DONE | `docs/AI-USAGE.md`, `AGENTS.md`, tester prompt. Smoke check is emulated (the driver is an LLM): `analyze_impact` chosen first on all 10 tasks. |
 | S1.17 harness migration | DONE | WF group on the workflow tools alongside the untouched engine-tool cases; tester prompt migrated. |
 | T2-T4 | NOT STARTED | out of scope for this pass; T2 starts only after the T0/S1.15 gate is decided. |

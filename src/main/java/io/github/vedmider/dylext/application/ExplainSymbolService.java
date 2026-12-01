@@ -187,11 +187,8 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
 
     private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
-            List<Evidence> out = new ArrayList<>();
-            for (String id : ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP)) {
-                out.add(assembler.draft(id, category, revision));
-            }
-            return out;
+            List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
+            return capped.parallelStream().map(id -> assembler.draft(id, category, revision)).toList();
         });
     }
 
