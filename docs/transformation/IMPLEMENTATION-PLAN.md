@@ -132,3 +132,38 @@ Validation (§28, correctness+security blocking, cost tracked) · Observability 
 
 ## 6. Sequencing & risk
 T0 gates all. T1 ships the target surface in small steps on the current index (no snapshot rewrite). T2 is the heaviest change — deferred to where dirty-overlay needs it. Residual risk after T0: ranking sufficiency (ST-14) — §10.5 is the early-warning metric. Keep each step a small diff; if it grows, split it.
+
+---
+
+## 7. Execution status (T0-T1) and why anything is not done
+
+Legend: DONE = acceptance met and verified; PARTIAL / NOT DONE carry the reason and what unblocks them.
+Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and `agents/tester/FINDINGS.md`.
+
+| Step | Status | Notes / argument |
+|---|---|---|
+| S0.0 scaffolding | DONE | specs template, conventions, worked example. |
+| S0.1 harness | DONE | `e2e/bench.py` extends the existing e2e infra, 10 real tasks, token + call capture, result schema. |
+| S0.2 stock arm / S0.3 dylext arm | PARTIAL (emulated) | Arms are deterministic scripts (grep+read vs one `analyze_impact` call), not real LLM sessions. Measures discovery tokens and calls only; excludes LLM reasoning tokens. A real-agent run needs sessions that cannot be driven unattended here. |
+| S0.4 scoring + gate | PARTIAL, **gate not met** | vs the stronger windowed stock arm: tokens +15.9% (CI -32.9..54.1), calls +76.5% (CI 68.5..83.1), sufficiency 0.80. Gate needs >=20% tokens AND >=30% calls: calls pass, tokens miss by 4 points with a CI that spans zero. Stratified: +51.0% on tasks with >=3 referencing files, -36.8% on small ones. Human decision required (see status report). |
+| S0.5 golden set | DONE | Java/Python/Go/TS fixtures, labels true by construction, P=R=1.00 everywhere. Limits: small and unambiguous (no overloads / homonyms); extend before treating 1.00 as a ceiling. |
+| S1.0 + S1.0b | DONE | lexical guard + real-path workspace resolution, symbol-by-name, revision check. `timeout_ms` and the global token ceiling are gateway-edge concerns (the gateway already enforces timeouts) and are not duplicated in core. |
+| S1.1 envelope | DONE | New tools return it. "Wrap one existing read" was intentionally NOT done: changing an existing tool's response shape would break `e2e/dev_activity.py`; the plan's own S1.13/S1.17 keep engine tools unchanged. |
+| S1.1b/S1.1c errors | DONE | all five codes have trigger tests (INDEX_NOT_READY via IndexActivity, BUDGET_EXCEEDED via the fitter). |
+| S1.2 store (+S1.2b) | DONE | TTL sweep was never wired in the first cut; fixed and tested (gap found by this audit). |
+| S1.3 (+S1.3b) | DONE | `revision_superseded` added after audit. |
+| S1.4 symbol_uri shim | DONE | additive; retired by S2.7. |
+| S1.5 orchestrator | DONE | |
+| S1.6 prepare_implementation_context | PARTIAL by design | rules-stub: review rules are an M1B capability, nothing to stub honestly. Sestacon enrichment is composed at the gateway (S1.9) because Dylext core must not call other services. |
+| S1.7 analyze_impact | DONE | |
+| S1.8 explain_symbol | DONE (code half) | linked docs come from the gateway's knowledge tools. |
+| S1.9 knowledge tools | DONE | gateway tools + a new Sestacon `GET /api/documents/{id}` (branch `feat/get-document`, all-or-nothing ACL). |
+| S1.10 ranking | DONE | structural distance is constant 1 until transitive traversal (T2). |
+| S1.11 budget/overhead | DONE, **overhead target not met** | budget fitting, compact rows, BUDGET_EXCEEDED done. Median metadata overhead 0.78 vs the 0.20 criterion: structural for signature-level rows. Decision required. |
+| S1.12 metrics | DONE | `analysis_metrics`, `savings.analysis`. |
+| S1.13 gateway surface | DONE | workflow tools first, engine tools kept. |
+| S1.14 invariants | DONE | INV-05 (WF04/WF14), INV-06 (WF07), INV-03 (WF08), §23 hooks (SEC01). INV-07 (parser-unreachable honesty) is covered by the pre-existing `parserUnreachable` index result, not re-tested for workflows. |
+| S1.15 acceptance benchmark | NOT DONE | depends on S0.4's gate decision and a real-agent run; warm p95 <300 ms is not yet measured. |
+| S1.16 routing policy | DONE | `docs/AI-USAGE.md`, `AGENTS.md`, tester prompt. Smoke check is emulated (the driver is an LLM): `analyze_impact` chosen first on all 10 tasks. |
+| S1.17 harness migration | DONE | WF group on the workflow tools alongside the untouched engine-tool cases; tester prompt migrated. |
+| T2-T4 | NOT STARTED | out of scope for this pass; T2 starts only after the T0/S1.15 gate is decided. |
