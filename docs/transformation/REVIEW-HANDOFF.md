@@ -42,15 +42,15 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> I saw 313 unit + 103 IT green (iteration 1).
-- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> I saw PASS=105 (iteration 1; includes my WF01-WF15 and SEC01 cases in `e2e/dev_activity.py`).
-- gateway: `mvn -B -o verify` -> 45 green. sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 353 unit + 148 IT green (iteration 23).
+- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
+- gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
-- golden set: `python3 e2e/golden.py` -> P=R=1.00 for Java/Python/Go/TS (`e2e/golden-baseline.json`).
-- latency (30 warm calls, via gateway, 6-core dev box): p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms.
+- golden set (NOT re-run after T1): `python3 e2e/golden.py` -> P=R=1.00 for Java/Python/Go/TS (`e2e/golden-baseline.json`).
+- latency (30 warm calls, via gateway, 6-core dev box; measured in T1, NOT re-run after T2): p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms.
 - Overhead KPI: `analysis_metrics` showed median 0.78 vs the 0.20 target, **from a single analysis (n=1)**. Not a robust estimate.
 
 ## 3. Findings I made while working (check the fixes are real)
@@ -83,6 +83,47 @@ Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor 
 - **Security-relevant code to read closely:** `RequestResolver` (realpath containment, symlink handling, TOCTOU between check and use), gateway `ToolFailure` mapping, Sestacon `documentContent` (404 oracle, ACL), SEC01 hook scenario (does it truly prove no execution?).
 - **Coverage gaps I know of:** no transitive impact; payload shape changes are not versioned (`contract_version` absent); the engine tools' old shapes untouched on purpose.
 
+## 5b. Open problems register (current as of the latest iteration; consolidated from section 9)
+Status: OPEN = not fixed; ACCEPTED = known limitation by design; WATCH = fixed or argued but fragile. The iteration where it is
+explained is in brackets.
+
+Decisions / measurement
+- OPEN token gate S0.4 undecided: `class` truth +15.9% (CI -32.9..54.1, FAIL), `interface` truth +57.8% (PASS); emulated arms, no real-agent runs [3].
+- OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
+- OPEN merge/PR strategy for 3 repos (sestacon change is on `feat/get-document`) [baseline].
+- WATCH mutation score 40/40 is for ONE seeded 40-mutant sample and a few operator kinds, unit tests only [12].
+- WATCH WF09 threshold was changed after measurement [baseline].
+
+Snapshots (T2)
+- ACCEPTED `snapshots.read=on` and `sync.worktree-overlay` default OFF; flipping them is a product decision; parity evidence covers 2 repos (8 targets, all identical) [21, 22].
+- ACCEPTED only the call graph is read from snapshots; digests/search/outline stay global [22].
+- OPEN snapshot read latency for large classes not measured; overlay's working-tree check on read (~0.3-0.5 s on 20k files, rate-limited 2 s) not in p95 [21, 22].
+- OPEN membership is a full per-snapshot copy (background, O(symbols)); edge capture ~3.9 s per commit on the 475k-edge repo, ~10.4 s first time [15, 19].
+- WATCH capture reads global tables; correctness relies on the moved-on guard `(cursor, fingerprint)` [15, 21].
+- OPEN two simultaneous first-time `begin`s can pick different parents (no lock) [12].
+- OPEN a burst of commits queues behind one capture thread; stale queued snapshots end FAILED (cheap, but wasted) [16].
+- ACCEPTED file manifest has no rows for binary/generated/unsupported files [13].
+- OPEN no e2e case asserts dirty-file semantics either way; the suite passes with overlay on and off [21].
+
+Identity / API
+- ACCEPTED engine tools still emit legacy ids; plan criterion "canonical ids everywhere" not met for engine outputs [23].
+- OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
+- OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
+- OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
+- OPEN `search_knowledge` snippet anchors on the first matching term (substring, no scoring); `get_project_context` is a fixed query (needs T4 document lifecycle) [5].
+
+Performance / environment
+- WATCH O18 (20k-file index) is close to its budget (>=167 files/s); measured 112-194 depending on load; an isolated `--only O18` run is slower than in the full suite (not investigated) [23].
+- OPEN first read after new commits blocks on the inline freshness sync (60 s observed once on rw-sec-certm) [16, pre-existing].
+- OPEN ~174 dangling Docker volumes on `/local1` (81% full), most leaked by my harness before the fix in [23]; not removed (only image cleanup was authorised). Build cache ~2.7 GB also untouched.
+
+Corrections of my own earlier claims (read these first; they show where my reporting was wrong)
+- [2]->[3] F-037 was not a product gap; the "fix" was a measurement change.
+- [6/8]->[12] three mutation survivors I called "equivalent" were real test gaps.
+- [18]->[19] the "0.18 s edge hash" was a mis-measurement (Postgres pruned the unused column); real 1.7-3.9 s.
+- [20]->[22] "sestacon 3/3 parity match" was not evidence: the check compared only direct callers, and the snapshots were incomplete.
+- [9] first handoff entry was corrupted by shell expansion and rewritten.
+
 ## 6. Process/rule deviations
 Hard rule "apps first" was followed for grounding (dx search/outline/impact) but I read many source files with built-in tools before editing (logged as FALLBACK in `agents/tester/TOOL-LOG.md`). I ran `sestacon.sh rebuild` (wipes the dev Sestacon DB) and re-ingested the docs. I created a branch in sestacon instead of committing on `main`. `tester-prompt.md.bak` is git-ignored. Commit messages contain claims (e.g. "Full verify green") that you can check by re-running.
 
@@ -97,6 +138,7 @@ Hard rule "apps first" was followed for grounding (dx search/outline/impact) but
 (a) accept or rework the token gate result (+15.9%, CI spans 0; calls pass); (b) overhead criterion: raise ceiling, redefine, or add snippets to rows; (c) whether to run real-agent sessions for S0.2/S0.3/S1.15; (d) merge/PR strategy for the three repos (nothing pushed).
 
 ## 9. Iteration log (append-only; newest last)
+Rule (from iteration 24): every iteration also updates section 2 and the register in 5b, not only this log.
 Standing rule from the user: after EVERY iteration, update this file in the same commit as the work: refresh section 0 (HEADs), section 2 (numbers actually re-run), sections 4-5 (decisions/doubts added or resolved) and append an entry here. Each entry: what changed (commit hashes), what was re-verified and how, numbers that moved, doubts opened/closed, decisions still pending.
 
 ### Iteration 0 - baseline (this document created, dylext `cc78a40`)
@@ -276,3 +318,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - HARNESS LEAK FOUND AND FIXED: `e2e/run.sh` and `agents/tester/dylext.sh` removed their Postgres containers with `docker rm -f` (no `-v`), leaving one anonymous volume per run: dangling volumes grew 156 -> 174 today and `/local1` 74% -> 81%. Now `docker rm -fv`; verified the count stays flat after a run. The already-leaked volumes were NOT removed (only images were authorised).
 - Re-verified: `mvn verify` 353 unit + 148 IT; e2e strict PASS=106 (new WF16).
 - Doubts: (1) "canonical ids everywhere" from the plan's done-criterion is NOT met for engine-tool outputs (argued; would need a versioned wire contract); (2) URIs are not percent-encoded, so a path with `#` would be ambiguous (no such path in any indexed repo; not handled); (3) `provider_mappings` currently only ever holds the `dylext` provider.
+
+### Iteration 24 - handoff consolidation (no code change)
+- User asked whether every problem is saved in the handoff. Honest answer: each problem was in its section 9 entry, but sections 2/4/5/8 were stale since iteration 1 and nothing listed the open items in one place. Added section 5b (open problems register with status and source iteration, plus a list of my corrected claims), refreshed section 2 numbers and marked which were NOT re-run (golden, latency, bench), and added the rule that 2 and 5b are updated every iteration.
