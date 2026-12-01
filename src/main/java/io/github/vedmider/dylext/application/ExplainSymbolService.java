@@ -1,0 +1,198 @@
+package io.github.vedmider.dylext.application;
+
+import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
+import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
+import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
+import io.github.vedmider.dylext.domain.analysis.DylextToolException;
+import io.github.vedmider.dylext.domain.analysis.ErrorCode;
+import io.github.vedmider.dylext.domain.analysis.Evidence;
+import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
+import io.github.vedmider.dylext.domain.analysis.ExplainSymbolPayload;
+import io.github.vedmider.dylext.domain.analysis.ExplainSymbolPayload.SymbolFacts;
+import io.github.vedmider.dylext.domain.analysis.Limitation;
+import io.github.vedmider.dylext.domain.analysis.OmittedEntry;
+import io.github.vedmider.dylext.domain.analysis.SymbolUri;
+import io.github.vedmider.dylext.domain.analysis.Verbosity;
+import io.github.vedmider.dylext.domain.analysis.WorkflowRequest;
+import io.github.vedmider.dylext.domain.analysis.WorkflowStep;
+import io.github.vedmider.dylext.domain.model.Digest;
+import io.github.vedmider.dylext.domain.model.EpochRef;
+import io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase;
+import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
+import io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact;
+import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
+import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
+import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.Tokenizer;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/** Explains one symbol: facts, callers, tests and callees as persisted, budget-fitted evidence (S1.8). */
+@Service
+public class ExplainSymbolService implements ExplainSymbolUseCase {
+
+    static final String WORKFLOW = "explain_symbol";
+    private static final int DEFAULT_LIMIT = 10;
+    private static final int MAX_LIMIT = 50;
+    private static final int PERSIST_CAP = 50;
+
+    private final RetrieveUseCase retrieve;
+    private final ImpactUseCase impact;
+    private final DigestStore digests;
+    private final RepoCatalogUseCase catalog;
+    private final AnalysisPersister persister;
+    private final Tokenizer tokenizer;
+    private final AnalysisOrchestrator orchestrator;
+    private final EvidenceAssembler assembler;
+    private final Duration timeout;
+    private final Duration ttl;
+    private final double overheadCeiling;
+
+    @Autowired
+    public ExplainSymbolService(RetrieveUseCase retrieve, ImpactUseCase impact, DigestStore digests,
+            RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
+            @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
+            @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
+            @Value("${dylext.analysis.ring-size:1000}") int ringSize,
+            @Value("${dylext.analysis.envelope-overhead-ceiling:0.20}") double overheadCeiling) {
+        this.retrieve = retrieve;
+        this.impact = impact;
+        this.digests = digests;
+        this.catalog = catalog;
+        this.persister = new AnalysisPersister(store, ringSize);
+        this.tokenizer = tokenizer;
+        this.orchestrator = orchestrator;
+        this.assembler = new EvidenceAssembler(retrieve, tokenizer);
+        this.timeout = timeout;
+        this.ttl = ttl;
+        this.overheadCeiling = overheadCeiling;
+    }
+
+    @Override
+    public AnalysisEnvelope explain(String symbolId, int limit, int tokenBudget, Verbosity verbosity) {
+        if (symbolId == null || symbolId.isBlank()) {
+            throw new IllegalArgumentException("missing required argument: symbolId");
+        }
+        int colon = symbolId.indexOf(':');
+        String repo = colon > 0 ? symbolId.substring(0, colon) : null;
+        EpochRef epoch = repo == null ? null : catalog.epochFor(repo);
+        if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
+            throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
+        }
+        Digest target = digestOrInvalidScope(symbolId);
+        int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+        int budget = Math.max(tokenBudget, 0);
+
+        Impact im = impact.impactOf(symbolId, 0);
+        Set<String> testIds = new LinkedHashSet<>(im.tests());
+        List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
+        List<String> tests = List.copyOf(testIds);
+        List<String> callees = digests.calleesOf(symbolId);
+
+        AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget, timeout,
+                List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit()),
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit()),
+                        batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit()))));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> byStep = (Map<String, Object>) ran.payload();
+
+        List<Evidence> evidence = new ArrayList<>();
+        int n = 1;
+        for (String step : List.of("callers", "tests", "callees")) {
+            @SuppressWarnings("unchecked")
+            List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());
+            if (step.equals("callers") || step.equals("tests")) {
+                drafts = EvidenceRanker.rankDrafts(drafts, im);
+            }
+            int idx = 0;
+            for (Evidence d : drafts) {
+                evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
+            }
+        }
+        List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
+
+        Symbol facts = new Symbol(target);
+        int otherCalls = Math.max(target.symbol().callTargets().size() - callees.size(), 0);
+        String targetUri = SymbolUri.fromId(symbolId);
+        AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
+            List<Evidence> shown = candidates.subList(0, k);
+            List<OmittedEntry> omitted = omitted(evidence, shown);
+            AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
+                    : (!omitted.isEmpty() || ran.status() != AnalysisStatus.COMPLETE)
+                            ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
+            return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
+                    .repoRevision(epoch.commit()).status(status)
+                    .payload(new ExplainSymbolPayload(facts.facts(verbosity == Verbosity.FULL ? targetUri : null),
+                            callers.size(), tests.size(), callees.size(), otherCalls,
+                            shown.stream().map(e -> EvidenceView.row(e, verbosity)).toList()))
+                    .tokensUsed(used).tokenBudget(budget).omitted(omitted)
+                    .limitations(ran.limitations()).build();
+        });
+
+        int shownCount = ((ExplainSymbolPayload) fitted.payload()).evidence().size();
+        List<Evidence> shown = candidates.subList(0, shownCount);
+        int content = tokenizer.count(target.symbol().signature()) + tokenizer.count(target.symbol().docFirstLine());
+        for (Evidence e : shown) {
+            content += EvidenceView.contentTokens(e, verbosity, tokenizer);
+        }
+        AnalysisEnvelope result = EnvelopeFitter.flagOverhead(fitted, content, overheadCeiling, tokenizer);
+        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
+        List<Evidence> persisted = evidence.stream().map(e -> EvidenceAssembler.withId(
+                e, e.evidenceId(), shownIds.contains(e.evidenceId()))).toList();
+        persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
+                result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
+        return result;
+    }
+
+    private static List<OmittedEntry> omitted(List<Evidence> all, List<Evidence> shown) {
+        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
+        List<OmittedEntry> out = new ArrayList<>();
+        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
+                EvidenceCategory.CALLEE)) {
+            List<String> ids = all.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId)
+                    .filter(id -> !shownIds.contains(id)).toList();
+            if (!ids.isEmpty()) {
+                out.add(new OmittedEntry(cat.wire(), ids.size(), ids));
+            }
+        }
+        return out;
+    }
+
+    private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision) {
+        return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
+            List<Evidence> out = new ArrayList<>();
+            for (String id : ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP)) {
+                out.add(assembler.draft(id, category, revision));
+            }
+            return out;
+        });
+    }
+
+    private Digest digestOrInvalidScope(String symbolId) {
+        try {
+            return retrieve.getDigest(symbolId);
+        } catch (NoSuchElementException e) {
+            throw new DylextToolException(ErrorCode.INVALID_SCOPE, "symbol not found: " + symbolId);
+        }
+    }
+
+    /** Builds the {@link SymbolFacts} of a digest. */
+    private record Symbol(Digest digest) {
+        SymbolFacts facts(String uri) {
+            io.github.vedmider.dylext.domain.model.Symbol s = digest.symbol();
+            return new SymbolFacts(s.kind().name(), s.signature(), s.docFirstLine(),
+                    digest.summary().map(io.github.vedmider.dylext.domain.model.Summary::text).orElse(null),
+                    s.filePath() + ":" + s.startLine() + "-" + s.endLine(), uri);
+        }
+    }
+}

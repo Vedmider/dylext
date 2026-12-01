@@ -1778,6 +1778,33 @@ def wf10(ctx, c):
     c.expect(head.ok, "HEAD rejected: %s" % head.msg)
 
 
+@case("WF11", "explain_symbol: facts, true totals, callers/tests/callees as drillable evidence", "H",
+      "a method with a caller and a callee reports both; counts are true totals; INVALID_SCOPE for unknown")
+def wf11(ctx, c):
+    name = ctx.rname("wf11")
+    r = Repo.create(name)
+    r.write("Dep.java", "package p;\npublic class Dep { public int util(){ return 1; } }\n")
+    r.write("Svc.java", "package p;\npublic class Svc {\n  /** Does the work. */\n  public int work(){ return new Dep().util(); }\n}\n")
+    r.write("Use.java", "package p;\npublic class Use { public int u(){ return new Svc().work(); } }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    res = ctx.m.call("explain_symbol", {"repo": name, "symbol": "work"})
+    c.expect(res.ok, "call failed: %s %s" % (res.code, res.msg))
+    if not res.ok:
+        return
+    p = res.data["payload"]
+    c.expect(p["symbol"]["kind"] == "METHOD" and "Does the work" in p["symbol"].get("doc", ""), "facts: %s" % p["symbol"])
+    c.expect(p.get("callers") == 1, "callers total %s" % p.get("callers"))
+    c.expect(p.get("callees") == 2 and any(x["cat"] == "callee" and "Dep#util" in x["sym"] for x in p["evidence"]),
+             "callees (constructor + util) %s: %s" % (p.get("callees"), [x["sym"] for x in p["evidence"]]))
+    c.expect(sorted(set(x["cat"] for x in p["evidence"])) == ["callee", "caller"], "row categories")
+    ids = [x["id"] for x in p["evidence"]]
+    drill = ctx.m.call("get_evidence", {"analysisId": res.data["analysisId"], "evidenceIds": ids})
+    c.expect(drill.ok and len(drill.data["payload"]["evidence"]) == len(ids), "drill-down failed")
+    bad = ctx.m.call("explain_symbol", {"repo": name, "symbol": "NoSuch"})
+    c.expect(not bad.ok and (bad.data or {}).get("code") == "INVALID_SCOPE", "unknown -> %s %s" % (bad.code, bad.data))
+
+
 @case("WF08", "an ambiguous overload makes analyze_impact partial with potential_impact labels (INV-03)", "H",
       "certainty is disclosed, not silently confirmed")
 def wf08(ctx, c):

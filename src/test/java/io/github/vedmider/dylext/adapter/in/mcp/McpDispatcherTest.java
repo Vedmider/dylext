@@ -57,6 +57,8 @@ class McpDispatcherTest {
             mock(io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase.class);
     private final io.github.vedmider.dylext.application.RequestResolver resolverUc =
             mock(io.github.vedmider.dylext.application.RequestResolver.class);
+    private final io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainUc =
+            mock(io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase.class);
     private McpDispatcher dispatcher;
     private final io.github.vedmider.dylext.application.ResponseCache cache =
             new io.github.vedmider.dylext.application.ResponseCache(true, 2000);
@@ -66,7 +68,7 @@ class McpDispatcherTest {
         dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc, resolverUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc);
         when(ledger.totals()).thenReturn(new Totals(3, 100, 400));
         when(resolverUc.resolveRepo(any(), any())).thenAnswer(i -> i.getArgument(0));
         when(resolverUc.resolveSymbol(any(), any(), any())).thenAnswer(i -> i.getArgument(1));
@@ -74,7 +76,7 @@ class McpDispatcherTest {
 
     private McpDispatcher withCache() {
         return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
-                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc);
+                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc);
     }
 
     private JsonNode handle(String req) throws Exception {
@@ -180,6 +182,24 @@ class McpDispatcherTest {
     }
 
     @Test
+    void explainSymbolIsAdvertisedAndResolvesTheSymbolByName() throws Exception {
+        when(resolverUc.resolveSymbol("r", null, "Foo")).thenReturn("r:a.java:Foo");
+        when(explainUc.explain("r:a.java:Foo", 3, 0, io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT))
+                .thenReturn(io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder().repoId("r")
+                        .repoRevision("abc").status(io.github.vedmider.dylext.domain.analysis.AnalysisStatus.COMPLETE)
+                        .payload(java.util.Map.of()).build());
+
+        assertThat(handle("{\"jsonrpc\":\"2.0\",\"id\":65,\"method\":\"tools/list\"}").toString())
+                .contains("explain_symbol");
+        JsonNode r = handle("""
+                {"jsonrpc":"2.0","id":66,"method":"tools/call",
+                 "params":{"name":"explain_symbol","arguments":{"repo":"r","symbol":"Foo","limit":3}}}""")
+                .path("result").path("content").get(0).path("json");
+
+        assertThat(r.path("status").asText()).isEqualTo("complete");
+    }
+
+    @Test
     void toolExceptionMapsToStructuredErrorWithCanonicalCode() throws Exception {
         when(getEvidenceUc.getEvidence(org.mockito.ArgumentMatchers.eq("missing"),
                 org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt()))
@@ -200,7 +220,7 @@ class McpDispatcherTest {
         McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc, resolverUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc);
         when(catalog.epochFor("r")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("r", "abc123"));
         when(dynamic.workingChanges(eq("r"), any())).thenReturn(List.of());

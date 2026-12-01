@@ -443,6 +443,13 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<String> calleesOf(String symbolId) {
+        return jdbc.queryForList(
+                "SELECT DISTINCT dst_id FROM edges WHERE src_id=? AND dst_id IS NOT NULL AND dst_id<>? ORDER BY dst_id",
+                String.class, symbolId, symbolId);
+    }
+
+    @Override
     public boolean hasAmbiguousCallers(String symbolId) {
         Boolean any = jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM edges WHERE dst_id=? AND ambiguous)",

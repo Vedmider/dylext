@@ -84,6 +84,9 @@ public interface DigestStore {
     /** Symbol ids that call the given symbol (resolved edges). */
     List<String> callersOf(String symbolId);
 
+    /** Resolved repo symbols that {@code symbolId} calls (outgoing edges with a resolved target). */
+    List<String> calleesOf(String symbolId);
+
     /** True when any resolved caller edge into the symbol is an un-split same-arity overload best-guess. */
     default boolean hasAmbiguousCallers(String symbolId) {
         return false;
