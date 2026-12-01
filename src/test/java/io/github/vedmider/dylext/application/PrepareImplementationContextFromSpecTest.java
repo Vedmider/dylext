@@ -190,6 +190,33 @@ class PrepareImplementationContextFromSpecTest {
     }
 
     @Test
+    void omittedEntriesListOnlyTheDroppedIdsOfTheirOwnCategory() {
+        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
+        List<String> callers = new ArrayList<>();
+        List<String> tests = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            callers.add("r:c" + i + ".java:C#m()");
+            tests.add("r:t" + i + ".java:T#x()");
+        }
+        callers.forEach(this::digestOf);
+        tests.forEach(this::digestOf);
+        when(impact.impactOf(eq("r:a.java:A#t1()"), anyInt())).thenReturn(
+                new Impact("r:a.java:A#t1()", callers, tests));
+        int full = service.prepare("r", "q", 5, 0).tokensUsed();
+
+        AnalysisEnvelope e = service.prepare("r", "q", 5, full / 2);
+
+        List<Evidence> ev = payload(e).fullEvidence();
+        assertThat(e.omitted()).isNotEmpty();
+        List<String> shownIds = ev.stream().map(Evidence::evidenceId).toList();
+        for (var entry : e.omitted()) {
+            long shownOfCategory = ev.stream().filter(x -> x.category().wire().equals(entry.category())).count();
+            assertThat(entry.evidenceIds()).hasSize(entry.count()).doesNotContainAnyElementsOf(shownIds);
+            assertThat(shownOfCategory + entry.count()).as(entry.category()).isEqualTo(4);
+        }
+    }
+
+    @Test
     void callersBeyondTenPerTargetAreNotReturned() {
         when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
         List<String> callers = new ArrayList<>();

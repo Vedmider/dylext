@@ -30,6 +30,7 @@ import io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact;
 import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
 import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
 import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
+import io.github.vedmider.dylext.domain.analysis.Verbosity;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -91,6 +92,16 @@ class AnalyzeImpactFromSpecTest {
 
     private static AnalyzeImpactPayload payload(AnalysisEnvelope e) {
         return (AnalyzeImpactPayload) e.payload();
+    }
+
+    @Test
+    void fullVerbosityCostsAtLeastTheTargetUriMoreThanCompact() {
+        impactIs(List.of(), List.of(), false, null);
+
+        int compact = service.analyze(TARGET, 20, 0, Verbosity.COMPACT).tokensUsed();
+        int full = service.analyze(TARGET, 20, 0, Verbosity.FULL).tokensUsed();
+
+        assertThat(full - compact).isGreaterThanOrEqualTo("repo://r/t.java#T#hit()".length());
     }
 
     @Test

@@ -141,3 +141,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Remaining survivors (6), judged: RequestResolver:112 `>=0`->`>0` is EQUIVALENT in effect (a leading NUL then fails in Paths.get and still returns INVALID_SCOPE); `Math.max(budget,0)`->min at Prepare:111 and GetEvidence:80 and EnvelopeFitter:37 `<=0`->`<0` look equivalent for budget 0/negative (both mean "no budget") but I did NOT prove it; PrepareImplementationContextService:158 (omitted entries per category) and AnalyzeImpactService:182 (FULL verbosity counts targetUri tokens) are REAL gaps, not yet covered.
 - Limits of this check: 40 of the sampled mutants only (seeded), a handful of operator kinds, no statement deletion/return-value mutants, unit tests only (ITs and e2e not run per mutant).
 - Pending: cover the two real survivors; decisions in section 8 unchanged. Full verify not re-run (test-only change; the two touched test classes green).
+
+### Iteration 7 - the two real mutation survivors
+- Prepare:158 (omitted entries per category): new test `omittedEntriesListOnlyTheDroppedIdsOfTheirOwnCategory`; I applied the mutant by hand and the test FAILS on it (killed). Side finding: `payload.fullEvidence` holds only the SHOWN rows, not the dropped ones, so a test cannot read dropped ids from the payload (drill-down relies on the persisted analysis).
+- Analyze:182 (FULL counts targetUri tokens): NOT killed. The mutant changes only the budget-fitting estimate (`contentOf`), not the reported `tokensUsed`, so an unbudgeted test cannot see it. I added `fullVerbosityCostsAtLeastTheTargetUriMoreThanCompact` (true, but it does not kill that mutant); killing it needs a budget boundary test that I did not build. Still a real gap.
+- Re-verified: the two touched test classes green; source restored after each manual mutant (clean `git diff` on src/main).
+- Not re-run: full verify, full e2e, the 40-mutant sweep.
