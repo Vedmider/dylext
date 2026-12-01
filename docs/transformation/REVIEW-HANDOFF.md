@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `fb83bc8` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `fd1aac0` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a5fe6db` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -176,3 +176,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - MEASURED the fingerprint cost doubt: `working_changes` on a ~600-file repo took 0.13-0.21 s including the dx process start; not measured on a 20k-file repo, so large-repo cost remains unknown.
 - Owed e2e DONE: `bash e2e/run.sh --strict` PASS=105 on the jar built from this code (a first run on the older jar also gave 105). Full `mvn verify`: 331 unit + 115 IT green.
 - NOT fixed (still open): the parent-revision race between two interleaved indexers (Iteration 9 doubt 6); snapshot pruning; `latestReady` recency being reordered by a begin on an old identity (now only by moving syncs/index, which is the intended meaning); the 4 equivalent-looking mutation survivors; token-gate and overhead decisions (yours).
+
+### Iteration 12 - the open items from Iteration 11 (dylext fd1aac0)
+- FIXED parent-revision race: `SnapshotStore.begin(repo, base, fingerprint)` no longer takes a parent; the store computes it in the same INSERT (base of the latest READY snapshot with a different base). Spec S2.1 changed accordingly (re-ingested). Tests: `theStoreComputesTheParentAsTheBaseOfTheLatestReadySnapshotWithADifferentBase`. Residual: "latest READY at insert time" is well defined but two simultaneous first-time begins can still pick different parents; no lock was added.
+- FIXED no retention: `SnapshotStore.prune(repo, keep)` (keeps the most recently touched `keep`, never BUILDING or the latest READY, per repo); the recorder prunes after every begin with `dylext.snapshots.keep` (default 20). Tests: `pruneKeepsTheMostRecentlyTouched...` and `everyBeginIsFollowedByAPruneToTheConfiguredKeep`. Doubt: nothing references snapshots yet, so pruning is safe today but S2.6 readers must re-check the retention window (a reader pinned to a pruned snapshot).
+- KILLED the 4 mutation survivors: RequestResolver:112 (assert the "NUL byte" message, so `>0` no longer passes via the path parser), Prepare:111 and GetEvidence:80 (the envelope echoes a positive budget and reports a negative one as 0), EnvelopeFitter:37 (new `EnvelopeFitterFromSpecTest`: exact-fit budget keeps all rows, one token less drops one; hand-checked against the `<` mutant). So my Iteration 6/8 claim that three of them "look equivalent" was WRONG: they were observable through the envelope's `tokenBudget` and the exact-fit boundary.
+- Re-ran the sweep (`e2e/mutate.py --n 40 --seed 7`): 40/40 killed = 1.00 (was 0.82/0.85). Caveat: same seed and operators, so this proves the earlier sample, not that all mutants die. `mutate.py` now has a 240 s per-mutant timeout (a hanging mutant counts as killed); one mutant had made a run stall for minutes.
+- Re-verified: full `mvn verify` 335 unit + 117 IT green; `e2e/run.sh --strict` PASS=105 on the repackaged jar.
+- Still open (not mine to decide): token gate S0.4 and the overhead target; also the fingerprint cost on a 20k-file repo is still unmeasured.
