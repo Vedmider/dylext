@@ -28,17 +28,34 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
-    public Snapshot begin(String repo, String baseRevision, String parentRevision, String worktreeFingerprint) {
+    public Snapshot begin(String repo, String baseRevision, String worktreeFingerprint) {
         Objects.requireNonNull(repo, "repo");
         Objects.requireNonNull(baseRevision, "baseRevision");
         return jdbc.queryForObject("""
                 INSERT INTO snapshots (snapshot_id, repo, base_revision, parent_revision, worktree_fingerprint, status)
-                VALUES (?,?,?,?,?,'BUILDING')
+                VALUES (?,?,?,
+                        (SELECT base_revision FROM snapshots WHERE repo = ? AND status = 'READY'
+                           AND base_revision <> ? ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1),
+                        ?,'BUILDING')
                 ON CONFLICT (repo, base_revision, worktree_fingerprint) DO UPDATE
                 SET updated_at = clock_timestamp(),
                     status = CASE WHEN snapshots.status = 'FAILED' THEN 'BUILDING' ELSE snapshots.status END
-                RETURNING """ + " " + COLS, MAPPER, UuidV7.generate().toString(), repo, baseRevision, parentRevision,
+                RETURNING """ + " " + COLS, MAPPER, UuidV7.generate().toString(), repo, baseRevision, repo, baseRevision,
                 fingerprintColumn(worktreeFingerprint));
+    }
+
+    @Override
+    public int prune(String repo, int keep) {
+        if (keep < 1) {
+            return 0;
+        }
+        return jdbc.update("""
+                DELETE FROM snapshots WHERE repo = ? AND status <> 'BUILDING'
+                  AND snapshot_id NOT IN (SELECT snapshot_id FROM snapshots WHERE repo = ?
+                                          ORDER BY updated_at DESC, snapshot_id DESC LIMIT ?)
+                  AND snapshot_id <> COALESCE((SELECT snapshot_id FROM snapshots WHERE repo = ? AND status = 'READY'
+                                          ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1), '')
+                """, repo, repo, keep, repo);
     }
 
     @Override

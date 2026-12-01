@@ -217,6 +217,14 @@ class PrepareImplementationContextFromSpecTest {
     }
 
     @Test
+    void theEnvelopeEchoesAPositiveBudgetAndReportsANegativeOneAsZero() {
+        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of());
+
+        assertThat(service.prepare("r", "q", 5, 500).tokenBudget()).isEqualTo(500);
+        assertThat(service.prepare("r", "q", 5, -3).tokenBudget()).isZero();
+    }
+
+    @Test
     void callersBeyondTenPerTargetAreNotReturned() {
         when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
         List<String> callers = new ArrayList<>();

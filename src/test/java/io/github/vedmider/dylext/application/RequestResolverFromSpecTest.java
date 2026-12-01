@@ -182,6 +182,6 @@ class RequestResolverFromSpecTest {
     @Test
     void aNulByteAtTheStartOfTheWorkspacePathIsRejected() {
         assertThatThrownBy(() -> resolver.resolveRepo(null, "\0" + outer)).satisfies(
-                RequestResolverFromSpecTest::invalidScope);
+                RequestResolverFromSpecTest::invalidScope).hasMessageContaining("NUL byte");
     }
 }

@@ -19,6 +19,7 @@ TARGETS = ["RequestResolver", "AnalysisOrchestrator", "EnvelopeFitter", "Evidenc
 RULES = [(r"==", "!="), (r"!=", "=="), (r">=", ">"), (r"<=", "<"), (r"&&", "||"), (r"\|\|", "&&"),
          (r"return true;", "return false;"), (r"return false;", "return true;"),
          (r"\.isEmpty\(\)", ".isEmpty() == false"), (r"\bmin\(", "max("), (r"\bmax\(", "min(")]
+TIMEOUT_S = 240
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -35,8 +36,12 @@ def mutants(path):
 
 
 def run_tests():
-    p = subprocess.run(["mvn", "-B", "-o", "-q", "test", "-Dtest=*FromSpecTest"], cwd=ROOT,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    try:
+        p = subprocess.run(["mvn", "-B", "-o", "-q", "test", "-Dtest=*FromSpecTest"], cwd=ROOT,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                           timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return False, "TIMEOUT (a hanging mutant counts as killed)"
     return p.returncode == 0, p.stdout
 
 

@@ -13,10 +13,20 @@ public class SnapshotRecorder {
 
     private static final Logger LOG = LoggerFactory.getLogger(SnapshotRecorder.class);
 
+    private static final int DEFAULT_KEEP = 20;
+
     private final SnapshotStore store;
+    private final int keep;
 
     public SnapshotRecorder(SnapshotStore store) {
+        this(store, DEFAULT_KEEP);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SnapshotRecorder(SnapshotStore store,
+                            @org.springframework.beans.factory.annotation.Value("${dylext.snapshots.keep:20}") int keep) {
         this.store = store;
+        this.keep = keep;
     }
 
     /** Snapshot id to finish later; empty when there is no revision, recording failed, or it is already finished. */
@@ -25,9 +35,8 @@ public class SnapshotRecorder {
             return Optional.empty();
         }
         try {
-            String parent = store.latestReady(repo).map(Snapshot::baseRevision)
-                    .filter(base -> !base.equals(head)).orElse(null);
-            Snapshot s = store.begin(repo, head, parent, worktreeFingerprint);
+            Snapshot s = store.begin(repo, head, worktreeFingerprint);
+            store.prune(repo, keep);
             return s.status() == Snapshot.Status.BUILDING ? Optional.of(s.snapshotId()) : Optional.empty();
         } catch (RuntimeException e) {
             LOG.warn("snapshot begin failed for {}: {}", repo, e.toString());

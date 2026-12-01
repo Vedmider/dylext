@@ -45,31 +45,29 @@ class SnapshotShadowWriteFromSpecTest {
         index = new IndexService(mock(LanguageRouter.class), digests, text -> text.length(), vcs,
                 new SimpleMeterRegistry());
         index.setSnapshots(new SnapshotRecorder(snapshots));
-        when(snapshots.latestReady("r")).thenReturn(Optional.empty());
     }
 
     @Test
     void aGitIndexBeginsASnapshotAtHeadAndMarksItReadyAfterTheWork() {
         when(vcs.headSha(anyString())).thenReturn("abc123");
-        when(snapshots.begin("r", "abc123", null, null)).thenReturn(snap("s1", "abc123"));
+        when(snapshots.begin("r", "abc123", null)).thenReturn(snap("s1", "abc123"));
 
         index.index("r", tmp.toString());
 
         InOrder order = inOrder(snapshots, digests);
-        order.verify(snapshots).begin("r", "abc123", null, null);
+        order.verify(snapshots).begin("r", "abc123", null);
         order.verify(digests).saveIndexGeneration(anyString(), org.mockito.ArgumentMatchers.anyInt());
         order.verify(snapshots).markReady("s1");
     }
 
     @Test
-    void theParentIsThePreviousReadySnapshotsBaseRevision() {
-        when(vcs.headSha(anyString())).thenReturn("bbb222");
-        when(snapshots.latestReady("r")).thenReturn(Optional.of(snap("s0", "aaa111")));
-        when(snapshots.begin("r", "bbb222", "aaa111", null)).thenReturn(snap("s1", "bbb222"));
+    void everyBeginIsFollowedByAPruneToTheConfiguredKeep() {
+        when(vcs.headSha(anyString())).thenReturn("abc123");
+        when(snapshots.begin("r", "abc123", null)).thenReturn(snap("s1", "abc123"));
 
         index.index("r", tmp.toString());
 
-        verify(snapshots).begin("r", "bbb222", "aaa111", null);
+        verify(snapshots).prune("r", 20);
     }
 
     @Test
@@ -78,13 +76,13 @@ class SnapshotShadowWriteFromSpecTest {
 
         index.index("r", tmp.toString());
 
-        verify(snapshots, never()).begin(anyString(), anyString(), any(), any());
+        verify(snapshots, never()).begin(anyString(), anyString(), any());
     }
 
     @Test
     void anIndexThatThrowsMarksTheSnapshotFailedAndRethrowsTheOriginal() {
         when(vcs.headSha(anyString())).thenReturn("abc123");
-        when(snapshots.begin("r", "abc123", null, null)).thenReturn(snap("s1", "abc123"));
+        when(snapshots.begin("r", "abc123", null)).thenReturn(snap("s1", "abc123"));
         IllegalStateException boom = new IllegalStateException("db");
         doThrow(boom).when(digests).saveRepoRoot(anyString(), anyString());
 
@@ -97,7 +95,7 @@ class SnapshotShadowWriteFromSpecTest {
     @Test
     void aCommitLandingDuringTheIndexMarksTheSnapshotFailedButTheIndexStillReturns() {
         when(vcs.headSha(anyString())).thenReturn("abc123", "def456");
-        when(snapshots.begin("r", "abc123", null, null)).thenReturn(snap("s1", "abc123"));
+        when(snapshots.begin("r", "abc123", null)).thenReturn(snap("s1", "abc123"));
 
         assertThat(index.index("r", tmp.toString()).repo()).isEqualTo("r");
 
@@ -108,7 +106,7 @@ class SnapshotShadowWriteFromSpecTest {
     @Test
     void aFailingSnapshotStoreNeverBreaksIndexing() {
         when(vcs.headSha(anyString())).thenReturn("abc123");
-        when(snapshots.begin(anyString(), anyString(), any(), isNull())).thenThrow(new IllegalStateException("snap db"));
+        when(snapshots.begin(anyString(), anyString(), isNull())).thenThrow(new IllegalStateException("snap db"));
 
         assertThat(index.index("r", tmp.toString()).repo()).isEqualTo("r");
     }

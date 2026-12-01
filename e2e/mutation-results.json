@@ -1,12 +1,12 @@
 {
- "score": 0.85,
+ "score": 1.0,
  "rows": [
   {
    "file": "PrepareImplementationContextService.java",
    "line": 158,
    "to": "!=",
    "src": "List<String> ids = dropped.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId).toList();",
-   "status": "SURVIVED"
+   "status": "KILLED"
   },
   {
    "file": "EnvelopeFitter.java",
@@ -76,7 +76,7 @@
    "line": 182,
    "to": "!=",
    "src": "int content = v == Verbosity.FULL ? tokenizer.count(targetUri) : 0;",
-   "status": "SURVIVED"
+   "status": "KILLED"
   },
   {
    "file": "ExplainSymbolService.java",
@@ -90,7 +90,7 @@
    "line": 111,
    "to": "min(",
    "src": "int budget = Math.max(tokenBudget, 0);",
-   "status": "SURVIVED"
+   "status": "KILLED"
   },
   {
    "file": "RequestResolver.java",
@@ -111,7 +111,7 @@
    "line": 112,
    "to": ">",
    "src": "if (workspacePath.indexOf('\\0') >= 0) {",
-   "status": "SURVIVED"
+   "status": "KILLED"
   },
   {
    "file": "GetEvidenceService.java",
@@ -216,7 +216,7 @@
    "line": 80,
    "to": "min(",
    "src": ".tokenBudget(Math.max(maxTokens, 0))",
-   "status": "SURVIVED"
+   "status": "KILLED"
   },
   {
    "file": "ExplainSymbolService.java",
@@ -244,7 +244,7 @@
    "line": 37,
    "to": "<",
    "src": "if (budget <= 0 || Math.max(size, measure(out, tokenizer)) + RESERVE <= budget) {",
-   "status": "SURVIVED"
+   "status": "KILLED"
   },
   {
    "file": "AnalyzeImpactService.java",

@@ -88,6 +88,13 @@ class GetEvidenceServiceFromSpecTest {
         assertThat(p.missing()).isEmpty();
         assertThat(e.status()).isEqualTo(AnalysisStatus.COMPLETE);
         assertThat(e.tokensUsed()).isEqualTo(12);
+        assertThat(e.tokenBudget()).isEqualTo(100);
+    }
+
+    @Test
+    void aNegativeBudgetIsReportedAsZeroUnbounded() {
+        AnalysisEnvelope e = serviceWith(List.of(ev("e1", 5))).getEvidence("A-1", List.of("e1"), -7);
+        assertThat(e.tokenBudget()).isZero();
     }
 
     @Test

@@ -6,7 +6,10 @@ import java.util.Optional;
 /** Snapshot lifecycle persistence (§13.A); see specs/S2.1. */
 public interface SnapshotStore {
 
-    Snapshot begin(String repo, String baseRevision, String parentRevision, String worktreeFingerprint);
+    Snapshot begin(String repo, String baseRevision, String worktreeFingerprint);
+
+    /** Deletes snapshots beyond the {@code keep} most recently touched; never BUILDING or the latest READY. */
+    int prune(String repo, int keep);
 
     void markReady(String snapshotId);
 
