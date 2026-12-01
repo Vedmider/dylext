@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `1f4f1cf` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `b537994` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -239,3 +239,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Bug found by the tests: Java text blocks strip the space before `"""`, so `ORDER BY""" + ...` produced `ORDER BYe.src_id` (Postgres syntax error); 15 ITs went red and caught it before commit.
 - Harness incident: the gateway was found DOWN. Cause (inferred): an earlier tool call that hit the 120 s timeout (`sestacon.sh logs` follows forever) was killed with its process group, which included the gateway I had just restarted in that same call. Restarted with `setsid`; ingest via the gateway works again. Lesson: never chain a service start with a long/following command.
 - Re-verified: `mvn verify` 347 unit + 134 IT green; `e2e/run.sh --strict` PASS=105.
+
+### Iteration 20 - S2.6 part 1: snapshot read path + shadow dual-read parity (dylext b537994)
+- Spec `specs/S2.6-snapshot-read-parity.md` (ingested). Scope argued in the spec: the plan forbids flipping readers before parity is shown, so part 1 adds ONLY the snapshot read for direct callers (`SnapshotStore.callersOf(snapshot, symbol)`, backed by a new `edge_sets(dst_id)` index) and a `dylext.snapshots.read=off|shadow` mode (default off; invalid values fail startup). In shadow, `analyze_impact` hands its target to `SnapshotParityCheck`, which compares global vs snapshot callers on a background thread and records `match|mismatch|lag|error` in `snapshot_parity` (V16) + Micrometer `dylext.snapshot.parity{outcome}`; responses never change. Part 2 (`on`) is NOT built: it is gated on parity data.
+- Tests first: `SnapshotParityCheckFromSpecTest` (6: match, mismatch with missing/extra samples, lag for wrong commit and for a newer BUILDING snapshot, error never propagates, off/sample 0 do nothing, invalid config rejected); `SnapshotReadParityFromSpecIT` (2: snapshot callers equal global and the old snapshot stays frozen + a shadow `match` row; a corrupted snapshot edge set gives `mismatch` naming the missing file while the `analyze_impact` payload is byte-identical).
+- Harness: `agents/tester/dylext.sh` now starts Dylext with `dylext.snapshots.read=${SNAPSHOTS_READ:-shadow}` (backup `.bak`, git-ignored).
+- REAL-DATA RESULT (the important one): 8 bench targets through the live gateway: sestacon 3/3 `match`; dylext 5/5 `lag`. Cause: the dylext working tree was dirty (uncommitted edits of this very iteration), and by the Iteration 11 rule a moving sync over a dirty tree records no snapshot, so the latest READY snapshot stayed at an old commit. Implication for the plan: in normal development the tree is dirty most of the time, so without S2.9 (dirty overlay) snapshot reads would lag almost always. Recommendation: do S2.9 BEFORE S2.6 part 2 (`on`), not after; the plan order should change. This is a decision for the reviewer/user.
+- Doubts: parity compares only direct callers of the analyze target (not tests, not class-member aggregation, not callees); class targets compare their direct callers, which are mostly constructor edges.
+- Re-verified: `mvn verify` 353 unit + 136 IT green; `e2e/run.sh --strict` PASS=105.
