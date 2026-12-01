@@ -6,13 +6,10 @@ import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
 import io.github.vedmider.dylext.domain.analysis.Evidence;
 import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
-import io.github.vedmider.dylext.domain.analysis.Freshness;
 import io.github.vedmider.dylext.domain.analysis.Limitation;
 import io.github.vedmider.dylext.domain.analysis.PrepareContextPayload;
-import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.analysis.WorkflowRequest;
 import io.github.vedmider.dylext.domain.analysis.WorkflowStep;
-import io.github.vedmider.dylext.domain.model.Digest;
 import io.github.vedmider.dylext.domain.model.EpochRef;
 import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
 import io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase;
@@ -46,6 +43,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private final RepoCatalogUseCase catalog;
     private final AnalysisStore store;
     private final Tokenizer tokenizer;
+    private final EvidenceAssembler assembler;
     private final AnalysisOrchestrator orchestrator;
     private final Duration timeout;
     private final Duration ttl;
@@ -62,6 +60,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         this.catalog = catalog;
         this.store = store;
         this.tokenizer = tokenizer;
+        this.assembler = new EvidenceAssembler(retrieve, tokenizer);
         this.orchestrator = orchestrator;
         this.timeout = timeout;
         this.ttl = ttl;
@@ -116,24 +115,16 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         ImpactUseCase.Impact im = impact.impactOf(targetId, PER_TARGET_LIMIT);
         List<Evidence> out = new ArrayList<>();
         for (String id : cap(im.callers())) {
-            out.add(draft(id, EvidenceCategory.CALLER, revision));
+            out.add(assembler.draft(id, EvidenceCategory.CALLER, revision));
         }
         for (String id : cap(im.tests())) {
-            out.add(draft(id, EvidenceCategory.TEST_REF, revision));
+            out.add(assembler.draft(id, EvidenceCategory.TEST_REF, revision));
         }
         return out;
     }
 
     private static List<String> cap(List<String> ids) {
         return ids.size() <= PER_TARGET_LIMIT ? ids : ids.subList(0, PER_TARGET_LIMIT);
-    }
-
-    private Evidence draft(String symbolId, EvidenceCategory category, String revision) {
-        Digest d = retrieve.getDigest(symbolId);
-        String content = d.skeleton().text();
-        return new Evidence("pending", category, SymbolUri.fromId(symbolId), d.symbol().filePath(),
-                d.symbol().startLine(), d.symbol().endLine(), revision, "dylext_ast",
-                Freshness.VERIFIED, content, tokenizer.count(content), true);
     }
 
     @SuppressWarnings("unchecked")
@@ -151,9 +142,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         List<Evidence> out = new ArrayList<>();
         int n = 1;
         for (Evidence e : bySubject.values()) {
-            out.add(new Evidence("e" + n++, e.category(), e.subjectUri(), e.repoPath(), e.startLine(),
-                    e.endLine(), e.revision(), e.sourceProvider(), e.freshness(), e.content(),
-                    e.tokenCost(), e.includedInInitialResponse()));
+            out.add(EvidenceAssembler.withId(e, "e" + n++, e.includedInInitialResponse()));
         }
         return out;
     }

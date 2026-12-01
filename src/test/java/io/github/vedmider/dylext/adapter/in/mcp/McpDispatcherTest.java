@@ -53,6 +53,8 @@ class McpDispatcherTest {
             mock(io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase.class);
     private final io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareUc =
             mock(io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase.class);
+    private final io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeUc =
+            mock(io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase.class);
     private McpDispatcher dispatcher;
     private final io.github.vedmider.dylext.application.ResponseCache cache =
             new io.github.vedmider.dylext.application.ResponseCache(true, 2000);
@@ -62,13 +64,13 @@ class McpDispatcherTest {
         dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc);
+                getEvidenceUc, prepareUc, analyzeUc);
         when(ledger.totals()).thenReturn(new Totals(3, 100, 400));
     }
 
     private McpDispatcher withCache() {
         return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
-                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc);
+                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc);
     }
 
     private JsonNode handle(String req) throws Exception {
@@ -154,6 +156,24 @@ class McpDispatcherTest {
     }
 
     @Test
+    void analyzeImpactIsAdvertisedAndRoutesSymbolIdAndLimit() throws Exception {
+        when(analyzeUc.analyze("r:a.java:A#m()", 5, 0)).thenReturn(
+                io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder()
+                        .repoId("r").repoRevision("abc").status(
+                                io.github.vedmider.dylext.domain.analysis.AnalysisStatus.PARTIAL)
+                        .payload(java.util.Map.of()).build());
+
+        assertThat(handle("{\"jsonrpc\":\"2.0\",\"id\":63,\"method\":\"tools/list\"}").toString())
+                .contains("analyze_impact");
+        JsonNode r = handle("""
+                {"jsonrpc":"2.0","id":64,"method":"tools/call",
+                 "params":{"name":"analyze_impact","arguments":{"symbolId":"r:a.java:A#m()","limit":5}}}""")
+                .path("result").path("content").get(0).path("json");
+
+        assertThat(r.path("status").asText()).isEqualTo("partial");
+    }
+
+    @Test
     void toolExceptionMapsToStructuredErrorWithCanonicalCode() throws Exception {
         when(getEvidenceUc.getEvidence(org.mockito.ArgumentMatchers.eq("missing"),
                 org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt()))
@@ -174,7 +194,7 @@ class McpDispatcherTest {
         McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc);
+                getEvidenceUc, prepareUc, analyzeUc);
         when(catalog.epochFor("r")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("r", "abc123"));
         when(dynamic.workingChanges(eq("r"), any())).thenReturn(List.of());

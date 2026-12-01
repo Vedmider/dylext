@@ -35,6 +35,7 @@ public class McpDispatcher {
     private final io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate;
     private final io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence;
     private final io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext;
+    private final io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact;
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -62,7 +63,8 @@ public class McpDispatcher {
                          io.github.vedmider.dylext.domain.port.in.SignalUseCase signals,
                          io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate,
                          io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence,
-                         io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext) {
+                         io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext,
+                         io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact) {
         this.index = index;
         this.retrieve = retrieve;
         this.impact = impact;
@@ -78,6 +80,7 @@ public class McpDispatcher {
         this.annotate = annotate;
         this.getEvidence = getEvidence;
         this.prepareContext = prepareContext;
+        this.analyzeImpact = analyzeImpact;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
@@ -148,6 +151,12 @@ public class McpDispatcher {
                 + "into one persisted evidence set (returns analysisId + evidence; drill down with get_evidence). "
                 + "Optional topK (targets, max 20), tokenBudget. Raw order; knowledge/rules are not included.",
                 "repo", "query"));
+        tools.add(tool("analyze_impact",
+                "Blast radius of ONE symbol as persisted evidence: callers and covering tests, each labelled "
+                + "confirmed or potential_impact. Optional limit (items per category in the first response, "
+                + "default 20, max 100); the rest are listed under omitted and fetched with get_evidence. "
+                + "An unknown symbol returns INVALID_SCOPE. Raw order; knowledge is not included.",
+                "symbolId"));
         tools.add(tool("get_evidence",
                 "Drill down into a prior analysis: fetch specific evidence items by analysisId + evidenceIds[] "
                 + "(optional maxTokens cap). Partial/over-budget items are reported, not errored; an unknown or "
@@ -236,6 +245,8 @@ public class McpDispatcher {
             case "prepare_implementation_context" -> prepareContext.prepare(
                     req(args, "repo"), req(args, "query"), args.path("topK").asInt(0),
                     args.path("tokenBudget").asInt(0));
+            case "analyze_impact" -> analyzeImpact.analyze(
+                    req(args, "symbolId"), args.path("limit").asInt(0), args.path("tokenBudget").asInt(0));
             case "get_evidence" -> getEvidence.getEvidence(
                     req(args, "analysisId"), parseEvidenceIds(args), args.path("maxTokens").asInt(0));
             case "ingest_signals" -> signals.ingest(req(args, "repo"), parseSignals(args));
