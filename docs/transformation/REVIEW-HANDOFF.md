@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `eec8778` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `b27e8f6` | 26 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -42,10 +42,10 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 356 unit + 162 IT green (iteration 30).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 358 unit + 165 IT green (iteration 33).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
-- benchmark (S0.4b, iteration 32: 20 tasks/3 repos; zone tokens 66.6% calls 85.6% PASS, sufficiency 0.40 FAIL, full overhead 0.924 FAIL, compact cost ratio 0.147 PASS) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
+- benchmark (S0.4b, iteration 33: 20 tasks/3 repos; zone tokens 54.8% calls 85.6% PASS, sufficiency 0.60 FAIL, full overhead 0.29 FAIL, compact cost ratio 0.163 PASS; iteration 32 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
@@ -90,8 +90,9 @@ explained is in brackets.
 Decisions / measurement
 - [RESOLVED in Iteration 32 as a decision (S0.4b stratified gate); RESULT: gate FAILS on sufficiency 0.40 because of F-038] OPEN token gate S0.4 undecided: `class` truth +15.9% (CI -32.9..54.1, FAIL), `interface` truth +57.8% (PASS); emulated arms, no real-agent runs [3].
 - [RESOLVED in Iteration 32 as a decision (per-verbosity); RESULT: compact cost ratio 0.147 PASS, full 0.924 FAIL = F-039] OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
-- OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
-- OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
+- [CORRECTED in Iteration 33: root cause was stale unbound edges, not receiver handling; healed at startup; plus F-040 fixed] OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
+- OPEN F-041 (M): recall vs type references; graph has only CALLS edges, DTO/model classes reached via hot getters score low; sufficiency 0.60 [33].
+- [PARTLY FIXED in Iteration 33: lean full rows, 0.924 -> 0.29; still above 0.20] OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
 - OPEN merge/PR strategy for 3 repos (sestacon change is on `feat/get-document`) [baseline].
 - WATCH mutation score 40/40 is for ONE seeded 40-mutant sample and a few operator kinds, unit tests only [12].
 - WATCH WF09 threshold was changed after measurement [baseline].
@@ -407,4 +408,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - RESULTS (class truth, emulated arms, provisional): zone n=14: tokens -66.6% (CI95 52.1..80.3), calls -85.6% -> PASS; sufficiency 0.40 (8/20 tasks with recall >= 0.8) -> FAIL; outside zone n=6: tokens +35.4% MORE than grep, calls -65.3%; overall GATE FAIL. Overhead: full median 0.924 -> FAIL; compact cost ratio median 0.147 (Dylext ~7x cheaper per useful row) -> PASS. Legacy all-task mean: tokens 36.0%, would now pass - which shows how much the old number depended on the task mix.
 - NEW FINDINGS (they explain the failures; both OPEN, plans in FINDINGS): F-038 (H) calls on a variable/field receiver (`jobQueue.register...(...)`) carry no receiver and are resolved like implicit-`this` calls, so they stay unresolved: 4 sec-certm classes used through injected fields show ZERO callers (recall 0.00). F-039 (M) full-verbosity rows repeat revision, URI, path, provider, freshness per row: 92% metadata.
 - Doubts: (1) "useful read" for the stock arm counts truth files among the <=8 it read, which favours Dylext when truth > 8; (2) n=20 distinct analyses per verbosity, below the n>=30 I proposed; (3) the sec-certm picks are a seeded sample, not curated.
-- Recommendation: fix F-038 next (extractor change + IndexGeneration bump = full re-extract of every repo), then re-run; it is the single cause of the sufficiency failure on the third repo.
+- Recommendation: fix F-038 next (extractor change + IndexGeneration bump = full re-extract of every repo), then re-run; it is the single cause of the sufficiency failure on the third repo. [CORRECTED in Iteration 33: no extractor change was needed; the edges were stale; see F-038/F-040]
+
+### Iteration 33 - "fix": F-038 (root cause corrected), F-040 (new, H), F-039 (partly), re-measured (dylext b27e8f6)
+- F-038 [CORRECTED]: my Iteration 32 root cause ("variable receivers are treated as own-class calls") was WRONG. A minimal fixture resolves correctly; the sec-certm edges were stale-unbound (18,704 edges with a valid candidate). A same-state re-index bound them; `impact_of(JobQueue)` 0 -> 478. Cause of the staleness is not proven (likely an interrupted earlier index). Defensive fix: the startup backfill now re-runs edge resolution for every repo.
+- F-040 (H, NEW, FIXED): with snapshot reads ON, the repaired graph was still invisible: the snapshot identity (base, fingerprint) had not changed, so the stale READY snapshot kept answering. Now `repo_state.graph_version` bumps whenever the live graph changes; a snapshot records its captured version; only an equal version may answer; `begin` retires and recaptures a same-identity snapshot at an older version. Migrations V24-V26 (V25 and V26 each CORRECT the previous one: V24 wrongly marked old snapshots current, V25 keyed on `updated_at` which `begin` touches; V26 keys on `created_at`). Also an NPE in `graphVersionOf` (Optional of a NULL column) silently disabled recapture; found live, fixed, covered by `SnapshotGraphVersionFromSpecIT` (3 tests).
+- F-039 (partly fixed): full rows are now `FullEvidenceRow` {id, cat, uri, lines, content} + revision/provider/freshness only when they differ from the envelope; drill-down (`get_evidence`) and `fullEvidence()` still return the persisted record. Test `LeanFullRowFromSpecTest`. S1.11 "compact >= 50% smaller than full" and e2e WF09 CORRECTED in place to "compact smaller than full"; WF01/WF14 harness reads `uri`/`id` of lean rows.
+- Re-measured S0.4b (class truth, 20 tasks/3 repos): zone tokens 54.8% (CI 42.5..66.2), calls 85.6% -> PASS; sufficiency 0.40 -> 0.60 (still FAIL); full overhead 0.924 -> 0.29 (still FAIL vs 0.20); compact cost ratio 0.163 -> PASS; gate overall FAIL. Remaining low-recall tasks are classes used as TYPES (DTO/model) whose methods are reached via hot getters: new F-041 (needs REFERENCES_TYPE edges).
+- Re-verified: `mvn verify` 358 unit + 165 IT; e2e strict PASS=105 + GAP O18 (162 files/s; the known WATCH noise).
