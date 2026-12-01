@@ -79,6 +79,26 @@ class SnapshotSyncFromSpecIT {
     }
 
     @Test
+    void aSyncWhileTheTreeIsDirtyRecordsNoSnapshotBecauseItDoesNotIndexUncommittedFiles(@TempDir Path dir)
+            throws Exception {
+        String repo = "snapsyncdirty";
+        Files.writeString(dir.resolve("A.java"), "public class A { void a() {} }\n");
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            commit(git, "one");
+            sync.sync(repo, dir.toString());
+            assertThat(count(repo)).isEqualTo(1);
+
+            Files.writeString(dir.resolve("A.java"), "public class A { void a() {} void dirty() {} }\n");
+            Files.writeString(dir.resolve("B.java"), "public class B { void b() {} }\n");
+            git.add().addFilepattern("B.java").call();
+            git.commit().setMessage("two").setAuthor("T", "t@e.com").setSign(false).call();
+            sync.sync(repo, dir.toString());
+
+            assertThat(count(repo)).isEqualTo(1);
+        }
+    }
+
+    @Test
     void aNonGitDirectoryRecordsNoSnapshot(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("A.java"), "public class A { void a() {} }\n");
 

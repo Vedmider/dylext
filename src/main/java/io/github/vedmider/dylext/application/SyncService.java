@@ -56,7 +56,9 @@ public class SyncService implements SyncUseCase {
             return new SyncResult(repo, null, head, changed, true, branch);
         }
 
-        Optional<String> snapshot = snapshots.begin(repo, head, null);
+        boolean moved = head != null && !head.equals(cursor.get());
+        boolean clean = moved && new WorktreeFingerprint(vcs).of(root) == null;
+        Optional<String> snapshot = clean ? snapshots.begin(repo, head, null) : Optional.empty();
         List<String> changed;
         try {
             changed = vcs.changedFilesSince(root, cursor.get()).stream().filter(router::supports).toList();

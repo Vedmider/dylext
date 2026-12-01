@@ -95,6 +95,17 @@ class SnapshotShadowWriteFromSpecTest {
     }
 
     @Test
+    void aCommitLandingDuringTheIndexMarksTheSnapshotFailedButTheIndexStillReturns() {
+        when(vcs.headSha(anyString())).thenReturn("abc123", "def456");
+        when(snapshots.begin("r", "abc123", null, null)).thenReturn(snap("s1", "abc123"));
+
+        assertThat(index.index("r", tmp.toString()).repo()).isEqualTo("r");
+
+        verify(snapshots).markFailed("s1");
+        verify(snapshots, never()).markReady(anyString());
+    }
+
+    @Test
     void aFailingSnapshotStoreNeverBreaksIndexing() {
         when(vcs.headSha(anyString())).thenReturn("abc123");
         when(snapshots.begin(anyString(), anyString(), any(), isNull())).thenThrow(new IllegalStateException("snap db"));
