@@ -30,3 +30,11 @@ FALLBACK | locate gateway implementation | repo_overview/list_repos | gateway is
 
 FALLBACK | enumerate all HTTP endpoints (annotation-bearing files) + all application services in sestacon/dylext for the API decomposition | dx search_symbols "Controller" (app-first) returned 3 of 5 web classes — missed RetrieveController + GlobalExceptionHandler (no @RestController/@PostMapping-aware or by-annotation search; search is name-token lexical) | bash `grep -rln` scoped to each repo's src/main/java for RequestMapping/PostMapping/RestController and class/Service names | candidate tooling gap: no "find symbols by annotation/decorator" capability (AT candidate)
 VERIFY | sestacon controller/service bodies + dylext dispatch/index/freshness/verify flows for the decomposition | dx outline + expand used as primary source for every stage | cross-checked a few file lists with scoped bash grep; matched
+
+
+FALLBACK | read repo review-rule markdown (REVIEW.md/AGENTS.md/CLAUDE.md/.github instructions) | sestacon_retrieve (prose), search_symbols (code) | Dylext indexes code symbols only; Sestacon KB returned [] for the rules; no app tool serves arbitrary markdown rule-doc contents | bash grep/read scoped to /local/IdeaProjects/dylext
+
+VERIFY | S1.6 phantom callers: edge/symbol consistency | dx impact_of + get_digest + outline (primary) | none failed; counts needed SQL | docker exec psql scoped to dylext-agent-pg: 3795/12027 dangling edges -> F-035
+FALLBACK | find which store methods delete symbols/edges | search_symbols (deleteSymbol) | lexical search lists symbols, not their DELETE statements | bash grep scoped to PgDigestStore.java + migration dir
+FALLBACK | read source before editing (McpDispatcher, services, gateway McpAggregator, sestacon controller/store) | dx outline/expand tried first only for grounding at the start of each step | I then used read_file/sed -n on the same files for exact edit context: a process slip against the hard rule (edits need exact text, but outline+expand would have been cheaper) | built-in read_file / bash sed scoped to the file
+VERIFY | benchmark ground truth | analyze_impact/explain_symbol (app arm) | n/a | scoped bash grep -rnw per task as the stock arm and as truth (e2e/bench.py)
