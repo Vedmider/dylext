@@ -443,8 +443,9 @@ Root cause: `batch()` in Explain/AnalyzeImpact built evidence rows sequentially.
 Fix: rows are built with an ordered parallel stream (order and failure semantics preserved; each batch is still isolated).
 Verified: p95 explain 279 ms, analyze 186 ms, prepare 239 ms; unit 311 + e2e 104 green.
 
-## F-037 impact_of/analyze_impact on an implementing class misses callers that reference only its interface   [status: OPEN] [sev: M] [app: dylext]
+## F-037 impact_of/analyze_impact on an implementing class misses callers that reference only its interface   [status: WONTFIX] [sev: M] [app: dylext]
 Scenario: bench ground-truth fix (interface-aware). Repro: `analyze_impact {repo:sestacon, symbol:RetrievalService}` vs files using `RetrieveUseCase`.
 Expected: callers through the implemented port count as impact of the implementation (potential_impact label ok).   Actual: recall 0.60 (RetrievalService), 0.55 (RedisAnswerCache), 0.88 (LedgerService); test files and AbComparison missed.
 Root cause: the extractor drops `implements`/`extends` (class signature is `public class LedgerService`), so no type-hierarchy relationship exists to roll interface-method callers onto implementors (inferred; matches plan S2.x relationship schema, T2).
 Fix: plan = store hierarchy edges in the Java extractor + neutral descriptor, then include port callers in `aggregate()` labelled potential_impact. Not started: needs the T2 relationship-schema decision.
+Resolution: not a defect. Callers through the port are already included (ImpactServiceIT.aClassImpactIncludesCallersThatReferenceOnlyItsInterface); the bench misses were files that only mention the port type. Hypothesis above (no hierarchy stored) is true but not impact-relevant for calls.

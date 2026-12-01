@@ -45,7 +45,7 @@ Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor 
 - dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> I saw 313 unit + 103 IT green (iteration 1).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> I saw PASS=105 (iteration 1; includes my WF01-WF15 and SEC01 cases in `e2e/dev_activity.py`).
 - gateway: `mvn -B -o verify` -> 45 green. sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
-- benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py` -> stored in `e2e/bench-results.json`.
+- benchmark (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
@@ -116,3 +116,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Doubts for reviewer: (1) the token gain comes from changing the measurement, not the product: do not treat the gate as passed without real-agent sessions; (2) the stock emulation reads at most 8 files and now finds more hits, so its cost grows with the larger truth while dylext's fixed; (3) precision of dylext is measured against a name-grep, which undercounts real callers.
 - New finding F-037 (agents/tester/FINDINGS.md): analyze_impact on an implementing class misses interface-only callers because the extractor stores no implements/extends. Needs a T2 relationship-schema decision; not fixed.
 - Section 8 token-gate decision: unchanged, still yours; the evidence is now mixed (cheaper but less sufficient).
+
+### Iteration 3 - correction of Iteration 2 (F-037 reclassified)
+- Wrong in Iteration 2: I called the interface-aware truth "the fix" and F-037 a product gap. Re-checked: new test `ImpactServiceIT.aClassImpactIncludesCallersThatReferenceOnlyItsInterface` PASSES with no product change (a caller of `Port#fetch` is already a caller of `Impl`, flagged ambiguous/potential). The "misses" are files that merely MENTION the port type (imports, params, mocks) with no resolvable call; a name grep over-counts them as impacted. F-037 -> WONTFIX (test kept as regression).
+- Bench now has `--truth class|interface`; both result files are kept and neither replaces the other. class truth (original definition): tokens +15.9% (CI -32.9..54.1), calls 76.5%, sufficiency 0.80, mean recall 0.95, gate FAIL. interface truth (upper bound, penalizes dylext for non-call mentions and inflates stock reads): tokens +57.8% (CI 40.9..69.8), calls 85.9%, sufficiency 0.60, gate PASS. The reviewer should treat the gate as UNDECIDED: the two defensible definitions disagree.
+- Superseded: the Iteration 2 claims "F-037 open", and the single `bench-results.json` (deleted).
+- Re-verified: ImpactServiceIT 16 green; bench re-run for both modes. Full verify not re-run (test-only + e2e script change).

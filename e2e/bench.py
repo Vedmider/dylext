@@ -7,7 +7,7 @@ Each task asks "what references this class?" in a real repo. Arms are scripted a
   dylext          analyze_impact(repo, symbol=<class name>, limit=20)  (one call; name resolved server-side)
 Measured: discovery tokens served to the agent (ceil(chars/4), the Tokenizer baseline) and discovery calls.
 NOT measured: LLM reasoning/completion tokens, or how a real agent deviates from the script.
-Run: python3 e2e/bench.py [--port 18070] [--out e2e/bench-results.json]
+Run: python3 e2e/bench.py [--port 18070] [--truth class|interface] [--out e2e/bench-results-<truth>.json]
 """
 import argparse
 import json
@@ -74,8 +74,11 @@ def interfaces_of(root, cls):
     return sorted(out)
 
 
+TRUTH = {"mode": "class"}
+
+
 def grep_hits(root, name):
-    names = [name] + interfaces_of(root, name)
+    names = [name] + (interfaces_of(root, name) if TRUTH["mode"] == "interface" else [])
     cmd = ["grep", "-rnw", "--include=*.java"] + [x for n in names for x in ("-e", n)] + ["src"]
     p = subprocess.run(cmd, cwd=root,
                        stdout=subprocess.PIPE, universal_newlines=True)
@@ -129,10 +132,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=18070)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--truth", choices=("class", "interface"), default="class",
+                    help="class: files naming the class; interface: also files naming an implemented port (upper bound)")
     a = ap.parse_args()
+    TRUTH["mode"] = a.truth
     rows = []
     for repo, root, cls in TASKS:
-        own = {"%s.java" % n for n in [cls] + interfaces_of(root, cls)}
+        own = {"%s.java" % n for n in [cls] + interfaces_of(root, cls)}   # always exclude port files
         truth = {f for f in {h.split(":", 1)[0] for h in grep_hits(root, cls)}
                  if os.path.basename(f) not in own}
         full, win, dx = stock(root, cls, False), stock(root, cls, True), dylext(a.port, repo, cls)

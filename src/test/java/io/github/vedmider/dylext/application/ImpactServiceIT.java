@@ -377,6 +377,32 @@ class ImpactServiceIT {
     }
 
     @Test
+    void aClassImpactIncludesCallersThatReferenceOnlyItsInterface(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        Files.writeString(dir.resolve("demo/Port.java"),
+                "package demo;\npublic interface Port { String fetch(String q); }\n");
+        Files.writeString(dir.resolve("demo/Impl.java"), """
+                package demo;
+                public class Impl implements Port {
+                    public String fetch(String q) { return q; }
+                }
+                """);
+        Files.writeString(dir.resolve("demo/Service.java"), """
+                package demo;
+                public class Service {
+                    private final Port port;
+                    public Service(Port port) { this.port = port; }
+                    public String answer(String q) { return port.fetch(q); }
+                }
+                """);
+        index.index("viaport", dir.toString());
+
+        var result = impact.impactOf("viaport:demo/Impl.java:demo.Impl");
+        assertThat(result.callers()).contains("viaport:demo/Service.java:demo.Service#answer(String)");
+        assertThat(result.ambiguousOverload()).isTrue();
+    }
+
+    @Test
     void methodReferencesAreCallers(@TempDir Path dir) throws IOException {
         Files.createDirectories(dir.resolve("demo"));
         Files.writeString(dir.resolve("demo/Fmt.java"), """

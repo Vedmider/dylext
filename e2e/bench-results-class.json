@@ -1,0 +1,257 @@
+{
+ "tasks": [
+  {
+   "repo": "dylext",
+   "class": "FreshnessGate",
+   "truthFiles": 9,
+   "stockFull": {
+    "calls": 9,
+    "tokens": 8964
+   },
+   "stockWindowed": {
+    "calls": 9,
+    "tokens": 3036
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 680
+   },
+   "dylextRecall": 0.78,
+   "dylextPrecision": 1.0,
+   "dylextStatus": "complete",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "dylext",
+   "class": "ResponseCache",
+   "truthFiles": 3,
+   "stockFull": {
+    "calls": 5,
+    "tokens": 19410
+   },
+   "stockWindowed": {
+    "calls": 5,
+    "tokens": 2096
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 2319
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.19,
+   "dylextStatus": "partial",
+   "dylextOmitted": 62,
+   "note": null
+  },
+  {
+   "repo": "dylext",
+   "class": "LedgerService",
+   "truthFiles": 0,
+   "stockFull": {
+    "calls": 2,
+    "tokens": 457
+   },
+   "stockWindowed": {
+    "calls": 2,
+    "tokens": 326
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 861
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.0,
+   "dylextStatus": "partial",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "dylext",
+   "class": "SessionService",
+   "truthFiles": 1,
+   "stockFull": {
+    "calls": 3,
+    "tokens": 3555
+   },
+   "stockWindowed": {
+    "calls": 3,
+    "tokens": 751
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 1129
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.25,
+   "dylextStatus": "partial",
+   "dylextOmitted": 4,
+   "note": null
+  },
+  {
+   "repo": "dylext",
+   "class": "AnalysisOrchestrator",
+   "truthFiles": 10,
+   "stockFull": {
+    "calls": 9,
+    "tokens": 19293
+   },
+   "stockWindowed": {
+    "calls": 9,
+    "tokens": 3328
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 1378
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.77,
+   "dylextStatus": "partial",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "dylext",
+   "class": "RepoPathScopeGuard",
+   "truthFiles": 3,
+   "stockFull": {
+    "calls": 5,
+    "tokens": 2741
+   },
+   "stockWindowed": {
+    "calls": 5,
+    "tokens": 1467
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 452
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 1.0,
+   "dylextStatus": "complete",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "dylext",
+   "class": "McpDispatcher",
+   "truthFiles": 5,
+   "stockFull": {
+    "calls": 7,
+    "tokens": 20550
+   },
+   "stockWindowed": {
+    "calls": 7,
+    "tokens": 2796
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 1082
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.56,
+   "dylextStatus": "partial",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "sestacon",
+   "class": "RetrievalService",
+   "truthFiles": 1,
+   "stockFull": {
+    "calls": 3,
+    "tokens": 1921
+   },
+   "stockWindowed": {
+    "calls": 3,
+    "tokens": 1013
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 834
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.17,
+   "dylextStatus": "partial",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "sestacon",
+   "class": "RedisAnswerCache",
+   "truthFiles": 2,
+   "stockFull": {
+    "calls": 4,
+    "tokens": 5359
+   },
+   "stockWindowed": {
+    "calls": 4,
+    "tokens": 1702
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 855
+   },
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.33,
+   "dylextStatus": "partial",
+   "dylextOmitted": 0,
+   "note": null
+  },
+  {
+   "repo": "sestacon",
+   "class": "EvalHarness",
+   "truthFiles": 4,
+   "stockFull": {
+    "calls": 6,
+    "tokens": 9298
+   },
+   "stockWindowed": {
+    "calls": 6,
+    "tokens": 2181
+   },
+   "dylext": {
+    "calls": 1,
+    "tokens": 1091
+   },
+   "dylextRecall": 0.75,
+   "dylextPrecision": 1.0,
+   "dylextStatus": "complete",
+   "dylextOmitted": 0,
+   "note": null
+  }
+ ],
+ "summary": {
+  "stockWindowed": {
+   "tokenReductionPct": 15.9,
+   "tokenCI95": [
+    -32.9,
+    54.1
+   ],
+   "callReductionPct": 76.5,
+   "callCI95": [
+    68.5,
+    83.1
+   ]
+  },
+  "stockFull": {
+   "tokenReductionPct": 66.0,
+   "tokenCI95": [
+    28.9,
+    88.4
+   ],
+   "callReductionPct": 76.5,
+   "callCI95": [
+    68.5,
+    83.1
+   ]
+  },
+  "sufficiencyRate": 0.8,
+  "meanRecall": 0.95,
+  "gate": {
+   "rule": ">=20% tokens AND >=30% fewer discovery calls vs the stronger (windowed) stock arm",
+   "pass": false,
+   "provisional": "emulated deterministic arms; confirm with real agent runs"
+  }
+ }
+}
