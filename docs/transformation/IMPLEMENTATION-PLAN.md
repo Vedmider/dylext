@@ -154,7 +154,7 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | S1.3 (+S1.3b) | DONE | `revision_superseded` added after audit. |
 | S1.4 symbol_uri shim | DONE | additive; retired by S2.7. |
 | S1.5 orchestrator | DONE | |
-| S1.6 prepare_implementation_context | [UPDATED post-T4: rules section planned as GAP-FIX-PLAN G8] PARTIAL by design | rules-stub: review rules are an M1B capability, nothing to stub honestly. Sestacon enrichment is composed at the gateway (S1.9) because Dylext core must not call other services. |
+| S1.6 prepare_implementation_context | [UPDATED in Iteration 62: rules section DONE in S5.8 (GAP-FIX-PLAN G8)] PARTIAL by design | rules-stub: review rules are an M1B capability, nothing to stub honestly. Sestacon enrichment is composed at the gateway (S1.9) because Dylext core must not call other services. |
 | S1.7 analyze_impact | DONE | |
 | S1.8 explain_symbol | DONE (code half) | linked docs come from the gateway's knowledge tools. |
 | S1.9 knowledge tools | DONE | gateway tools + a new Sestacon `GET /api/documents/{id}` (branch `feat/get-document`, all-or-nothing ACL). |

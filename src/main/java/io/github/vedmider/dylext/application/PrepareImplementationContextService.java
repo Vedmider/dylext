@@ -115,6 +115,49 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         metricsRecorder.use(store);
     }
 
+    private ReviewRuleResolver ruleResolver;
+    private io.github.vedmider.dylext.domain.port.out.DigestStore digests;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRules(ReviewRuleResolver ruleResolver, io.github.vedmider.dylext.domain.port.out.DigestStore digests) {
+        this.ruleResolver = ruleResolver;
+        this.digests = digests;
+    }
+
+    static final int MAX_RULES = 10;
+
+    /** S5.8: rules covering any target file, most specific first; null = no readable checkout. */
+    private List<io.github.vedmider.dylext.domain.model.ReviewRule> rulesFor(String repo, List<SymbolDigest> targets) {
+        if (ruleResolver == null || digests == null) {
+            return List.of();
+        }
+        String root = digests.repoRoot(repo).orElse(null);
+        if (root == null || !java.nio.file.Files.isDirectory(java.nio.file.Path.of(root))) {
+            return null;
+        }
+        java.util.Set<String> files = new java.util.LinkedHashSet<>();
+        for (SymbolDigest t : targets) {
+            String[] parts = t.id().split(":", 3);
+            if (parts.length == 3) {
+                files.add(parts[1]);
+            }
+        }
+        try {
+            return ruleResolver.discover(root, null).stream()
+                    .filter(r -> files.stream().anyMatch(f -> ReviewRuleResolver.applies(r, f)))
+                    .sorted(java.util.Comparator.comparingInt(
+                            io.github.vedmider.dylext.domain.model.ReviewRule::specificity).reversed())
+                    .toList();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static PrepareContextPayload.Rule view(io.github.vedmider.dylext.domain.model.ReviewRule r) {
+        return new PrepareContextPayload.Rule(r.ruleId(), r.source(), r.scopeDir() == null ? "" : r.scopeDir(), r.text(),
+                r.forbid());
+    }
+
     @Override
     public AnalysisEnvelope prepare(String repo, String query, int topK, int tokenBudget, Verbosity verbosity) {
         if (repo == null || repo.isBlank()) {
@@ -131,6 +174,12 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         int k = topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);
         int budget = Math.max(tokenBudget, 0);
         List<SymbolDigest> targets = retrieve.findSymbols(repo, query, k);
+        List<io.github.vedmider.dylext.domain.model.ReviewRule> found = rulesFor(repo, targets);
+        List<PrepareContextPayload.Rule> rules = found == null ? List.of()
+                : found.stream().limit(MAX_RULES).map(PrepareImplementationContextService::view).toList();
+        int rulesOmitted = found == null ? 0 : Math.max(found.size() - MAX_RULES, 0);
+        java.util.Set<Limitation> ruleLimits = found == null ? java.util.Set.of(Limitation.RULES_UNAVAILABLE)
+                : java.util.Set.of();
 
         io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
@@ -147,17 +196,20 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         List<Evidence> evidence = numbered(ran.payload());
         AnalysisEnvelope fitted = EnvelopeFitter.fit(evidence.size(), budget, tokenizer, (shownCount, used) -> {
             List<Evidence> shown = evidence.subList(0, shownCount);
-            List<OmittedEntry> omitted = omittedOf(evidence.subList(shownCount, evidence.size()));
+            List<OmittedEntry> omitted = new ArrayList<>(omittedOf(evidence.subList(shownCount, evidence.size())));
+            if (rulesOmitted > 0) {
+                omitted.add(new OmittedEntry("rule", rulesOmitted, List.of()));
+            }
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : !omitted.isEmpty() || degraded.get() ? AnalysisStatus.PARTIAL : ran.status();
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
-                    .payload(new PrepareContextPayload(targets,
+                    .payload(new PrepareContextPayload(targets, rules,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
                     .limitations(ExplainSymbolService.withParserUnreachable(ExplainSymbolService.withAll(
-                            ExplainSymbolService.withIndexPartial(ran.limitations(), building), projected), catalog,
-                            repo)).build();
+                            ExplainSymbolService.withAll(ExplainSymbolService.withIndexPartial(ran.limitations(),
+                                    building), ruleLimits), projected), catalog, repo)).build();
         });
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();

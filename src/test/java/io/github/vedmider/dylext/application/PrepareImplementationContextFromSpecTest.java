@@ -256,4 +256,17 @@ class PrepareImplementationContextFromSpecTest {
         assertThat(json.writeValueAsString(EvidenceCategory.TEST_REF)).isEqualTo("\"test_ref\"");
         assertThat(json.writeValueAsString(Freshness.POTENTIALLY_STALE)).isEqualTo("\"potentially_stale\"");
     }
+
+    @Test
+    void noReadableCheckoutGivesRulesUnavailableNotAnError() {
+        io.github.vedmider.dylext.domain.port.out.DigestStore digests =
+                org.mockito.Mockito.mock(io.github.vedmider.dylext.domain.port.out.DigestStore.class);
+        when(digests.repoRoot("r")).thenReturn(java.util.Optional.empty());
+        service.setRules(org.mockito.Mockito.mock(ReviewRuleResolver.class), digests);
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
+
+        AnalysisEnvelope e = service.prepare("r", "q", 5, 0);
+
+        assertThat(e.limitations()).contains(io.github.vedmider.dylext.domain.analysis.Limitation.RULES_UNAVAILABLE);
+    }
 }

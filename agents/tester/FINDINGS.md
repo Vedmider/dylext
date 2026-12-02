@@ -407,13 +407,13 @@ Fix: cache namespace = fingerprint of answer-shaping properties. Commit 3e19eb7.
 
 ## F-033 Retrieval re-tokenized whole hit documents per query   [status: FIXED] [sev: M] [app: sestacon]
 Load test, same corpus, 3.2 MB/633-chunk doc: p50 217 ms -> 105 ms after storing chunk token counts at ingest. Commit 545290b.
-Open: vector mode `PgVectorDocumentStore.sourceTokens` still runs a 10k-topK similarity search per hit.
+Open: vector mode `PgVectorDocumentStore.sourceTokens` still runs a 10k-topK similarity search per hit. [CLOSED in Iteration 62: the store is removed (S5.12); vector mode uses the hybrid store.]
 
 ## F-034 Concurrent re-ingests of one document merged chunks of several versions   [status: FIXED] [sev: H] [app: sestacon]
 Load test: 20 concurrent re-ingests left 3-4 chunks from different versions (value 1, 12, 19 served together).
 Fix: diff/replace/record in one transaction under a per-document advisory lock (ingest, chunk ingest, delete).
 Test: ConcurrentReingestIT (red before). Live: 3/3 runs leave exactly one version. Commit 7fdc771.
-Open: vector mode store has no lock (default no-op).
+Open: vector mode store has no lock (default no-op). [CLOSED in Iteration 62 (S5.12): one store; `ConcurrentReingestVectorModeFromSpecIT`.]
 
 ## Load test results (local, 6 cores, single node; not a capacity claim)
 - Sestacon retrieve (hybrid, ~230 docs): c=1 21 ms p50; saturates ~125-158 rps from c=10 (CPU-bound: app ~170%, PG ~140%);

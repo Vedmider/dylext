@@ -6,12 +6,23 @@ import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase.SymbolDigest;
 import java.util.List;
 
 /** Payload of {@code prepare_implementation_context}: resolved targets and their evidence rows (raw order). */
-@com.fasterxml.jackson.annotation.JsonPropertyOrder({"targets", "columns", "evidence"})
-public record PrepareContextPayload(List<SymbolDigest> targets, List<?> evidence) {
+@com.fasterxml.jackson.annotation.JsonPropertyOrder({"targets", "rules", "columns", "evidence"})
+public record PrepareContextPayload(List<SymbolDigest> targets,
+                                    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Rule> rules, List<?> evidence) {
 
     public PrepareContextPayload {
         targets = targets == null ? List.of() : List.copyOf(targets);
+        rules = rules == null ? List.of() : List.copyOf(rules);
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
+    }
+
+    public PrepareContextPayload(List<SymbolDigest> targets, List<?> evidence) {
+        this(targets, List.of(), evidence);
+    }
+
+    /** A review rule whose scope covers a target file (S5.8); {@code forbid} only when the rule has one. */
+    public record Rule(String id, String source, String scope, String text,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String forbid) {
     }
 
     /** S1.11c: header of the positional full rows; absent for compact rows. */
