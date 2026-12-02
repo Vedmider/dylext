@@ -45,3 +45,4 @@ VERIFY | review_pull_request 293e3af..HEAD file count | review_pull_request | n/
 VERIFY | resolve_context live via gateway | resolve_context | n/a | curl ingest of specs with symbols/paths
 VERIFY | draft lifecycle live via gateway tools | save_working_document/resolve_context/promote_document/search_knowledge | n/a | curl promote cleanup
 VERIFY | S4.8 live rename -> outbox -> relay -> resolve_context | index_events/resolve_context | n/a | curl watermark poll
+VERIFY | S4.9 api-key mode live on a second gateway :18071 | curl (gateway auth is HTTP-level, no app tool) | n/a | curl
