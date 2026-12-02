@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Usage: agents/tester/fallback FALLBACK|VERIFY "<need or app answer>" "<app tool tried>" "<why / ground truth>" "<built-in used / match>"
+set -euo pipefail
+[ $# -eq 5 ] || { echo "usage: $0 FALLBACK|VERIFY need tool why builtin" >&2; exit 2; }
+case "$1" in FALLBACK|VERIFY) ;; *) echo "kind must be FALLBACK or VERIFY" >&2; exit 2;; esac
+printf '%s | %s | %s | %s | %s | %s\n' "$1" "$2" "$3" "$4" "$5" "$(date -u +%FT%TZ)" >> "$(dirname "$0")/TOOL-LOG.md"

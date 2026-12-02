@@ -14,7 +14,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 | dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `a373acf` (+ this handoff commit) | 121 commits since `293e3af`, 334 files, +26068/-288 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `7826f0a` | 6 code commits (+ plan-docs merge); latest: S4.11 code recall |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `c3026a3` | 5 commits: get_document, S4.6, S4.7, S4.8, S4.11 code corpus |
-Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
+[UPDATED in Iteration 60: all three repos fast-forwarded to `main` locally (feature branches kept); work continues on `main` per `docs/transformation/GAP-FIX-PLAN.md`.] Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
 
 ## 1. What I claim was built (verify each against its commit)
 Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live check through the gateway -> commit.
@@ -72,6 +72,11 @@ Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor 
 9. Gateway `search_knowledge` returns whole chunk text (2 hits ~1100 tokens) - not compacted. `get_project_context` is a fixed heuristic query ("<project> architecture overview conventions decisions"), not a real project overview.
 10. Sestacon `get_document` is all-or-nothing under RBAC via the existing `isReadable`; vector (non-hybrid) store returns empty (404).
 
+11. [ADDED in Iteration 60, user decisions on the post-T4 review] Semantic code search moves into Dylext (vectors next to
+symbols; Sestacon only embeds via a stateless `/api/embed`) - the S4.11 Sestacon code corpus is retired (GAP-FIX-PLAN G11,
+G10 dropped). Sestacon vector mode becomes a setting of the hybrid store (G12 option D). The gateway attaches linked Sestacon
+knowledge to prepare/explain on demand (G16). The 3 repos were fast-forwarded to `main` (no squash).
+
 ## 5. My own doubts (where I expect you to find problems)
 - **Benchmark validity.** Arms are scripted, deterministic, no LLM; reasoning tokens excluded; the dylext arm gets the class name for free (single call) while the stock arm greps it - arguably fair, arguably favourable. "Truth" = files containing the class name as a word; wrong for classes referenced via an interface (LedgerService truth = 0 files, so `precision` 0.00 is meaningless; I report recall only). CI is a bootstrap over 10 tasks (n small). Task set chosen by me, from two repos I know. Windowed-read arm is my guess at a "strong" agent.
 - **Tests passing first time.** [ADDRESSED in Iterations 6-8, 12: mutation sweep 0.82 -> 1.00 on a 40-mutant sample; see 5b WATCH] Many spec tests passed on the first implementation run; I did not run mutation testing, so some may not disc riminate. Red-first was observed for most steps but NOT for S1.2b and S1.10 (implementation written in the same step), and the S1.8 spec was written after its tests.
@@ -84,6 +89,7 @@ Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor 
 - **Coverage gaps I know of:** no transitive impact; payload shape changes are not versioned (`contract_version` absent); the engine tools' old shapes untouched on purpose.
 
 ## 5b. Open problems register (current as of the latest iteration; consolidated from section 9)
+[UPDATED in Iteration 60: every OPEN/WATCH item below is planned in `docs/transformation/GAP-FIX-PLAN.md` (register G1-G37, use cases, tests, order); status changes are recorded there and here.]
 Status: OPEN = not fixed; ACCEPTED = known limitation by design; WATCH = fixed or argued but fragile. The iteration where it is
 explained is in brackets.
 
@@ -665,3 +671,12 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Live: sestacon repo corpus 866 symbols embedded in 31 s; `recall_code "where are cached chat answers invalidated when documents change"` -> `AnswerCache#invalidateAll()` first, all results verified (0 unverified); search_knowledge returns no code chunks.
 - Harness: rebuilding Sestacon wipes its data, so the specs were re-ingested (54/54).
 
+### Iteration 60 - post-T4 review, gap plan, merge to main, step 0
+- Review against code + a 35-call live MCP pass through the gateway -> `docs/transformation/GAP-FIX-PLAN.md` (37 gaps,
+  206 use cases, 35 steps); new findings F-054 (stale verify_symbols) and F-055 (tool schemas) recorded OPEN.
+- Merged: dylext/gateway/sestacon fast-forwarded to `main` locally; nothing pushed.
+- Step 0 measurements: M1 34 symbols/s end to end on rw-sec-certm (14,067 in 411 s; M3 gate at risk); M2 query/resolve
+  p95 47-57 ms through the gateway (limits feasible); M5 vector store == hybrid on the golden set (baseline stored in sestacon
+  2bfb021). Sestacon was rebuilt twice for M5 (data wiped) and the 53 specs re-ingested.
+- Bookkeeping: CATALOG gap-fix rows + DX19 obsolete, IMPLEMENTATION-PLAN T5 row + stale rows marked, `agents/tester/fallback`
+  helper (G33 part 1).

@@ -145,7 +145,7 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | S0.0 scaffolding | DONE | specs template, conventions, worked example. |
 | S0.1 harness | DONE | `e2e/bench.py` extends the existing e2e infra, 10 real tasks, token + call capture, result schema. |
 | S0.2 stock arm / S0.3 dylext arm | PARTIAL (emulated) | Arms are deterministic scripts (grep+read vs one `analyze_impact` call), not real LLM sessions. Measures discovery tokens and calls only; excludes LLM reasoning tokens. A real-agent run needs sessions that cannot be driven unattended here. |
-| S0.4 scoring + gate | [SUPERSEDED in Iteration 32 by S0.4b] PARTIAL, **gate not met** | vs the stronger windowed stock arm: tokens +15.9% (CI -32.9..54.1), calls +76.5% (CI 68.5..83.1), sufficiency 0.80. Gate needs >=20% tokens AND >=30% calls: calls pass, tokens miss by 4 points with a CI that spans zero. Stratified: +51.0% on tasks with >=3 referencing files, -36.8% on small ones. Human decision required (see status report). |
+| S0.4 scoring + gate | [UPDATED post-T4: current numbers in REVIEW-HANDOFF section 2 and 5b (S0.4b gate PASS, full overhead 0.199/0.18, latency Iteration 48); this row is historical] [SUPERSEDED in Iteration 32 by S0.4b] PARTIAL, **gate not met** | vs the stronger windowed stock arm: tokens +15.9% (CI -32.9..54.1), calls +76.5% (CI 68.5..83.1), sufficiency 0.80. Gate needs >=20% tokens AND >=30% calls: calls pass, tokens miss by 4 points with a CI that spans zero. Stratified: +51.0% on tasks with >=3 referencing files, -36.8% on small ones. Human decision required (see status report). |
 | S0.5 golden set | DONE | Java/Python/Go/TS fixtures, labels true by construction, P=R=1.00 everywhere. Limits: small and unambiguous (no overloads / homonyms); extend before treating 1.00 as a ceiling. |
 | S1.0 + S1.0b | DONE | lexical guard + real-path workspace resolution, symbol-by-name, revision check. `timeout_ms` and the global token ceiling are gateway-edge concerns (the gateway already enforces timeouts) and are not duplicated in core. |
 | S1.1 envelope | DONE | New tools return it. "Wrap one existing read" was intentionally NOT done: changing an existing tool's response shape would break `e2e/dev_activity.py`; the plan's own S1.13/S1.17 keep engine tools unchanged. |
@@ -154,16 +154,16 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | S1.3 (+S1.3b) | DONE | `revision_superseded` added after audit. |
 | S1.4 symbol_uri shim | DONE | additive; retired by S2.7. |
 | S1.5 orchestrator | DONE | |
-| S1.6 prepare_implementation_context | PARTIAL by design | rules-stub: review rules are an M1B capability, nothing to stub honestly. Sestacon enrichment is composed at the gateway (S1.9) because Dylext core must not call other services. |
+| S1.6 prepare_implementation_context | [UPDATED post-T4: rules section planned as GAP-FIX-PLAN G8] PARTIAL by design | rules-stub: review rules are an M1B capability, nothing to stub honestly. Sestacon enrichment is composed at the gateway (S1.9) because Dylext core must not call other services. |
 | S1.7 analyze_impact | DONE | |
 | S1.8 explain_symbol | DONE (code half) | linked docs come from the gateway's knowledge tools. |
 | S1.9 knowledge tools | DONE | gateway tools + a new Sestacon `GET /api/documents/{id}` (branch `feat/get-document`, all-or-nothing ACL). |
 | S1.10 ranking | DONE | structural distance is constant 1 until transitive traversal (T2). |
-| S1.11 budget/overhead | DONE, **overhead target not met** | budget fitting, compact rows, BUDGET_EXCEEDED done. Median metadata overhead 0.78 vs the 0.20 criterion: structural for signature-level rows. Decision required. |
+| S1.11 budget/overhead | [UPDATED post-T4: current numbers in REVIEW-HANDOFF section 2 and 5b (S0.4b gate PASS, full overhead 0.199/0.18, latency Iteration 48); this row is historical] DONE, **overhead target not met** | budget fitting, compact rows, BUDGET_EXCEEDED done. Median metadata overhead 0.78 vs the 0.20 criterion: structural for signature-level rows. Decision required. |
 | S1.12 metrics | DONE | `analysis_metrics`, `savings.analysis`. |
 | S1.13 gateway surface | DONE | workflow tools first, engine tools kept. |
 | S1.14 invariants | DONE | INV-05 (WF04/WF14), INV-06 (WF07), INV-03 (WF08), §23 hooks (SEC01). INV-07 (parser-unreachable honesty) is covered by the pre-existing `parserUnreachable` index result, not re-tested for workflows. |
-| S1.15 acceptance benchmark | PARTIAL | measured: warm p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms (<300 ms, after F-036); contract compliance covered by e2e (104 cases green); token/call gate and sufficiency >=80% need the S0.4 decision and a real-agent run; envelope overhead criterion not met (see S1.11). |
+| S1.15 acceptance benchmark | [UPDATED post-T4: current numbers in REVIEW-HANDOFF section 2 and 5b (S0.4b gate PASS, full overhead 0.199/0.18, latency Iteration 48); this row is historical] PARTIAL | measured: warm p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms (<300 ms, after F-036); contract compliance covered by e2e (104 cases green); token/call gate and sufficiency >=80% need the S0.4 decision and a real-agent run; envelope overhead criterion not met (see S1.11). |
 | S1.16 routing policy | DONE | `docs/AI-USAGE.md`, `AGENTS.md`, tester prompt. Smoke check is emulated (the driver is an LLM): `analyze_impact` chosen first on all 10 tasks. |
 | S1.17 harness migration | DONE | WF group on the workflow tools alongside the untouched engine-tool cases; tester prompt migrated. |
 | S2.1 Snapshot + SnapshotStore (shadow-written) | DONE | spec `specs/S2.1-snapshot-entity-and-store.md`; V11 `snapshots`; written on index and incremental sync; no reader uses it yet. Identity key `(repo, base_revision, worktree_fingerprint)` is in the contract; fingerprint computation is S2.2. Started on the user's go-ahead with the S0.4 gate still UNDECIDED (T2 is storage-only; it does not change the payloads the gate measures). |
@@ -181,3 +181,4 @@ Evidence lives in `specs/`, `e2e/` (WF + SEC cases, `bench.py`, `golden.py`) and
 | T2 defaults | DONE (user decision) | `snapshots.read=on` and `sync.worktree-overlay=true` are the defaults since Iteration 31; opt-out by env. |
 | T3 | DONE (Iteration 46) | S3.1 ports guard, S3.2 SQLite store (IT suite + parity on both stores), S3.3 quarantine/rebuild. |
 | T4 | DONE (Iteration 59) | S4.1-S4.11 done; open limits in REVIEW-HANDOFF 5b. |
+| T5 | IN PROGRESS | gap fixes from the post-T4 review: `docs/transformation/GAP-FIX-PLAN.md` (G1-G37, step 0 done). |

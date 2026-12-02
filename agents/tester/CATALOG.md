@@ -25,7 +25,7 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 | DX16 | `ledger` totals after a mixed session match the sum of served spans | done-finding(F-006,F-007) |
 | DX17 | repo with path containing spaces, unicode, or very deep nesting | todo |
 | DX18 | `git gc`, shallow-to-deep fetch, force-push upstream, orphan branch checkout | done-finding(F-020) |
-| DX19 | `answer` intent classification on ambiguous questions | todo |
+| DX19 | `answer` intent classification on ambiguous questions | obsolete (answer removed in the two-app split; G18) |
 | DX20 | tools after the repo directory is moved or deleted | todo |
 | DX21 | stdio stdout purity when launched with defaults | done-finding(F-001) |
 | DX22 | HTTP `/mcp`: notifications, batch arrays, wrong content type, huge body, concurrent calls | todo |
@@ -62,6 +62,23 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 | XS02 | roles passed through Dylext reach Sestacon; restricted doc not in `answer` for anon | todo |
 | XS03 | `answer` citations all pass `verify_claims` | done-finding(F-003) |
 | XS04 | ingest design docs about Dylext into Sestacon, then ask Dylext `explain` about itself: relevant and correct | todo |
+
+## Gap-fix regressions (docs/transformation/GAP-FIX-PLAN.md)
+Added before running (step 0, B2). Status flips to done-pass when the matching G-step lands.
+| ID | Scenario | Gap | Status |
+|---|---|---|---|
+| GF01 | rename + commit, `verify_symbols` as the FIRST call sees the new HEAD | G1 | todo |
+| GF02 | code change + unrelated test change -> `untested_change` still reports the method | G3 | todo |
+| GF03 | interface users (`via_interface`) and the same status in analyze/explain/prepare | G4 | todo |
+| GF04 | PR review with a never-synced base finds an un-updated caller by name | G9 | todo |
+| GF05 | renamed symbol is never returned by semantic search | G11 | todo |
+| SA30 | a doc linked to another repo's same-named type is not returned by resolve_context | G2 | todo |
+| SA31 | an oversized first section is truncated, not dropped | G7 | todo |
+| XS05 | prepare/explain through the gateway carry linkedKnowledge; Sestacon down -> knowledge_unavailable | G16 | todo |
+| BRK01-06 | handoff section-7 break attempts as asserted cases | G19 | todo |
+| SN01-04 | snapshot: restart with queued capture, DB outage during capture, prune under a reader, two instances | G35 | todo |
+| AT01-05 | text files indexed, find_files, read_file, search_text, all work repos indexed | G34 | todo |
+| RD01 | owner + reader instances on one store | G19 | todo |
 
 ## Agent tooling gaps
 Record every FALLBACK from `TOOL-LOG.md` here as `AT-nnn` with the missing capability.

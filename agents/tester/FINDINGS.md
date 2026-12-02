@@ -589,3 +589,15 @@ Root cause: ChangeSetService paired only the touched symbols of each side, and a
 member, so old `hot` was never touched and new `hot` had no partner. Fix: touched symbols pair against ALL symbols of the
 other side; span ties go to the deeper symbol. Test `ChangeSetFromSpecTest.reformattingAOneLineClassPairsBothSymbols...`
 (red first); e2e CS01.
+
+## F-054 verify_symbols / code_corpus answer from a stale index after a commit   [status: OPEN] [sev: H] [app: dylext]
+Scenario: live MCP pass (GAP-FIX-PLAN G1). Repro: index `tester-mcp-fx`; commit renaming `count()` -> `total()`; first call
+`verify_symbols([...#count(), ...#total()])` -> count exists=true, total exists=false, `revision` = old HEAD; after one
+`outline` both are correct. Root cause: `CodeCorpusService(DigestStore)` has no `FreshnessGate` (F-016/F-018 class).
+Fix plan: GAP-FIX-PLAN G1 / spec S5.1.
+
+## F-055 MCP tool schemas omit optional arguments and types   [status: OPEN] [sev: M] [app: dylext]
+Scenario: live MCP pass (GAP-FIX-PLAN G6). `tools/list`: 11 tools publish `properties: {}` (analyze_impact, explain_symbol,
+review_change, ...); prepare lacks `repo`, change_set lacks `mode`/`commit`; every declared arg is `string`. MCP clients build
+calls from `inputSchema`. Root cause: `McpDispatcher.tool(name, desc, requiredArgs...)` declares required args only.
+Fix plan: GAP-FIX-PLAN G6 / spec S5.6.

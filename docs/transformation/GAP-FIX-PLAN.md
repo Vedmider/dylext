@@ -934,6 +934,20 @@ fallback written into the spec only if M3 fails. Record every number in this fil
 | M4 | fallback if M3 fails | pick one: embed types + public methods only; lazy per-file embedding on first semantic query; dedicated embedder sidecar behind the same endpoint | only if M3 fails | adopted in spec S5.11b before phase b |
 | M5 | old vector-store quality baseline (G12) | `scripts/eval-live.py` golden set (21 pos / 11 neg) with `RETRIEVAL_MODE=vector`, then hybrid; save JSONL rows (needs a Sestacon restart + spec re-ingest; mind the 60 rpm ingest limit) | step 0 (must precede G12 step 4, which deletes the old store) | baseline for UC-G12.3 paired no-worse test |
 
+### Measurement results (step 0, measured on this machine, local tester stack)
+- M1: existing S4.11 pipeline on `rw-sec-certm`: 14,067 symbols embedded in 411 s = **34 symbols/s** end to end
+  (gateway pages `code_corpus`, Sestacon chunk ingest = embed + insert, transformers MiniLM on CPU). Extrapolated
+  100k symbols ~ 49 min. 15x below the M3 target (500/s); the M3 gate is a real risk, M4 fallbacks likely needed
+  unless raw `/api/embed` batching (no insert, no ACL/version bookkeeping) is much faster - M3 decides.
+- M2: through the gateway, 25 warm calls each: `/api/retrieve` with distinct queries (embeds one query + hybrid search)
+  p50 38 / p95 47 ms; lexical `search_symbols` p50 37 / p95 48 ms; `resolve_context` p50 39 / p95 57 ms. Client+HTTP
+  overhead dominates (~35 ms); query embedding is inside the noise (< ~10 ms). Limits kept: +50 ms semantic search
+  (UC-G11.15) and +150 ms knowledge attach (UC-G16.6) are both feasible.
+- M5: golden set (14 docs, 21 pos / 11 neg) `scripts/eval-live.py`: vector store ALL P 0.75 R 0.90 MRR 0.88 hit 0.90
+  abstention 1.00, p95 75 ms; hybrid identical (paired MRR delta +0.000, CI95 [0,0], 0/0/21; abstention +0.000).
+  Baseline rows stored in sestacon `src/test/resources/eval/baselines/vector-store-m5.jsonl` (used by UC-G12.3).
+  Both miss the same 2 paraphrase cases.
+
 ## Part C. Execution order
 
 Decisions recorded (user, post-T4 review): G10 dropped; G11 = semantic code search in Dylext with Sestacon as a stateless
@@ -941,7 +955,7 @@ embedder; G12 = option D (vector mode as a hybrid-store setting); G16 = gateway 
 
 | Step | Gap | Repo | Effort | Spec | Regression case |
 |---|---|---|---|---|---|
-| 0 | Measurements M1, M2, M5 | gateway + sestacon | S | - | numbers recorded here |
+| 0 | Measurements M1, M2, M5 (DONE, results above) + bookkeeping B1-B6 + G33 helper | gateway + sestacon | S | - | numbers recorded here |
 | 1 | G1 stale verify/corpus | dylext | S | S5.1 | GF01 |
 | 2 | G2 link matching | sestacon | S | S5.2 | SA30 |
 | 3 | G3 untested_change + TestPaths | dylext | S | S5.3 | GF02 |

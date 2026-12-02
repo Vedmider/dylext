@@ -48,3 +48,4 @@ VERIFY | S4.8 live rename -> outbox -> relay -> resolve_context | index_events/r
 VERIFY | S4.9 api-key mode live on a second gateway :18071 | curl (gateway auth is HTTP-level, no app tool) | n/a | curl
 VERIFY | S4.10 reader instance :18091 on the shared tester PG | sync/analyze_impact via DX_PORT=18091 | n/a | psql repo_state.git_cursor
 VERIFY | S4.11 live recall on sestacon (866 symbols embedded in 31 s) | index_code_recall/recall_code/search_knowledge | n/a | none
+FALLBACK | time eval/probe runs + read sestacon scripts for M1/M2/M5 | dx index_code_recall/tools | measurement needs wall-clock and script options (non-indexed python/sh) | bash time + grep scripts | 2026-12-02T18:44:22Z
