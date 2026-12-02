@@ -144,6 +144,37 @@ Added since Iteration 33 (status as of Iteration 47; source in brackets)
 - WATCH results ordering is now Java-sorted (collation-independent); tie order on Postgres changed in Iteration 45 [45].
 - OPEN merge/PR strategy now covers 3 repos plus the T3 SQLite work; nothing pushed [baseline].
 
+T4 review pipeline and knowledge (S4.1-S4.8; added Iteration 57 on user request "put all limits and gaps into handoff"; source iteration in brackets)
+ChangeSet / review (dylext)
+- OPEN `change_set` has no `snapshot_id` (always null) [49].
+- OPEN a container type is `body_changed` whenever one of its own lines changes (its text includes its members) [49].
+- OPEN `renamed` is detected only when the text is identical apart from the name; a rename + edit is removed + added [49].
+- OPEN ChangeSets are not persisted on their own (only inside a review analysis) [49].
+- OPEN graph rules (`callers_not_updated`, `untested_change`) need a snapshot of the base revision; snapshots exist only for synced commits and are pruned, so commit-mode review of older commits and almost every PR review report `unable_to_evaluate` (live: dylext 8367fd6, 293e3af..HEAD) [50, 53].
+- OPEN no name-based fallback finds un-updated callers when the base graph is missing [50].
+- OPEN `untested_change` is coarse: any test file anywhere in the change satisfies it (live: 311-file PR passed it) [50, 53].
+- OPEN review rules do not consider `via_interface` callers [50].
+- OPEN review workflows are not recorded in `analysis_metrics` [50].
+- OPEN rule files ignored by git are not discovered; `forbid` checks single added lines only (no multi-line patterns); rule text cut at 300 chars; linked rule docs are checked for existence but not inlined; conflict detection only for explicit ids [51].
+- OPEN no local repo has rule files, so S4.3 was exercised only with fixtures (checked top-level REVIEW.md, .github instructions, review headings in AGENTS.md/CLAUDE.md under /local/IdeaProjects) [51].
+- OPEN diagnostics: one configured analyzer only; analyzer stderr discarded (reason = exit code); SARIF `suppressions`/`baselineState` ignored; the SARIF cache is in-process (lost on restart), keyed by changesetId only (an analyzer config change does not bust it); the command runs with the server's environment and privileges (trusted config only) [52].
+- OPEN no SARIF analyzer (semgrep/reviewdog/spotbugs) is installed on this machine; extended mode was tested only with fixture shell commands [52].
+- OPEN PR review: strictly-additive head rules are only surfaced in `proposedPolicyChanges`, never evaluated; no remote PR metadata (GitHub/Gerrit) [53].
+Knowledge (sestacon + gateway)
+- OPEN resolveContext: a single section larger than the budget is omitted, not truncated (a small budget can return nothing); links are per document, not per section; Dylext workflows do not call resolve_context (the agent composes it) [54].
+- OPEN vector retrieval mode (`PgVectorDocumentStore`) has no link lookup, no approval filter and no lifecycle - all of S4.6/S4.7/S4.8 is hybrid-mode only [54, 55].
+- OPEN `POST /api/documents/{id}/working` answers 409 for an id the caller cannot read (ids are global: an existence signal) [55].
+- OPEN promotion does not refresh the version store's section hashes (the next identical re-ingest is treated as changed once); no history of transitions (who/when) [55].
+- OPEN relay cursor = one global max(seq) over all inbox events; two Dylext instances (or a synthetic event with a high seq) would make the relay skip events - probes must post seq 0 [56].
+- OPEN bare simple-name links match renames/removals of that name in any repo (heuristic) [56].
+- OPEN the `indexer` role (and all Sestacon RBAC) is a self-asserted `X-Roles` header until S4.9 api-key mode is enabled [56].
+- OPEN a snapshot gap clears on the next continuous event, but the missed changes are never re-applied; staleness resets only when changed content is re-ingested; dirty snapshots never emit events (by design) [56].
+Verification gaps
+- WATCH tests written together with their code and never seen red at runtime: `ReviewChangeFromSpecIT` rule cases (2, compile-red only), `DiagnosticsFromSpecIT`, `DiagnosticsTimeoutFromSpecIT`, `GitDiffFromSpecTest`/`ChangeSetFromSpecTest` initial 13 (a seeded mutation was caught), `ReviewPullRequestFromSpecIT` (mutation caught), `LifecycleE2EIT` (mutation caught), `IndexEventsFromSpecIT` (mutation caught) [49-56].
+- WATCH F-050 bounded freshness wait: the 60 s live case was not reproduced; covered by unit fault injection only [48].
+- WATCH the bench was not re-run during T4 (blast-radius content unchanged); latency last measured in Iteration 48 [48].
+- WATCH a probe run right after bulk re-ingesting the specs hits the 60 rpm ingest bucket (429 -> false GAPs); re-run after the window [54].
+
 Corrections of my own earlier claims (read these first; they show where my reporting was wrong)
 - [2]->[3] F-037 was not a product gap; the "fix" was a measurement change.
 - [6/8]->[12] three mutation survivors I called "equivalent" were real test gaps.
