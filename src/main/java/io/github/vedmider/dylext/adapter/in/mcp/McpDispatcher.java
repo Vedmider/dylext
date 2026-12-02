@@ -218,6 +218,11 @@ public class McpDispatcher {
                 + "deadline - a slow one returns partial + extended_analyzer_timeout and is cached for the next call. "
                 + "Evidence via get_evidence. "
                 + "Give repo OR workspacePath; mode, commit, limit as change_set (limit = findings shown)."));
+        tools.add(tool("review_pull_request",
+                "Review a pull request as one cumulative change merge-base(baseRef, headRef)..headRef (headRef "
+                + "default HEAD), with the same rules, findings[], checkedRules[], sarif and executionMode as "
+                + "review_change. Review rules are read ONLY from baseRef (trusted policy): rule edits made by the PR "
+                + "are listed under proposedPolicyChanges (added|removed|modified) and not applied.", "baseRef"));
         tools.add(tool("index", "Index a repo's Java source into static context.", "repo", "root"));
         tools.add(tool("sync", "Refresh a repo's index.", "repo", "root"));
         tools.add(tool("verify_claims",
@@ -342,6 +347,11 @@ public class McpDispatcher {
                             args.path("workspacePath").asText(null)), args.path("mode").asText(null),
                     args.path("commit").asText(null), parseFindings(args), stringList(args, "checkedRules"),
                     sarifOf(args), executionMode(args), args.path("limit").asInt(0)));
+            case "review_pull_request" -> reviewChange.review(new io.github.vedmider.dylext.domain.port.in
+                    .ReviewChangeUseCase.Request(resolver.resolveRepo(args.path("repo").asText(null),
+                            args.path("workspacePath").asText(null)), null, null, parseFindings(args),
+                    stringList(args, "checkedRules"), sarifOf(args), executionMode(args), args.path("limit").asInt(0),
+                    req(args, "baseRef"), args.path("headRef").asText(null)));
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));

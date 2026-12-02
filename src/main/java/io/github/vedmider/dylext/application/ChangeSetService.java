@@ -39,8 +39,7 @@ public class ChangeSetService implements ChangeSetUseCase {
 
     @Override
     public ChangeSet build(String repo, String mode, String commit) {
-        String root = store.repoRoot(repo).orElseThrow(() -> new NoSuchElementException(
-                "repo not indexed: " + repo + " - call index {repo, root} first"));
+        String root = rootOf(repo);
         String m = mode == null || mode.isBlank() ? ChangeSet.WORKING_TREE : mode;
         String base;
         String head;
@@ -60,6 +59,34 @@ public class ChangeSetService implements ChangeSetUseCase {
             default -> throw new IllegalArgumentException("mode must be commit or working_tree, was: " + m);
         }
 
+        return assemble(repo, root, m, base, head);
+    }
+
+    @Override
+    public ChangeSet buildPullRequest(String repo, String baseRef, String headRef) {
+        String root = rootOf(repo);
+        if (baseRef == null || baseRef.isBlank()) {
+            throw new IllegalArgumentException("missing required argument: baseRef");
+        }
+        String h = headRef == null || headRef.isBlank() ? "HEAD" : headRef;
+        String baseSha = vcs.resolve(root, baseRef);
+        String headSha = vcs.resolve(root, h);
+        if (baseSha == null || headSha == null) {
+            throw new IllegalArgumentException("ref does not resolve: " + (baseSha == null ? baseRef : h));
+        }
+        String mb = vcs.mergeBase(root, baseSha, headSha);
+        if (mb == null) {
+            throw new IllegalArgumentException("no common ancestor of " + baseRef + " and " + h);
+        }
+        return assemble(repo, root, ChangeSet.PR_CUMULATIVE, mb, headSha);
+    }
+
+    private String rootOf(String repo) {
+        return store.repoRoot(repo).orElseThrow(() -> new NoSuchElementException(
+                "repo not indexed: " + repo + " - call index {repo, root} first"));
+    }
+
+    private ChangeSet assemble(String repo, String root, String m, String base, String head) {
         List<FileDiff> diffs = vcs.diff(root, base, head);
         StringBuilder identity = new StringBuilder(repo).append('|').append(m).append('|').append(base)
                 .append('|').append(head);

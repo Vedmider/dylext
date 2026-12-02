@@ -2132,6 +2132,25 @@ def rv03(ctx, c):
     c.expect(not bad.ok and bad.code == -32602, "invalid sarif not rejected: %s" % show(bad))
 
 
+@case("RV04", "review_pull_request enforces base rules and only proposes the PR's rule edits (S4.5)", "H",
+      "a rule deleted by the PR still fires; the rule it adds is listed as added and not applied")
+def rv04(ctx, c):
+    name, r = _callers_repo(ctx, "rv04", 1)
+    r.write("REVIEW.md", "- [NO-PRINT] no prints. forbid: `System\\.out`\n")
+    r.commit("rules")
+    r.git("branch", "-M", "main")
+    r.git("checkout", "-q", "-b", "feature")
+    r.write("REVIEW.md", "- [NEW-1] new. forbid: `System`\n")
+    r.write("Target.java", "package p;\npublic class Target { public void hot(){\n System.out.println(1);\n} }\n")
+    r.commit("feature")
+    got = ctx.m.call("review_pull_request", {"repo": name, "baseRef": "main", "headRef": "feature"})
+    p = got.data.get("payload", {}) if got.ok else {}
+    rules = [f["ruleId"] for f in p.get("findings", [])]
+    c.expect("NO-PRINT" in rules and "NEW-1" not in rules, "base policy not enforced: %s" % show(got))
+    changes = sorted((x["ruleId"], x["change"]) for x in p.get("proposedPolicyChanges", []))
+    c.expect(changes == [("NEW-1", "added"), ("NO-PRINT", "removed")], "proposed: %s" % changes)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

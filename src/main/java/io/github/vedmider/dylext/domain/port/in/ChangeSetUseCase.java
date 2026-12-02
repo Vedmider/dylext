@@ -7,4 +7,7 @@ public interface ChangeSetUseCase {
 
     /** {@code mode} commit | working_tree (null = working_tree); {@code commit} defaults to HEAD. */
     ChangeSet build(String repo, String mode, String commit);
+
+    /** Cumulative PR change: merge-base(baseRef, headRef)..headRef; {@code headRef} defaults to HEAD (S4.5). */
+    ChangeSet buildPullRequest(String repo, String baseRef, String headRef);
 }

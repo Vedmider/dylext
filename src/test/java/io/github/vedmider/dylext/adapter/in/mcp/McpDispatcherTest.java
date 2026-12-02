@@ -223,6 +223,32 @@ class McpDispatcherTest {
     }
 
     @Test
+    void reviewPullRequestIsAdvertisedAndPassesTheRefs() throws Exception {
+        when(resolverUc.resolveRepo("r", null)).thenReturn("r");
+        when(reviewUc.review(any(io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.Request.class))).thenReturn(
+                io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder().repoId("r").repoRevision("abc")
+                        .status(io.github.vedmider.dylext.domain.analysis.AnalysisStatus.COMPLETE)
+                        .payload(java.util.Map.of()).build());
+
+        assertThat(handle("{\"jsonrpc\":\"2.0\",\"id\":71,\"method\":\"tools/list\"}").toString())
+                .contains("review_pull_request");
+        handle("""
+                {"jsonrpc":"2.0","id":72,"method":"tools/call","params":{"name":"review_pull_request","arguments":
+                 {"repo":"r","baseRef":"main","headRef":"feature"}}}""");
+        JsonNode missing = handle("""
+                {"jsonrpc":"2.0","id":73,"method":"tools/call","params":{"name":"review_pull_request","arguments":
+                 {"repo":"r"}}}""");
+
+        org.mockito.ArgumentCaptor<io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.Request> got =
+                org.mockito.ArgumentCaptor.forClass(io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.Request.class);
+        org.mockito.Mockito.verify(reviewUc).review(got.capture());
+        assertThat(got.getValue().baseRef()).isEqualTo("main");
+        assertThat(got.getValue().headRef()).isEqualTo("feature");
+        assertThat(got.getValue().pullRequest()).isTrue();
+        assertThat(missing.path("error").path("code").asInt()).isEqualTo(-32602);
+    }
+
+    @Test
     void analyzeImpactIsAdvertisedAndRoutesSymbolIdAndLimit() throws Exception {
         when(analyzeUc.analyze("r:a.java:A#m()", 5, 0,
                 io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT)).thenReturn(

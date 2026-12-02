@@ -55,6 +55,11 @@ public class ReviewRuleResolver {
         return out;
     }
 
+    /** True for a file this resolver reads rules from. */
+    public static boolean isRuleFile(String path) {
+        return path != null && kindOf(path) != null;
+    }
+
     private static Kind kindOf(String path) {
         String name = path.substring(path.lastIndexOf('/') + 1);
         if (name.equals("REVIEW.md")) {

@@ -17,6 +17,7 @@ public record ChangeSet(
 
     public static final String COMMIT = "commit";
     public static final String WORKING_TREE = "working_tree";
+    public static final String PR_CUMULATIVE = "pr_cumulative";
 
     public ChangeSet {
         changedFiles = List.copyOf(changedFiles);

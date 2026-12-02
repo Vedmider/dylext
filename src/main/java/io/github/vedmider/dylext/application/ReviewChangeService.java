@@ -50,6 +50,7 @@ import org.springframework.stereotype.Service;
 public class ReviewChangeService implements ReviewChangeUseCase {
 
     static final String WORKFLOW = "review_change";
+    static final String PR_WORKFLOW = "review_pull_request";
     static final String CALLERS_RULE = "dylext.callers_not_updated";
     static final String UNTESTED_RULE = "dylext.untested_change";
     private static final int DEFAULT_LIMIT = 20;
@@ -109,7 +110,12 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         List<Finding> candidates = request.findings();
         List<String> checkedRules = request.checkedRules();
         int limit = request.limit();
-        ChangeSet cs = changeSets.build(repo, request.mode(), request.commit());
+        ChangeSet cs = request.pullRequest()
+                ? changeSets.buildPullRequest(repo, request.baseRef(), request.headRef())
+                : changeSets.build(repo, request.mode(), request.commit());
+        String workflow = request.pullRequest() ? PR_WORKFLOW : WORKFLOW;
+        String root = digests.repoRoot(repo).orElse(null);
+        String rulesRevision = request.pullRequest() ? vcs.resolve(root, request.baseRef()) : cs.headRevision();
         Optional<Base> base = baseGraph(repo, cs.baseRevision());
         String revision = cs.headRevision() != null ? cs.headRevision()
                 : cs.baseRevision() != null ? cs.baseRevision() : EpochRef.UNINDEXED;
@@ -138,7 +144,9 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         Set<String> reported = new LinkedHashSet<>(checkedRules == null ? List.of() : checkedRules);
         submitted.forEach(c -> reported.add(c.ruleId()));
         List<ReviewChangePayload.RuleView> handOff = new ArrayList<>();
-        Map<String, RuleCoverage> repoRules = repoRules(repo, cs, reported, raw, handOff);
+        Map<String, RuleCoverage> repoRules = repoRules(repo, cs, rulesRevision, reported, raw, handOff);
+        List<ReviewChangePayload.PolicyChange> proposed = request.pullRequest()
+                ? proposedPolicy(root, cs, rulesRevision) : List.of();
         raw.addAll(submitted);
         Map<String, RuleCoverage> tools = new LinkedHashMap<>();
         List<Limitation> limitations = new ArrayList<>();
@@ -207,7 +215,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 : List.of();
         ReviewChangePayload payload = new ReviewChangePayload(cs.changesetId(), cs.mode(), cs.baseRevision(),
                 cs.headRevision(), cs.changedFiles().size(), cs.affectedSymbolIds().size(), shown, rejected, handOff,
-                coverage);
+                coverage, proposed);
         AnalysisEnvelope draft = AnalysisEnvelope.builder().analysisId(UuidV7.generate().toString()).repoId(repo)
                 .repoRevision(revision)
                 .status(unable || unreachable || !omitted.isEmpty() ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE)
@@ -216,19 +224,19 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         AnalysisEnvelope result = AnalysisEnvelope.builder().analysisId(draft.analysisId()).repoId(repo)
                 .repoRevision(revision).status(draft.status()).payload(payload).tokensUsed(used)
                 .omitted(omitted).limitations(limitations).build();
-        persister.persist(new AnalysisResult(result.analysisId(), repo, revision, WORKFLOW, 0, used, omitted,
+        persister.persist(new AnalysisResult(result.analysisId(), repo, revision, workflow, 0, used, omitted,
                 limitations, Instant.now().plus(ttl), persisted));
-        workflowLedger.record(WORKFLOW, repo, used, persisted.stream()
+        workflowLedger.record(workflow, repo, used, persisted.stream()
                 .filter(e -> e.category() == EvidenceCategory.CALLER).toList());
         return result;
     }
 
     /** Coverage (counts filled later) per repo rule; checkable hits go to {@code raw}, prose to {@code handOff}. */
-    private Map<String, RuleCoverage> repoRules(String repo, ChangeSet cs, Set<String> reported, List<Finding> raw,
-                                                List<ReviewChangePayload.RuleView> handOff) {
+    private Map<String, RuleCoverage> repoRules(String repo, ChangeSet cs, String rulesRevision, Set<String> reported,
+                                                List<Finding> raw, List<ReviewChangePayload.RuleView> handOff) {
         String root = digests.repoRoot(repo).orElse(null);
         List<io.github.vedmider.dylext.domain.model.ReviewRule> all = root == null ? List.of()
-                : rules.discover(root, cs.headRevision());
+                : rules.discover(root, rulesRevision);
         List<String> changed = cs.changedFiles().stream()
                 .map(f -> f.newPath() != null ? f.newPath() : f.oldPath()).toList();
         Map<String, List<io.github.vedmider.dylext.domain.model.ReviewRule>> byId = new LinkedHashMap<>();
@@ -278,6 +286,46 @@ public class ReviewChangeService implements ReviewChangeUseCase {
             out.put(e.getKey(), new RuleCoverage(e.getKey(), status, reason, 0));
         }
         return out;
+    }
+
+    /** Rules the PR adds, removes or modifies relative to the trusted base; none when no rule file changed. */
+    private List<ReviewChangePayload.PolicyChange> proposedPolicy(String root, ChangeSet cs, String baseRev) {
+        boolean touched = cs.changedFiles().stream().anyMatch(f -> ReviewRuleResolver.isRuleFile(f.newPath())
+                || ReviewRuleResolver.isRuleFile(f.oldPath()));
+        if (!touched || root == null) {
+            return List.of();
+        }
+        Map<String, io.github.vedmider.dylext.domain.model.ReviewRule> base = byId(rules.discover(root, baseRev));
+        Map<String, io.github.vedmider.dylext.domain.model.ReviewRule> head =
+                byId(rules.discover(root, cs.headRevision()));
+        List<ReviewChangePayload.PolicyChange> out = new ArrayList<>();
+        head.forEach((id, h) -> {
+            io.github.vedmider.dylext.domain.model.ReviewRule b = base.get(id);
+            if (b == null) {
+                out.add(new ReviewChangePayload.PolicyChange(id, h.source(), "added", h.text()));
+            } else if (!sameRule(b, h)) {
+                out.add(new ReviewChangePayload.PolicyChange(id, h.source(), "modified", h.text()));
+            }
+        });
+        base.forEach((id, b) -> {
+            if (!head.containsKey(id)) {
+                out.add(new ReviewChangePayload.PolicyChange(id, b.source(), "removed", b.text()));
+            }
+        });
+        return out;
+    }
+
+    private static Map<String, io.github.vedmider.dylext.domain.model.ReviewRule> byId(
+            List<io.github.vedmider.dylext.domain.model.ReviewRule> list) {
+        Map<String, io.github.vedmider.dylext.domain.model.ReviewRule> m = new LinkedHashMap<>();
+        list.forEach(r -> m.merge(r.ruleId(), r, (a, b) -> a.specificity() >= b.specificity() ? a : b));
+        return m;
+    }
+
+    private static boolean sameRule(io.github.vedmider.dylext.domain.model.ReviewRule a,
+                                    io.github.vedmider.dylext.domain.model.ReviewRule b) {
+        return a.text().equals(b.text()) && Objects.equals(a.scopeDir(), b.scopeDir()) && a.globs().equals(b.globs())
+                && Objects.equals(a.forbid(), b.forbid()) && a.severity().equals(b.severity());
     }
 
     private List<Finding> forbidden(String root, ChangeSet cs, io.github.vedmider.dylext.domain.model.ReviewRule rule,

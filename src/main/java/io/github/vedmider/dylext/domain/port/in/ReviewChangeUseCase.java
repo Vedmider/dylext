@@ -17,8 +17,20 @@ public interface ReviewChangeUseCase {
 
     AnalysisEnvelope review(Request request);
 
-    /** {@code sarif} = an inline SARIF 2.1.0 log; {@code extended} also runs the configured analyzer (S4.4). */
+    /**
+     * {@code sarif} = an inline SARIF 2.1.0 log; {@code extended} also runs the configured analyzer (S4.4);
+     * a non-null {@code baseRef} makes it a pull-request review of merge-base..headRef (S4.5).
+     */
     record Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
-                   String sarif, boolean extended, int limit) {
+                   String sarif, boolean extended, int limit, String baseRef, String headRef) {
+
+        public Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
+                       String sarif, boolean extended, int limit) {
+            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, null, null);
+        }
+
+        public boolean pullRequest() {
+            return baseRef != null && !baseRef.isBlank();
+        }
     }
 }

@@ -54,6 +54,9 @@ public interface VcsClient {
     /** Files (relative to {@code root}) in the tree of {@code revision}; null = {@link #listWorkingFiles}. */
     List<String> listFiles(String root, String revision);
 
+    /** Best common ancestor of two commits, or null when they share none. */
+    String mergeBase(String root, String a, String b);
+
     /** First-parent sha of a commit, or null for a root commit. */
     String firstParent(String root, String commit);
 

@@ -456,6 +456,22 @@ public class JGitClient implements VcsClient {
     }
 
     @Override
+    public String mergeBase(String root, String a, String b) {
+        try (Located l = locate(root); RevWalk rw = l == null ? null : new RevWalk(l.repo())) {
+            if (l == null) {
+                return null;
+            }
+            rw.setRevFilter(org.eclipse.jgit.revwalk.filter.RevFilter.MERGE_BASE);
+            rw.markStart(rw.parseCommit(l.repo().resolve(a + "^{commit}")));
+            rw.markStart(rw.parseCommit(l.repo().resolve(b + "^{commit}")));
+            RevCommit mb = rw.next();
+            return mb == null ? null : mb.getName();
+        } catch (Exception e) {
+            throw new UncheckedIOException(new IOException("git merge-base " + a + " " + b + " on " + root, e));
+        }
+    }
+
+    @Override
     public String firstParent(String root, String commit) {
         try (Located l = locate(root); RevWalk rw = l == null ? null : new RevWalk(l.repo())) {
             if (l == null) {
