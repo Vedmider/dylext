@@ -410,6 +410,34 @@ def sa28():
         saved, before, pcode, sup, after, again)
 
 
+@case("SA29", "H", "a rename event re-binds a doc link and marks it potentially_stale; repeats are no-ops (S4.8)")
+def sa29():
+    word = uniq("evrb")
+    repo = "probe-%s" % word
+    old, new = "%s:A.java:A#%sOld()" % (repo, word), "%s:A.java:A#%sNew()" % (repo, word)
+    doc = "%s.md" % word
+    ingest(doc, "# Doc\nAbout %s.\n" % word, extra=[("symbols", old)])
+    js = {"Content-Type": "application/json", "X-Roles": "indexer"}
+
+    def ev(seq, eid, snap, prev, renamed=None):
+        return json.dumps({"seq": seq, "eventId": eid, "type": "repo.index.updated", "repoId": repo,
+                           "snapshotId": snap, "previousSnapshotId": prev, "revision": "r" + snap,
+                           "renamed": renamed or []}).encode()
+    http("POST", "/api/events", ev(0, word + "-1", "s1", None), js)   # seq 0: never moves the relay cursor
+    body = ev(0, word + "-2", "s2", "s1", [{"from": old, "to": new}])
+    c1, b1 = http("POST", "/api/events", body, js)
+    c2, b2 = http("POST", "/api/events", body, js)
+    noauth, _ = http("POST", "/api/events", body, {"Content-Type": "application/json"})
+    q = {"Content-Type": "application/json"}
+    code, rb = http("POST", "/api/context/resolve", json.dumps({"repoId": repo, "targetSymbols": [new]}).encode(), q)
+    secs = json.loads(rb).get("sections", []) if code == 200 else []
+    http("DELETE", "/api/documents/%s" % doc)
+    st = [(s.get("docId"), s.get("stalenessStatus")) for s in secs]
+    ok = (c1 == 200 and json.loads(b1).get("status") == "processed" and json.loads(b2).get("status") == "duplicate"
+          and noauth == 403 and st == [(doc, "potentially_stale")])
+    return ok, "first=%s repeat=%s noauth=%s sections=%s" % (c1, (json.loads(b2) if c2 == 200 else c2), noauth, st)
+
+
 def main():
     global BASE
     ap = argparse.ArgumentParser()

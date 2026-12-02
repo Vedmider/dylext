@@ -2151,6 +2151,25 @@ def rv04(ctx, c):
     c.expect(changes == [("NEW-1", "added"), ("NO-PRINT", "removed")], "proposed: %s" % changes)
 
 
+@case("EV01", "a rename commit appends a repo.index.updated event with the rename to the outbox (S4.8)", "H",
+      "index_events lists the repo's event with renamed [{from: ...#hot(), to: ...#warm()}]")
+def ev01(ctx, c):
+    name, r = _callers_repo(ctx, "ev01", 1)
+    r.write("Target.java", "package p;\npublic class Target { public void warm(){} }\n")
+    r.commit("rename")
+    ctx.m.call("sync", {"repo": name, "root": r.path})
+    renamed = []
+    for _ in range(20):
+        got = ctx.m.call("index_events", {"after": 0, "limit": 500})
+        evs = [e for e in got.data.get("events", []) if e.get("repoId") == name] if got.ok else []
+        renamed = [x for e in evs for x in e.get("renamed", [])]
+        if renamed:
+            break
+        time.sleep(0.5)   # snapshot publish (and so the event) may be asynchronous
+    c.expect(any(x["from"].endswith("#hot()") and x["to"].endswith("#warm()") for x in renamed),
+             "no rename event: %s" % renamed)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")
