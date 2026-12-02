@@ -54,6 +54,12 @@ class PrepareImplementationContextFromSpecTest {
 
     @BeforeEach
     void setup() {
+        org.mockito.Mockito.lenient().when(impact.workflowImpact(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(i -> i.getArgument(2) == null ? impact.impactOf(i.getArgument(0), i.getArgument(1))
+                        : impact.impactOf(i.getArgument(0), i.getArgument(1), i.getArgument(2)));
+        org.mockito.Mockito.lenient().when(retrieve.evidenceDigests(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(i -> RetrieveUseCase.eachDigest(retrieve, i.getArgument(0)));
         when(catalog.epochFor("r")).thenReturn(EpochRef.committed("r", "abc123"));
         service = new PrepareImplementationContextService(retrieve, impact, catalog, store, tokenizer,
                 orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000);

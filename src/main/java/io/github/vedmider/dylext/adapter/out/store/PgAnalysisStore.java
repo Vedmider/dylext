@@ -44,18 +44,19 @@ public class PgAnalysisStore implements AnalysisStore {
                 r.analysisId(), r.repoId(), r.repoRevision(), r.workflow(), r.tokenBudget(),
                 r.tokensUsed(), writeOmitted(r.omitted()), writeLimitations(r.limitations()),
                 Timestamp.from(r.expiresAt()));
+        List<Object[]> rows = new java.util.ArrayList<>();
         int seq = 0;
         for (Evidence e : r.evidence()) {
-            jdbc.update("""
-                    INSERT INTO evidence_items
-                        (analysis_id, evidence_id, seq, category, subject_uri, repo_path, start_line,
-                         end_line, revision, source_provider, freshness, content, token_cost, included_initial)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    """,
-                    r.analysisId(), e.evidenceId(), seq++, e.category().wire(), e.subjectUri(),
+            rows.add(new Object[]{r.analysisId(), e.evidenceId(), seq++, e.category().wire(), e.subjectUri(),
                     e.repoPath(), e.startLine(), e.endLine(), e.revision(), e.sourceProvider(),
-                    e.freshness().wire(), e.content(), e.tokenCost(), e.includedInInitialResponse());
+                    e.freshness().wire(), e.content(), e.tokenCost(), e.includedInInitialResponse()});
         }
+        jdbc.batchUpdate("""
+                INSERT INTO evidence_items
+                    (analysis_id, evidence_id, seq, category, subject_uri, repo_path, start_line,
+                     end_line, revision, source_provider, freshness, content, token_cost, included_initial)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """, rows);
     }
 
     @Override

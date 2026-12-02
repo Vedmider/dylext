@@ -66,6 +66,12 @@ public interface SnapshotStore {
     /** Distinct sources of the snapshot's edges resolved to {@code symbolId}, byte-ordered. */
     List<String> callersOf(String snapshotId, String symbolId);
 
+    /** Bulk callers/tests/ambiguity/certainties for many targets in one snapshot (F-046). */
+    default GraphReader.Incoming incoming(String snapshotId, List<String> symbolIds) {
+        return GraphReader.Incoming.each(symbolIds, id -> callersOf(snapshotId, id), id -> testsFor(snapshotId, id),
+                id -> hasAmbiguousCallers(snapshotId, id), id -> incomingCertainties(snapshotId, id));
+    }
+
     void recordParity(ParityResult result);
 
     /** As {@link #captureIncremental(String, java.util.Collection)} against an explicit READY parent (null: full). */

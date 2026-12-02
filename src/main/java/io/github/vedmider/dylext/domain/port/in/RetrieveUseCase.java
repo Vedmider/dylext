@@ -28,6 +28,20 @@ public interface RetrieveUseCase {
     /** Full digest (skeleton + optional summary) for one symbol. */
     Digest getDigest(String symbolId);
 
+    /**
+     * Digests backing workflow evidence rows, in {@code symbolIds} order. Not recorded to the ledger (rows are
+     * persisted evidence, not served digests); an unknown id fails the whole call like {@link #getDigest}.
+     */
+    default java.util.Map<String, Digest> evidenceDigests(List<String> symbolIds) {
+        return eachDigest(this, symbolIds);
+    }
+
+    static java.util.Map<String, Digest> eachDigest(RetrieveUseCase retrieve, List<String> symbolIds) {
+        java.util.Map<String, Digest> out = new java.util.LinkedHashMap<>();
+        symbolIds.forEach(id -> out.put(id, retrieve.getDigest(id)));
+        return out;
+    }
+
     /** Raw source span for exactly one symbol, read from disk by its stored line range. */
     ExpandedSpan expand(String symbolId);
 

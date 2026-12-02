@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 368 unit + 174 IT green, ~2 min (iteration 36; per-method DB isolation; was ~4 min before iteration 35).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 371 unit + 175 IT green, ~2 min (iteration 37).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -50,7 +50,7 @@ Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor 
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
 - golden set (NOT re-run after T1): `python3 e2e/golden.py` -> P=R=1.00 for Java/Python/Go/TS (`e2e/golden-baseline.json`).
-- latency (30 warm calls, via gateway, 6-core dev box; measured in T1, NOT re-run after T2): p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms.
+- [CORRECTED in Iteration 37: re-run with `python3 e2e/latency.py`; after S2.12 analyze was 603 ms, after F-046 ~250 ms, explain ~170 ms, prepare ~40 ms] - latency (30 warm calls, via gateway, 6-core dev box; measured in T1, NOT re-run after T2): p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms.
 - Overhead KPI: `analysis_metrics` showed median 0.78 vs the 0.20 target, **from a single analysis (n=1)**. Not a robust estimate.
 
 ## 3. Findings I made while working (check the fixes are real)
@@ -444,4 +444,13 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - `SharedPostgresCleanupIT`: random method order, a 3x repeated probe asserting an empty DB at start and inserting a row, plus the truncate check.
 - Verified: 3 consecutive `mvn verify` green (368 unit + 174 IT), 0 isolation failures, 0 Hikari WARNs. Cost: ~1 -> ~2 min, because every test method now gets a fresh context (the price of order independence).
 - Doubt: a test that relied on data from a previous method in the same class would now fail loudly; none did. Background work started by a test is stopped by the context close, but work running in a non-Spring thread (none known) would not be.
+
+### Iteration 37 - re-measurements owed after T2; F-046 (N+1 evidence reads, ledger inflation) fixed
+- Golden set re-run (`python3 e2e/golden.py`): Java/Python/Go/TS symbols and callers/tests P=R=1.00, unchanged.
+- Latency is now a script (`e2e/latency.py`, gateway, 3 warmup + 30 calls). First run: analyze_impact p95 603 ms - a regression from 186 ms caused by S2.12 (ResponseCache now has ~300 caller rows) multiplied by per-row reads. F-046 fixed it (see FINDINGS): bulk digests, bulk incoming edges, no ledger entries from workflow internals, batched evidence insert. Now analyze ~250, explain ~170, prepare ~40 ms p95 (noise +-30 ms between runs).
+- Tried and reverted: `reWriteBatchedInserts=true` (no measurable effect).
+- Behaviour change to review: workflow tools no longer write any ledger rows (before: one `get_digest` per evidence row + one `impact_of`, i.e. inflated). The ledger therefore does not account for workflow tools at all - an open gap, not a regression of real accounting.
+- Observed once, not reproduced: on the live dylext repo the first `analyze_impact` after 55 changed files took 112 s and a concurrent `sync` 71 s (a fresh clone with 39 changed files syncs in 6 s). Postgres slow-statement logging (300 ms) is now on in the tester DB to catch it next time.
+- `EvidenceDigestBatchingTest` was not seen red (the method did not exist before, so it could not compile against old code).
+- Verified: 371 unit + 175 IT green; e2e strict PASS=107 + GAP O18. Still owed: mutation sweep over the snapshot classes; F-039 full-overhead 0.28.
 

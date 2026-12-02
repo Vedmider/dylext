@@ -389,6 +389,20 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    public io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming incoming(String snapshotId,
+                                                                                    List<String> symbolIds) {
+        if (symbolIds.isEmpty()) {
+            return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(List.of());
+        }
+        return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query(
+                "SELECT x.dst_id, x.src_id, lower(f.file_path) LIKE '%test%', x.ambiguous, x.impact_certainty "
+                        + "FROM snapshot_edge_files f JOIN edge_sets x ON x.set_hash = f.set_hash "
+                        + "WHERE f.snapshot_id = ? AND x.dst_id = ANY (?) ORDER BY x.dst_id, x.src_id",
+                (rs, i) -> new Object[]{rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4),
+                        rs.getString(5)}, snapshotId, symbolIds.toArray(String[]::new)));
+    }
+
+    @Override
     public List<String> incomingCertainties(String snapshotId, String symbolId) {
         return jdbc.queryForList("SELECT DISTINCT x.impact_certainty FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "

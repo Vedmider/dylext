@@ -515,3 +515,15 @@ truncating, so ordering no longer depends on JUnit/Spring hook order. `ContractV
 works); `kill -9` of the test JVM mid-run: the labelled container was gone within 30 s. `SharedPostgresCleanupIT` runs its
 methods in random order with a repeated empty-start probe. Cost: `mvn verify` ~1 -> ~2 min (one context per test method).
 
+## F-046 Workflow tools did N+1 reads per evidence row and inflated the ledger   [status: FIXED] [sev: M] [app: dylext]
+Scenario: re-measuring p95 after T2 (`e2e/latency.py`, new). `analyze_impact(ResponseCache)` p95 603 ms (T1: 186 ms) after S2.12
+raised its rows to ~300: 3722 SQL statements per call. Each row went through `getDigest` (freshness check, 2 lookups, a whole-file
+read and a `get_digest` ledger entry), `impact_of` recorded a ledger entry reading every caller's file, and the class roll-up ran
+4 queries per member. The ledger counted ~300 digests and an impact_of the agent never received.
+Fix: `RetrieveUseCase.evidenceDigests` (one freshness check, bulk symbol/skeleton reads, no ledger), `ImpactUseCase.workflowImpact`
+(no ledger/file reads), `GraphReader.incoming(ids)` (one query, global and snapshot), evidence rows batch-inserted.
+Tests: `EvidenceDigestBatchingTest`, `ImpactServiceTest.workflowImpactIsNotRecordedToTheLedgerAndReadsNoCallerFiles` (red first),
+`IncomingEdgesBulkIT` (bulk == per-id, live and snapshot). Result (warm, gateway, n=30): analyze_impact p95 603 -> ~250 ms,
+explain_symbol 302 -> ~170 ms, prepare 44 -> ~40 ms. Statements per analyze 3722 -> 475 (310 are evidence rows).
+Open: analyze still above the 186 ms T1 number (now ~3x more rows); workflow tools are no longer in the ledger at all.
+

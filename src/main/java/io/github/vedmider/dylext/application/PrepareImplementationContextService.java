@@ -101,7 +101,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     }
 
     private ImpactUseCase.Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
-        return graph == null ? impact.impactOf(id, limit) : impact.impactOf(id, limit, graph);
+        return impact.workflowImpact(id, limit, graph);
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -183,13 +183,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private List<Evidence> impactEvidence(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String targetId,
                                           String revision) {
         ImpactUseCase.Impact im = impactVia(graph, targetId, PER_TARGET_LIMIT);
-        List<Evidence> out = new ArrayList<>();
-        for (String id : cap(im.callers())) {
-            out.add(assembler.draft(id, EvidenceCategory.CALLER, revision));
-        }
-        for (String id : cap(im.tests())) {
-            out.add(assembler.draft(id, EvidenceCategory.TEST_REF, revision));
-        }
+        List<Evidence> out = new ArrayList<>(assembler.drafts(cap(im.callers()), EvidenceCategory.CALLER, revision));
+        out.addAll(assembler.drafts(cap(im.tests()), EvidenceCategory.TEST_REF, revision));
         return out;
     }
 

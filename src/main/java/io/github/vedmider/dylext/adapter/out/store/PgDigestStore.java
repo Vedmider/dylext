@@ -77,6 +77,18 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<Symbol> findSymbols(java.util.Collection<String> symbolIds) {
+        return symbolIds.isEmpty() ? List.of() : jdbc.query("SELECT * FROM symbols WHERE id = ANY (?)", SYMBOL,
+                (Object) symbolIds.toArray(String[]::new));
+    }
+
+    @Override
+    public List<Skeleton> findSkeletons(java.util.Collection<String> symbolIds) {
+        return symbolIds.isEmpty() ? List.of() : jdbc.query("SELECT * FROM skeletons WHERE symbol_id = ANY (?)",
+                SKELETON, (Object) symbolIds.toArray(String[]::new));
+    }
+
+    @Override
     public Optional<Skeleton> findSkeleton(String symbolId) {
         return jdbc.query("SELECT * FROM skeletons WHERE symbol_id=?", SKELETON, symbolId)
                 .stream().findFirst();
@@ -674,6 +686,21 @@ public class PgDigestStore implements DigestStore {
         return jdbc.queryForList(
                 "SELECT DISTINCT src_id FROM edges WHERE dst_id=? ORDER BY src_id",
                 String.class, symbolId);
+    }
+
+    @Override
+    public io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming incoming(List<String> symbolIds) {
+        if (symbolIds.isEmpty()) {
+            return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(List.of());
+        }
+        return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query("""
+                SELECT e.dst_id, e.src_id, (s.id IS NOT NULL AND lower(s.file_path) LIKE '%test%') AS test,
+                       e.ambiguous, e.impact_certainty
+                FROM edges e LEFT JOIN symbols s ON s.id = e.src_id
+                WHERE e.dst_id = ANY (?)
+                ORDER BY e.dst_id, e.src_id
+                """, (rs, i) -> new Object[]{rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4),
+                rs.getString(5)}, (Object) symbolIds.toArray(String[]::new)));
     }
 
     @Override

@@ -42,6 +42,11 @@ public final class GraphReaders {
             public List<String> incomingCertainties(String symbolId) {
                 return store.incomingCertainties(symbolId);
             }
+
+            @Override
+            public Incoming incoming(List<String> symbolIds) {
+                return store.incoming(symbolIds);
+            }
         };
     }
 
@@ -75,6 +80,11 @@ public final class GraphReaders {
             @Override
             public List<String> incomingCertainties(String symbolId) {
                 return snapshots.incomingCertainties(snapshotId, symbolId);
+            }
+
+            @Override
+            public Incoming incoming(List<String> symbolIds) {
+                return snapshots.incoming(snapshotId, symbolIds);
             }
         };
     }

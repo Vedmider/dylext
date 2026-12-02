@@ -41,6 +41,21 @@ public class ImpactService implements ImpactUseCase {
 
     @Override
     public Impact impactOf(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
+        Impact impact = compute(symbolId, limit, graph);
+        if (impact.capabilityNote() == null) {   // a below-T2 note was never a served blast radius
+            String served = String.join("\n", impact.callers()) + "\n" + String.join("\n", impact.tests());
+            ledger.recordServed(null, "impact_of", served, wholeFilesOf(impact));
+        }
+        return impact;
+    }
+
+    @Override
+    public Impact workflowImpact(String symbolId, int limit,
+                                 io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        return compute(symbolId, limit, graphOrNull == null ? GraphReaders.global(store) : graphOrNull);
+    }
+
+    private Impact compute(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         freshness.ensureFresh(repoOf(symbolId));
         Symbol sym = store.findSymbol(symbolId).orElse(null);
         io.github.vedmider.dylext.domain.model.CapabilityTier tier =
@@ -54,8 +69,6 @@ public class ImpactService implements ImpactUseCase {
                 ? aggregate(symbolId, sym, graph)
                 : new Impact(symbolId, graph.callersOf(symbolId), graph.testsFor(symbolId),
                         graph.hasAmbiguousCallers(symbolId))), limit);
-        String served = String.join("\n", impact.callers()) + "\n" + String.join("\n", impact.tests());
-        ledger.recordServed(null, "impact_of", served, wholeFilesOf(impact));
         return impact;
     }
 
@@ -81,8 +94,9 @@ public class ImpactService implements ImpactUseCase {
                     .filter(m -> m.startsWith(symbolId + "#")).forEach(ids::add);
         }
         String worst = null;
+        io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming in = graph.incoming(ids);
         for (String id : ids) {
-            for (String c : graph.incomingCertainties(id)) {
+            for (String c : in.certaintiesOf(id)) {
                 worst = io.github.vedmider.dylext.domain.analysis.RelationshipProjection.worst(worst, c);
             }
         }
@@ -160,16 +174,17 @@ public class ImpactService implements ImpactUseCase {
     /** A type has no direct call edges; roll its members' blast radius up, excluding internal members. */
     private Impact aggregate(String classId, Symbol sym, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         String memberPrefix = classId + "#";
-        Set<String> callers = new LinkedHashSet<>(graph.callersOf(classId));
-        Set<String> tests = new LinkedHashSet<>(graph.testsFor(classId));
-        boolean ambiguous = graph.hasAmbiguousCallers(classId);
-        for (String member : graph.symbolIdsInFile(sym.repo(), sym.filePath())) {
-            if (member.startsWith(memberPrefix)) {
-                callers.addAll(graph.callersOf(member));
-                tests.addAll(graph.testsFor(member));
-                ambiguous = ambiguous || graph.hasAmbiguousCallers(member);
-            }
+        List<String> ids = new java.util.ArrayList<>(List.of(classId));
+        graph.symbolIdsInFile(sym.repo(), sym.filePath()).stream().filter(m -> m.startsWith(memberPrefix))
+                .forEach(ids::add);
+        io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming in = graph.incoming(ids);
+        Set<String> callers = new LinkedHashSet<>();
+        Set<String> tests = new LinkedHashSet<>();
+        for (String id : ids) {
+            callers.addAll(in.callersOf(id));
+            tests.addAll(in.testsFor(id));
         }
+        boolean ambiguous = ids.stream().anyMatch(in.ambiguous()::contains);
         callers.removeIf(id -> id.startsWith(memberPrefix) || id.equals(classId));
         return new Impact(classId, List.copyOf(callers), List.copyOf(tests), ambiguous);
     }

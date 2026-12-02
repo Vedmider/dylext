@@ -23,6 +23,12 @@ public interface ImpactUseCase {
         return impactOf(symbolId, limit);
     }
 
+    /** For workflow tools (F-046): same result, but not a served {@code impact_of} - no ledger entry, no file reads. */
+    default Impact workflowImpact(String symbolId, int limit,
+                                  io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        return graphOrNull == null ? impactOf(symbolId, limit) : impactOf(symbolId, limit, graphOrNull);
+    }
+
     default Impact impactOf(String symbolId) {
         return impactOf(symbolId, 0);
     }

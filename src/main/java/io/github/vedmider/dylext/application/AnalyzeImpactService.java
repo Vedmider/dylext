@@ -126,7 +126,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     }
 
     private Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
-        return graph == null ? impact.impactOf(id, limit) : impact.impactOf(id, limit, graph);
+        return impact.workflowImpact(id, limit, graph);
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -254,7 +254,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
             List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
-            return capped.parallelStream().map(id -> assembler.draft(id, category, revision)).toList();
+            return assembler.drafts(capped, category, revision);
         });
     }
 

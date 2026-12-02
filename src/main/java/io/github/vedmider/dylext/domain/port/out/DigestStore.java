@@ -18,6 +18,16 @@ public interface DigestStore {
 
     Optional<Skeleton> findSkeleton(String symbolId);
 
+    /** Bulk {@link #findSymbol}; unknown ids are absent, order unspecified. */
+    default List<Symbol> findSymbols(java.util.Collection<String> symbolIds) {
+        return symbolIds.stream().map(this::findSymbol).flatMap(Optional::stream).toList();
+    }
+
+    /** Bulk {@link #findSkeleton}; unknown ids are absent, order unspecified. */
+    default List<Skeleton> findSkeletons(java.util.Collection<String> symbolIds) {
+        return symbolIds.stream().map(this::findSkeleton).flatMap(Optional::stream).toList();
+    }
+
     /** All symbols of a file, ordered by start line (drives {@code outline}). */
     List<Symbol> symbolsInFile(String repo, String filePath);
 
@@ -141,6 +151,12 @@ public interface DigestStore {
 
     /** Symbol ids that call the given symbol (resolved edges). */
     List<String> callersOf(String symbolId);
+
+    /** Bulk callers/tests/ambiguity/certainties for many targets (F-046). */
+    default GraphReader.Incoming incoming(List<String> symbolIds) {
+        return GraphReader.Incoming.each(symbolIds, this::callersOf, this::testsFor, this::hasAmbiguousCallers,
+                this::incomingCertainties);
+    }
 
     /** Resolved repo symbols that {@code symbolId} calls (outgoing edges with a resolved target). */
     List<String> calleesOf(String symbolId);

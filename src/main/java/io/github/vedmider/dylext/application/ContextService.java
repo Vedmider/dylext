@@ -133,6 +133,25 @@ public class ContextService implements RetrieveUseCase {
     }
 
     @Override
+    public java.util.Map<String, Digest> evidenceDigests(java.util.List<String> symbolIds) {
+        symbolIds.stream().map(ContextService::repoOf).distinct().forEach(freshness::ensureFresh);
+        java.util.Map<String, Symbol> symbols = new java.util.HashMap<>();
+        store.findSymbols(symbolIds).forEach(s -> symbols.put(s.id(), s));
+        java.util.Map<String, Skeleton> skeletons = new java.util.HashMap<>();
+        store.findSkeletons(symbolIds).forEach(k -> skeletons.put(k.symbolId(), k));
+        java.util.Map<String, Digest> out = new java.util.LinkedHashMap<>();
+        for (String id : symbolIds) {
+            Symbol s = symbols.get(id);
+            Skeleton k = skeletons.get(id);
+            if (s == null || k == null) {
+                throw new NoSuchElementException((s == null ? "unknown symbol: " : "no skeleton for: ") + id);
+            }
+            out.put(id, new Digest(s, k, Optional.empty()));
+        }
+        return out;
+    }
+
+    @Override
     public ExpandedSpan expand(String symbolId) {
         freshness.ensureFresh(repoOf(symbolId));
         Symbol s = store.findSymbol(symbolId)

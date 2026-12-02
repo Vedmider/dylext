@@ -21,8 +21,16 @@ final class EvidenceAssembler {
         this.tokenizer = tokenizer;
     }
 
-    Evidence draft(String symbolId, EvidenceCategory category, String revision) {
-        Digest d = retrieve.getDigest(symbolId);
+    /** One bulk digest read for all rows (F-046); order follows {@code symbolIds}. */
+    java.util.List<Evidence> drafts(java.util.List<String> symbolIds, EvidenceCategory category, String revision) {
+        if (symbolIds.isEmpty()) {
+            return java.util.List.of();
+        }
+        java.util.Map<String, Digest> digests = retrieve.evidenceDigests(symbolIds);
+        return symbolIds.stream().map(id -> draft(id, digests.get(id), category, revision)).toList();
+    }
+
+    private Evidence draft(String symbolId, Digest d, EvidenceCategory category, String revision) {
         String content = d.skeleton().text();
         return new Evidence(PENDING, category, SymbolUri.fromId(symbolId), d.symbol().filePath(),
                 d.symbol().startLine(), d.symbol().endLine(), revision, "dylext_ast",

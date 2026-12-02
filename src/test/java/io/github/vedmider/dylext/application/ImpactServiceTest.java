@@ -65,6 +65,19 @@ class ImpactServiceTest {
     }
 
     @Test
+    void workflowImpactIsNotRecordedToTheLedgerAndReadsNoCallerFiles() {
+        String id = Symbol.idOf("r", "f.go", "C#m");
+        when(store.findSymbol(id)).thenReturn(Optional.of(symbol("r", "f.go", "C#m", "go")));
+        when(store.callersOf(id)).thenReturn(List.of("r:other.go:D#n"));
+        when(store.testsFor(id)).thenReturn(List.of());
+        Impact impact = service().workflowImpact(id, 0, null);
+        assertThat(impact.callers()).containsExactly("r:other.go:D#n");
+        verify(ledger, never()).recordServed(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        verify(store, never()).findSymbol("r:other.go:D#n");
+    }
+
+    @Test
     void impactAtT2ProceedsNormallyWithNoNote() {
         String id = Symbol.idOf("r", "f.go", "C#m");
         when(store.findSymbol(id)).thenReturn(Optional.of(symbol("r", "f.go", "C#m", "go")));
