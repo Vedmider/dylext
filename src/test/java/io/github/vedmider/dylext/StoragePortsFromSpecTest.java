@@ -38,7 +38,11 @@ class StoragePortsFromSpecTest {
 
     @Test
     void everyStoreAdapterImplementsAPort() throws IOException {
-        for (Path f : javaFiles(MAIN.resolve("adapter/out/store"))) {
+        List<Path> stores;
+        try (Stream<Path> l = Files.list(MAIN.resolve("adapter/out/store"))) {
+            stores = l.filter(p -> p.toString().endsWith(".java")).toList();   // sqlite/ holds dialect infra, not stores
+        }
+        for (Path f : stores) {
             String src = Files.readString(f);
             if (src.contains("public class ") && !src.contains("abstract class ")) {
                 assertThat(src).as(f + " must implement a domain port")

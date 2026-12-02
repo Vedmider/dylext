@@ -338,11 +338,12 @@ public class PgDigestStore implements DigestStore {
         }
         String[] arr = names.toArray(String[]::new);
         jdbc.update("""
-                DELETE FROM edges d USING edges k
-                WHERE d.repo = ? AND d.dst_name = ANY(?) AND d.ambiguous
-                  AND k.repo = d.repo AND k.src_id = d.src_id AND k.dst_name = d.dst_name
-                  AND k.dst_arity IS NOT DISTINCT FROM d.dst_arity AND k.dst_recv IS NOT DISTINCT FROM d.dst_recv
-                  AND k.dst_param_types IS NOT DISTINCT FROM d.dst_param_types AND k.id < d.id
+                DELETE FROM edges WHERE id IN (
+                  SELECT d.id FROM edges d JOIN edges k
+                    ON k.repo = d.repo AND k.src_id = d.src_id AND k.dst_name = d.dst_name
+                   AND k.dst_arity IS NOT DISTINCT FROM d.dst_arity AND k.dst_recv IS NOT DISTINCT FROM d.dst_recv
+                   AND k.dst_param_types IS NOT DISTINCT FROM d.dst_param_types AND k.id < d.id
+                  WHERE d.repo = ? AND d.dst_name = ANY(?) AND d.ambiguous)
                 """, ps -> {
             ps.setString(1, repo);
             ps.setArray(2, ps.getConnection().createArrayOf("text", arr));
@@ -452,7 +453,7 @@ public class PgDigestStore implements DigestStore {
     private int resolveCallsByMode(String repo) {
         if ("name".equalsIgnoreCase(resolveMode)) {
             return jdbc.update("""
-                    UPDATE edges e SET dst_id = s.id
+                    UPDATE edges AS e SET dst_id = s.id
                     FROM symbols s
                     WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind = 'calls' AND s.repo = e.repo
                       AND s.name = e.dst_name AND s.symbol_path <> '<module>' AND s.kind <> 'FIELD'
@@ -463,7 +464,7 @@ public class PgDigestStore implements DigestStore {
         }
         // arity mode: resolve each pending edge to the best match (arity-exact, then receiver-match, then stable id)
         return jdbc.update("""
-                UPDATE edges e SET dst_id = (
+                UPDATE edges AS e SET dst_id = (
                     SELECT s.id FROM symbols s
                     WHERE s.repo = e.repo AND s.symbol_path <> '<module>' AND s.name = e.dst_name
                       AND s.kind <> 'FIELD'
@@ -497,7 +498,7 @@ public class PgDigestStore implements DigestStore {
 
     private int classifyCount(String repo) {
         return jdbc.update("""
-                UPDATE edges e SET provider = 'dylext_ast', provider_version = ?,
+                UPDATE edges AS e SET provider = 'dylext_ast', provider_version = ?,
                     edge_type = CASE WHEN e.kind = 'references_type' THEN 'REFERENCES_TYPE'
                         WHEN e.kind = 'supertype' THEN k.supertype ELSE 'CALLS' END,
                     resolution_status = k.status,
@@ -596,7 +597,7 @@ public class PgDigestStore implements DigestStore {
     /** Binds a type reference to the single repo type its qualifier (package or "*") allows; else leaves it. */
     private int resolveTypeReferences(String repo) {
         return jdbc.update("""
-                UPDATE edges e SET dst_id = c.id
+                UPDATE edges AS e SET dst_id = c.id
                 FROM (SELECT e2.id AS edge_id, min(t.id) AS id
                       FROM edges e2
                       JOIN symbols src ON src.id = e2.src_id

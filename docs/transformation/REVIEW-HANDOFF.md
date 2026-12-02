@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 380 unit + 181 IT green, ~2 min (iteration 42).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 389 unit + 182 IT green, ~2 min (iteration 43).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -486,4 +486,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Measured: interface-truth sufficiency 0.60 -> 0.80 (gate PASS), class truth 0.85 (zone tokens 46.2%, calls 84.9%), full overhead 0.18, golden 1.00. Latency after the fix below: analyze p95 166 ms, explain 88 ms (was 118/93 before S2.13).
 - Regression I introduced and fixed in the same step: snapshot `supertypesOf` scanned `edge_sets` by src_id (no index), analyze p95 606 ms; now narrowed via the snapshot's file row.
 - Not seen red: the S2.13 tests were written with the implementation in one pass. Explain/prepare do not show via_interface rows (explain's callers count is unchanged). rw-sec-certm full rebuild for generation 9 took 373 s.
+
+### Iteration 43 - T3 started (user: "continue implementation"): S3.1 done, S3.2 first slice
+- S3.1: already true by construction; now guarded by `StoragePortsFromSpecTest` (domain/application import no JDBC/java.sql/store adapters; every top-level store implements a port). Known non-storage exception: `LanguageRouter` imports the parser adapter.
+- S3.2 design (spec `specs/S3.2-sqlite-adapter.md`): ONE store implementation; on profile `sqlite` the DataSource is wrapped (`SqliteDataSource`): every statement goes through `SqliteDialect.translate` (ANY(?)->json_each, casts, ILIKE, string_agg, left, E'\\x', jsonb_*, substring FROM, ~, multi-table ANALYZE), String[]/Array params become JSON text, `getArray` reads JSON text, and `regexp_replace`/`regexp`/`md5`/`now`/`clock_timestamp` are registered per connection. Separate SQLite schema `db/migration-sqlite/V1` = Postgres V1-V26 end state (timestamps epoch millis, arrays/jsonb as JSON text). Two store queries made portable (UPDATE ... AS alias; DELETE USING -> IN subquery) - Postgres suite green.
+- Evidence: `SqliteDialectFromSpecTest` (7), `SqliteStoreFromSpecIT` (index, search, outline, impact_of, class roll-up, analyze_impact, deferred drill-down on a fresh SQLite file in a nested dir) green. sqlite-jdbc 3.46.1.3 added (pinned).
+- NOT done yet (doubts): the IT suite has not run on SQLite (`-Ddylext.it.store=sqlite`); no result-parity comparison vs Postgres; textual SQL translation is a known risk (a construct the regexes miss fails at runtime, not compile time); concurrency (WAL, busy_timeout) untested; snapshot ANALYZE per publish runs on SQLite too.
 
