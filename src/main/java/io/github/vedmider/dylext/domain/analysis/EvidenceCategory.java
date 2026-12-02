@@ -7,6 +7,7 @@ public enum EvidenceCategory {
     CALLER("caller"),
     CALLEE("callee"),
     TEST_REF("test_ref"),
+    VIA_INTERFACE("via_interface"),
     TEST_EXEC("test_exec"),
     RUNTIME_COVERAGE("runtime_coverage"),
     RULE("rule"),

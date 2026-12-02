@@ -162,24 +162,29 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         Set<String> testIds = new LinkedHashSet<>(im.tests());
         List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
         List<String> tests = List.copyOf(testIds);
+        List<String> via = im.viaInterface();
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
                 timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
-                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial))));
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial),
+                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, initial))));
 
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
         List<Evidence> evidence = new ArrayList<>();
         List<OmittedEntry> unpersisted = new ArrayList<>();
         int n = 1;
-        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
-            String step = cat == EvidenceCategory.CALLER ? "callers" : "tests";
+        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
+                EvidenceCategory.VIA_INTERFACE)) {
+            String step = cat == EvidenceCategory.CALLER ? "callers" : cat == EvidenceCategory.TEST_REF ? "tests"
+                    : "via_interface";
             @SuppressWarnings("unchecked")
             List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());   // ranked in batch()
             int idx = 0;
             for (Evidence d : drafts) {
                 evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
             }
-            int total = cat == EvidenceCategory.CALLER ? callers.size() : tests.size();
+            int total = cat == EvidenceCategory.CALLER ? callers.size()
+                    : cat == EvidenceCategory.TEST_REF ? tests.size() : via.size();
             if (byStep.containsKey(step) && total > PERSIST_CAP) {
                 unpersisted.add(new OmittedEntry(cat.wire() + "_unpersisted", total - PERSIST_CAP, List.of()));
             }
@@ -188,7 +193,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
         String worst = impact.worstIncomingCertainty(symbolId, graph);
         boolean pendingReopen = impact.pendingReopen(symbolId);
-        ImpactCertainty certainty = im.ambiguousOverload() || pendingReopen ? ImpactCertainty.POTENTIAL_IMPACT
+        ImpactCertainty certainty = im.ambiguousOverload() || pendingReopen || !via.isEmpty()
+                ? ImpactCertainty.POTENTIAL_IMPACT
                 : worst == null ? ImpactCertainty.CONFIRMED
                 : io.github.vedmider.dylext.domain.analysis.RelationshipProjection.certainty(worst);
         String targetUri = SymbolUri.fromId(symbolId);

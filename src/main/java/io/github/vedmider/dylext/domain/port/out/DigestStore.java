@@ -159,6 +159,16 @@ public interface DigestStore {
     /** Symbol ids that call the given symbol (resolved edges). */
     List<String> callersOf(String symbolId);
 
+    /** Resolved declared supertypes of a type (specs/S2.13). */
+    default List<String> supertypesOf(String typeId) {
+        return List.of();
+    }
+
+    /** Types declaring {@code typeId} as a supertype (specs/S2.13). */
+    default List<String> subtypesOf(String typeId) {
+        return List.of();
+    }
+
     /** Bulk callers/tests/ambiguity/certainties for many targets (F-046). */
     default GraphReader.Incoming incoming(List<String> symbolIds) {
         return GraphReader.Incoming.each(symbolIds, this::callersOf, this::testsFor, this::hasAmbiguousCallers,

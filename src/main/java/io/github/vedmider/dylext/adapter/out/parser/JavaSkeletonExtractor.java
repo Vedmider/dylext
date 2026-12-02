@@ -91,7 +91,11 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
                              List<Symbol> out, TypeScope scope) {
         String typeName = type.getNameAsString();
         String typePath = pkg.isEmpty() ? typeName : pkg + "." + typeName;
-        out.add(symbol(repo, file, typePath, type, kindOf(type), typeName, typeHeader(type), null, scope));
+        Symbol typeSymbol = symbol(repo, file, typePath, type, kindOf(type), typeName, typeHeader(type), null, scope);
+        List<String> supers = supertypes(type, scope);
+        out.add(supers.isEmpty() ? typeSymbol : new Symbol(typeSymbol.id(), repo, file, "java", typeSymbol.kind(),
+                typeName, typePath, typeSymbol.signature(), typeSymbol.docFirstLine(), typeSymbol.startLine(),
+                typeSymbol.endLine(), supers, Hashing.sha256(typeSymbol.contentHash() + "|" + String.join(",", supers))));
         TypeScope inner = scope.declaring(typeName);
 
         type.getMembers().forEach(member -> {
@@ -139,6 +143,18 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
             }
             return onDemand ? "*" : (pkg.isEmpty() ? "*" : pkg);
         }
+    }
+
+    /** {@code extends}/{@code implements} as {@code <:qualifier.Name} targets (specs/S2.13). */
+    private static List<String> supertypes(TypeDeclaration<?> type, TypeScope scope) {
+        List<com.github.javaparser.ast.type.ClassOrInterfaceType> declared = new ArrayList<>();
+        if (type instanceof com.github.javaparser.ast.body.ClassOrInterfaceDeclaration c) {
+            declared.addAll(c.getExtendedTypes());
+            declared.addAll(c.getImplementedTypes());
+        } else if (type instanceof com.github.javaparser.ast.nodeTypes.NodeWithImplements<?> n) {
+            declared.addAll(n.getImplementedTypes());
+        }
+        return declared.stream().map(t -> "<:" + scope.qualifier(t) + "." + t.getNameAsString()).distinct().toList();
     }
 
     private static List<String> typeReferences(com.github.javaparser.ast.Node node, TypeScope scope) {

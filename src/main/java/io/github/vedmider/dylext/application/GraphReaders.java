@@ -47,6 +47,16 @@ public final class GraphReaders {
             public Incoming incoming(List<String> symbolIds) {
                 return store.incoming(symbolIds);
             }
+
+            @Override
+            public List<String> supertypesOf(String typeId) {
+                return store.supertypesOf(typeId);
+            }
+
+            @Override
+            public List<String> subtypesOf(String typeId) {
+                return store.subtypesOf(typeId);
+            }
         };
     }
 
@@ -85,6 +95,16 @@ public final class GraphReaders {
             @Override
             public Incoming incoming(List<String> symbolIds) {
                 return snapshots.incoming(snapshotId, symbolIds);
+            }
+
+            @Override
+            public List<String> supertypesOf(String typeId) {
+                return snapshots.supertypesOf(snapshotId, typeId);
+            }
+
+            @Override
+            public List<String> subtypesOf(String typeId) {
+                return snapshots.subtypesOf(snapshotId, typeId);
             }
         };
     }

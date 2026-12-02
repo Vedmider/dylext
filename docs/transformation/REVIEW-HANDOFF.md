@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 379 unit + 177 IT green, ~2 min (iteration 41).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 380 unit + 181 IT green, ~2 min (iteration 42).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -480,4 +480,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - F-048 FIXED: after F-046 workflow calls left only two misattributed `get_digest` ledger rows. Now one row per workflow call (response tokens vs whole files of the shown rows); internal target lookups unrecorded. LedgerCoverageIT red first.
 - Interface-truth bench re-run (owed since T2): zone tokens 57.6% / calls 86.2% PASS, full overhead 0.1985 PASS, sufficiency 0.60 FAIL -> gate FAIL under interface truth (class truth still PASS 0.85). New F-049: implementations miss files that use their interface as a type; needs IMPLEMENTS/EXTENDS edges + roll-up. Not started.
 - Verified: 379 unit + 177 IT green.
+
+### Iteration 42 - S2.13 IMPLEMENTS/EXTENDS edges + via_interface (F-049 fixed)
+- New index data: one `supertype` edge per declared `extends`/`implements` (Java), classified IMPLEMENTS/EXTENDS, potential. Responses: `impact_of.viaInterface`, `analyze_impact` category `via_interface` (ranked after callers/tests; certainty potential_impact when present). Supertypes with > 3 subtypes are not attributed. Interfaces list implementers as callers.
+- Measured: interface-truth sufficiency 0.60 -> 0.80 (gate PASS), class truth 0.85 (zone tokens 46.2%, calls 84.9%), full overhead 0.18, golden 1.00. Latency after the fix below: analyze p95 166 ms, explain 88 ms (was 118/93 before S2.13).
+- Regression I introduced and fixed in the same step: snapshot `supertypesOf` scanned `edge_sets` by src_id (no index), analyze p95 606 ms; now narrowed via the snapshot's file row.
+- Not seen red: the S2.13 tests were written with the implementation in one pass. Explain/prepare do not show via_interface rows (explain's callers count is unchanged). rw-sec-certm full rebuild for generation 9 took 373 s.
 

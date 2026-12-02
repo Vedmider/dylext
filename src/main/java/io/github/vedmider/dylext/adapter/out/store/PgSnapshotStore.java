@@ -409,6 +409,21 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    public List<String> supertypesOf(String snapshotId, String typeId) {
+        return jdbc.queryForList("SELECT DISTINCT x.dst_id FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND f.file_path = ? "
+                + "AND x.src_id = ? AND x.kind = 'supertype' AND x.dst_id IS NOT NULL ORDER BY x.dst_id", String.class,
+                snapshotId, typeId.split(":", 3)[1], typeId);   // file filter: edge_sets has no src_id index
+    }
+
+    @Override
+    public List<String> subtypesOf(String snapshotId, String typeId) {
+        return jdbc.queryForList("SELECT DISTINCT x.src_id FROM snapshot_edge_files f "
+                + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.kind = 'supertype' ORDER BY x.src_id", String.class, snapshotId, typeId);
+    }
+
+    @Override
     public List<String> incomingCertainties(String snapshotId, String symbolId) {
         return jdbc.queryForList("SELECT DISTINCT x.impact_certainty FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "

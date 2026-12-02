@@ -66,6 +66,14 @@ public interface SnapshotStore {
     /** Distinct sources of the snapshot's edges resolved to {@code symbolId}, byte-ordered. */
     List<String> callersOf(String snapshotId, String symbolId);
 
+    default List<String> supertypesOf(String snapshotId, String typeId) {
+        return List.of();
+    }
+
+    default List<String> subtypesOf(String snapshotId, String typeId) {
+        return List.of();
+    }
+
     /** Bulk callers/tests/ambiguity/certainties for many targets in one snapshot (F-046). */
     default GraphReader.Incoming incoming(String snapshotId, List<String> symbolIds) {
         return GraphReader.Incoming.each(symbolIds, id -> callersOf(snapshotId, id), id -> testsFor(snapshotId, id),

@@ -45,7 +45,26 @@ public interface ImpactUseCase {
                   boolean truncated,
                   @com.fasterxml.jackson.annotation.JsonInclude(
                           com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
-                  int totalCallers) {
+                  int totalCallers,
+                  @com.fasterxml.jackson.annotation.JsonInclude(
+                          com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                  List<String> viaInterface) {
+        public Impact {
+            viaInterface = viaInterface == null ? List.of() : List.copyOf(viaInterface);
+        }
+
+        public Impact(String symbolId, List<String> callers, List<String> tests, boolean ambiguousOverload,
+                      String capabilityNote, List<SignalRank> signalRanking, boolean truncated, int totalCallers) {
+            this(symbolId, callers, tests, ambiguousOverload, capabilityNote, signalRanking, truncated, totalCallers,
+                    List.of());
+        }
+
+        /** Same impact with users that reach the type only through a supertype (specs/S2.13). */
+        public Impact withViaInterface(List<String> via) {
+            return new Impact(symbolId, callers, tests, ambiguousOverload, capabilityNote, signalRanking, truncated,
+                    totalCallers, via);
+        }
+
         public Impact(String symbolId, List<String> callers, List<String> tests) {
             this(symbolId, callers, tests, false, null, null, false, 0);
         }

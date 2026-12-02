@@ -454,7 +454,7 @@ public class PgDigestStore implements DigestStore {
             return jdbc.update("""
                     UPDATE edges e SET dst_id = s.id
                     FROM symbols s
-                    WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind <> 'references_type' AND s.repo = e.repo
+                    WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind = 'calls' AND s.repo = e.repo
                       AND s.name = e.dst_name AND s.symbol_path <> '<module>' AND s.kind <> 'FIELD'
                     """, repo);
         }
@@ -472,7 +472,7 @@ public class PgDigestStore implements DigestStore {
                              (e.dst_recv IS NOT NULL AND s.symbol_path LIKE e.dst_recv || '#%') DESC,
                              s.id
                     LIMIT 1)
-                WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind <> 'references_type'
+                WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind = 'calls'
                   AND EXISTS (SELECT 1 FROM symbols s2
                               WHERE s2.repo = e.repo AND s2.name = e.dst_name AND s2.symbol_path <> '<module>'
                                 AND s2.kind <> 'FIELD')
@@ -498,18 +498,21 @@ public class PgDigestStore implements DigestStore {
     private int classifyCount(String repo) {
         return jdbc.update("""
                 UPDATE edges e SET provider = 'dylext_ast', provider_version = ?,
-                    edge_type = CASE WHEN e.kind = 'references_type' THEN 'REFERENCES_TYPE' ELSE 'CALLS' END,
+                    edge_type = CASE WHEN e.kind = 'references_type' THEN 'REFERENCES_TYPE'
+                        WHEN e.kind = 'supertype' THEN k.supertype ELSE 'CALLS' END,
                     resolution_status = k.status,
                     impact_certainty = CASE WHEN k.status LIKE 'unresolved%' THEN 'speculative'
-                        WHEN k.status = 'resolved_interface' OR e.ambiguous OR e.kind = 'references_type'
+                        WHEN k.status = 'resolved_interface' OR e.ambiguous OR e.kind <> 'calls'
                             THEN 'potential' ELSE 'direct' END,
                     confidence = CASE WHEN k.status LIKE 'unresolved%' THEN 0.2
-                        WHEN k.status = 'resolved_interface' OR e.kind = 'references_type' THEN 0.6
+                        WHEN k.status = 'resolved_interface' OR e.kind <> 'calls' THEN 0.6
                         WHEN e.ambiguous THEN 0.5 ELSE 1.0 END
-                FROM (SELECT e2.id, CASE
-                        WHEN e2.kind = 'references_type' AND e2.dst_id IS NULL THEN 'unresolved_external'
-                        WHEN e2.kind = 'references_type' AND d.kind = 'INTERFACE' THEN 'resolved_interface'
-                        WHEN e2.kind = 'references_type' THEN 'resolved_concrete'
+                FROM (SELECT e2.id,
+                      CASE WHEN d.kind = 'INTERFACE' AND sk.kind <> 'INTERFACE' THEN 'IMPLEMENTS' ELSE 'EXTENDS' END
+                          AS supertype, CASE
+                        WHEN e2.kind <> 'calls' AND e2.dst_id IS NULL THEN 'unresolved_external'
+                        WHEN e2.kind <> 'calls' AND d.kind = 'INTERFACE' THEN 'resolved_interface'
+                        WHEN e2.kind <> 'calls' THEN 'resolved_concrete'
                         WHEN e2.dst_id IS NOT NULL AND (d.kind = 'INTERFACE' OR o.kind = 'INTERFACE'
                              OR EXISTS (SELECT 1 FROM symbols r WHERE r.repo = e2.repo AND r.kind = 'INTERFACE'
                                         AND r.name = regexp_replace(e2.dst_recv, '^.*[.]', '')))
@@ -523,6 +526,7 @@ public class PgDigestStore implements DigestStore {
                         ELSE 'unresolved_dynamic' END AS status
                       FROM edges e2
                       LEFT JOIN symbols d ON d.id = e2.dst_id
+                      LEFT JOIN symbols sk ON sk.id = e2.src_id
                       LEFT JOIN symbols o ON o.id = regexp_replace(e2.dst_id, '#[^#]*$', '')
                       WHERE e2.repo = ? AND (e2.resolution_status IS NULL
                             OR (e2.dst_id IS NULL) <> (e2.resolution_status LIKE 'unresolved%'))) k
@@ -535,7 +539,7 @@ public class PgDigestStore implements DigestStore {
                 "SELECT e.id, e.dst_name, e.dst_arity, e.dst_param_types, e.dst_recv, s.language, s.symbol_path "
                         + "FROM edges e "
                         + "JOIN symbols s ON s.id = e.src_id WHERE e.dst_id IS NULL AND e.repo = ? "
-                        + "AND e.kind <> 'references_type' "
+                        + "AND e.kind = 'calls' "
                         + "AND EXISTS (SELECT 1 FROM symbols t WHERE t.repo = e.repo AND t.name = e.dst_name)",
                 (rs, i) -> new PendingEdge(rs.getLong("id"), rs.getString("dst_name"),
                         (Integer) rs.getObject("dst_arity"), rs.getString("dst_param_types"),
@@ -600,7 +604,7 @@ public class PgDigestStore implements DigestStore {
                            AND t.kind IN ('CLASS','INTERFACE','ENUM','RECORD')
                            AND (e2.dst_recv = '*' OR (left(t.symbol_path, length(e2.dst_recv) + 1) = e2.dst_recv || '.'
                                 AND substring(t.symbol_path FROM length(e2.dst_recv) + 2) ~ '^[A-Z]'))
-                      WHERE e2.repo = ? AND e2.kind = 'references_type' AND e2.dst_id IS NULL
+                      WHERE e2.repo = ? AND e2.kind IN ('references_type', 'supertype') AND e2.dst_id IS NULL
                       GROUP BY e2.id HAVING count(*) = 1) c
                 WHERE e.id = c.edge_id
                 """, repo);
@@ -714,10 +718,22 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<String> supertypesOf(String typeId) {
+        return jdbc.queryForList("SELECT DISTINCT dst_id FROM edges WHERE src_id = ? AND kind = 'supertype' "
+                + "AND dst_id IS NOT NULL ORDER BY dst_id", String.class, typeId);
+    }
+
+    @Override
+    public List<String> subtypesOf(String typeId) {
+        return jdbc.queryForList("SELECT DISTINCT src_id FROM edges WHERE dst_id = ? AND kind = 'supertype' "
+                + "ORDER BY src_id", String.class, typeId);
+    }
+
+    @Override
     public List<String> calleesOf(String symbolId) {
         return jdbc.queryForList(
                 "SELECT DISTINCT dst_id FROM edges WHERE src_id=? AND dst_id IS NOT NULL AND dst_id<>? "
-                        + "AND kind <> 'references_type' ORDER BY dst_id",
+                        + "AND kind = 'calls' ORDER BY dst_id",
                 String.class, symbolId, symbolId);
     }
 

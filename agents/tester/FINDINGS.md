@@ -549,11 +549,18 @@ response's measured tokens, baseline = reading the shown rows' files whole (`Ret
 use the unrecorded `evidenceDigests`. Test `LedgerCoverageIT.eachWorkflowCallRecordsExactlyOneLedgerRowAgainstTheShownRowsFiles`
 (red first: only `get_digest`). Open: prepare's internal `searchSymbols` still records a `search_symbols` row.
 
-## F-049 Blast radius of an implementation misses files that only use its interface as a TYPE   [status: OPEN] [sev: M] [app: dylext]
+## F-049 Blast radius of an implementation misses files that only use its interface as a TYPE   [status: FIXED] [sev: M] [app: dylext]
 Bench with interface truth (files naming the class OR an interface it implements), 20 tasks: zone tokens 57.6%, calls 86.2%,
 but sufficiency 0.60 (gate FAIL); class truth is 0.85. Low: CmMediatorClient 0.20 (55 files), CipherSuitesProvider 0.33,
 RedisAnswerCache 0.55, RetrievalService 0.60, HttpRequestSender 0.61. S2.12 type references point at the interface
 (e.g. fields typed `RetrieveUseCase`), and the class roll-up (F-005) does not include its interfaces' incoming edges.
 Plan: emit IMPLEMENTS/EXTENDS edges in the Java extractor (class header), and roll a type's implemented interfaces' incoming
 REFERENCES_TYPE/CALLS into its blast radius as `potential`; re-measure both truths.
+Fix (S2.13): Java extractor emits `<:` supertype targets -> `supertype` edges (IMPLEMENTS/EXTENDS, potential); a type's
+blast radius adds `viaInterface` (users of its supertypes and of the members it overrides; skipped for supertypes with > 3
+subtypes); analyze_impact shows them as `via_interface`. IndexGeneration 9. Tests: `SupertypeEdgesFromSpecIT` (4),
+`TypeReferenceTargetsFromSpecTest.declaredSupertypesAreTargetsOfTheTypeSymbol` (not seen red: written with the code).
+Bench: interface truth sufficiency 0.60 -> 0.80 (gate PASS), class truth 0.85 PASS, full overhead 0.18; golden 1.00.
+Regression found and fixed in the same step: snapshot `supertypesOf` filtered `edge_sets` by src_id (no index) -> seq scan,
+analyze p95 606 ms; now filtered via the snapshot's file row first -> 166 ms.
 

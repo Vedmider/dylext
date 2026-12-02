@@ -123,7 +123,7 @@ public class ImpactService implements ImpactUseCase {
         List<ImpactUseCase.SignalRank> ranking = impact.signalRanking() == null ? null
                 : List.copyOf(impact.signalRanking().subList(0, Math.min(limit, impact.signalRanking().size())));
         return new Impact(impact.symbolId(), kept, impact.tests(), impact.ambiguousOverload(),
-                impact.capabilityNote(), ranking, true, total);
+                impact.capabilityNote(), ranking, true, total, impact.viaInterface());
     }
 
     /** Reorder callers by runtime-signal weight (hot & untested first) when signals exist; else unchanged. */
@@ -142,7 +142,7 @@ public class ImpactService implements ImpactUseCase {
         List<ImpactUseCase.SignalRank> ranking = ordered.stream()
                 .map(id -> new ImpactUseCase.SignalRank(id, weight.applyAsDouble(id))).toList();
         return new Impact(base.symbolId(), ordered, base.tests(), base.ambiguousOverload(),
-                base.capabilityNote(), ranking);
+                base.capabilityNote(), ranking, false, 0, base.viaInterface());
     }
 
     /** Baseline an AI would pay without Dylext: reading each caller/test's file whole to find usages. */
@@ -186,7 +186,47 @@ public class ImpactService implements ImpactUseCase {
         }
         boolean ambiguous = ids.stream().anyMatch(in.ambiguous()::contains);
         callers.removeIf(id -> id.startsWith(memberPrefix) || id.equals(classId));
-        return new Impact(classId, List.copyOf(callers), List.copyOf(tests), ambiguous);
+        return new Impact(classId, List.copyOf(callers), List.copyOf(tests), ambiguous)
+                .withViaInterface(viaInterface(classId, ids, callers, tests, graph));
+    }
+
+    private static final int MAX_SUBTYPES_FOR_ATTRIBUTION = 3;
+
+    /** Users of T's supertypes (and of their members T overrides) not already direct (specs/S2.13). */
+    private List<String> viaInterface(String typeId, List<String> ownIds, Set<String> callers, Set<String> tests,
+                                      io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
+        Set<String> ownSuffixes = new java.util.HashSet<>();
+        ownIds.stream().filter(id -> id.startsWith(typeId + "#")).forEach(id -> ownSuffixes.add(id.substring(typeId.length())));
+        List<String> targets = new java.util.ArrayList<>();
+        Set<String> siblings = new java.util.HashSet<>();
+        for (String s : graph.supertypesOf(typeId)) {
+            List<String> subs = graph.subtypesOf(s);
+            if (subs.size() > MAX_SUBTYPES_FOR_ATTRIBUTION) {
+                continue;   // too generic to attribute its users to this one implementation
+            }
+            siblings.addAll(subs);
+            targets.add(s);
+            int c1 = s.indexOf(':');
+            int c2 = s.indexOf(':', c1 + 1);
+            graph.symbolIdsInFile(s.substring(0, c1), s.substring(c1 + 1, c2)).stream()
+                    .filter(m -> m.startsWith(s + "#") && ownSuffixes.contains(m.substring(s.length())))
+                    .forEach(targets::add);
+        }
+        if (targets.isEmpty()) {
+            return List.of();
+        }
+        io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming in = graph.incoming(targets);
+        Set<String> via = new LinkedHashSet<>();
+        for (String t : targets) {
+            via.addAll(in.callersOf(t));
+            via.addAll(in.testsFor(t));
+        }
+        via.removeAll(callers);
+        via.removeAll(tests);
+        via.removeAll(siblings);
+        via.removeIf(id -> id.equals(typeId) || id.startsWith(typeId + "#")
+                || targets.stream().anyMatch(t -> id.equals(t) || id.startsWith(t + "#")));
+        return List.copyOf(via);
     }
 
     private static boolean isAggregate(SymbolKind kind) {

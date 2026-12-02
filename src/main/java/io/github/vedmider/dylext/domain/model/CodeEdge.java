@@ -25,4 +25,11 @@ public record CodeEdge(String repo, String srcId, String dstId, String dstName, 
     }
 
     public static final String REFERENCES_TYPE = "references_type";
+
+    /** A declared {@code extends}/{@code implements}; {@code dstRecv} is the package or "*" (specs/S2.13). */
+    public static CodeEdge supertype(String repo, String srcId, String typeName, String qualifier) {
+        return new CodeEdge(repo, srcId, null, typeName, SUPERTYPE, null, qualifier, null);
+    }
+
+    public static final String SUPERTYPE = "supertype";
 }

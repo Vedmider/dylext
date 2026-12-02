@@ -21,6 +21,16 @@ public interface GraphReader {
         return java.util.List.of();
     }
 
+    /** Resolved declared supertypes of a type (specs/S2.13). */
+    default java.util.List<String> supertypesOf(String typeId) {
+        return java.util.List.of();
+    }
+
+    /** Types declaring {@code typeId} as a supertype (specs/S2.13). */
+    default java.util.List<String> subtypesOf(String typeId) {
+        return java.util.List.of();
+    }
+
     /** Everything above for many targets in one read (F-046); per-id lists keep the single-id order. */
     default Incoming incoming(java.util.List<String> symbolIds) {
         return Incoming.each(symbolIds, this::callersOf, this::testsFor, this::hasAmbiguousCallers,

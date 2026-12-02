@@ -290,11 +290,13 @@ public class IndexService implements IndexUseCase {
 
     private static List<CodeEdge> callEdges(String repo, Symbol s) {
         boolean callable = s.kind() == SymbolKind.METHOD || s.kind() == SymbolKind.CONSTRUCTOR;
-        if (!callable && s.kind() != SymbolKind.FIELD) {
+        boolean type = s.kind() == SymbolKind.CLASS || s.kind() == SymbolKind.INTERFACE
+                || s.kind() == SymbolKind.ENUM || s.kind() == SymbolKind.RECORD;
+        if (!callable && s.kind() != SymbolKind.FIELD && !type) {
             return List.of();
         }
         return s.callTargets().stream()
-                .filter(t -> callable || t.startsWith("^"))
+                .filter(t -> callable || (type ? t.startsWith("<:") : t.startsWith("^")))
                 .map(t -> toEdge(repo, s.id(), t))   // "[recv.]name[/arity]" -> precise edge
                 .filter(java.util.Objects::nonNull)
                 .distinct()
@@ -303,6 +305,11 @@ public class IndexService implements IndexUseCase {
 
     /** Parse a call target "[recv.]name[/arity][#T1,T2]" (or a type reference "^qualifier.Name") into an edge. */
     static CodeEdge toEdge(String repo, String srcId, String rawTarget) {
+        if (rawTarget.startsWith("<:")) {
+            int dot = rawTarget.lastIndexOf('.');
+            return dot <= 2 || dot == rawTarget.length() - 1 ? null
+                    : CodeEdge.supertype(repo, srcId, rawTarget.substring(dot + 1), rawTarget.substring(2, dot));
+        }
         if (rawTarget.startsWith("^")) {
             int dot = rawTarget.lastIndexOf('.');
             return dot <= 1 || dot == rawTarget.length() - 1 ? null

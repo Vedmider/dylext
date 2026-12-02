@@ -55,4 +55,12 @@ class TypeReferenceTargetsFromSpecTest {
                 .filter(s -> s.symbolPath().startsWith("a.K#m")).findFirst().orElseThrow().callTargets();
         assertThat(t).contains("^*.Inner", "^*.Far");
     }
+
+    @Test
+    void declaredSupertypesAreTargetsOfTheTypeSymbol() {
+        String src = "package p;\npublic class Impl extends Base implements Port, java.io.Serializable {}\n";
+        List<String> t = new JavaSkeletonExtractor().extract("r", "p/Impl.java", src).stream()
+                .filter(s -> s.symbolPath().equals("p.Impl")).findFirst().orElseThrow().callTargets();
+        assertThat(t).containsExactlyInAnyOrder("<:p.Base", "<:p.Port", "<:*.Serializable");
+    }
 }
