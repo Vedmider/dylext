@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `8840c24` | 33 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `7cdd5ef` (+ this handoff commit; uncommitted WIP in 5d) | 103 commits since `293e3af`, 276 files, +20900/-274 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -90,7 +90,7 @@ explained is in brackets.
 Decisions / measurement
 - [RESOLVED in Iteration 32 as a decision (S0.4b stratified gate); RESULT: gate FAILS on sufficiency 0.40 because of F-038] OPEN token gate S0.4 undecided: `class` truth +15.9% (CI -32.9..54.1, FAIL), `interface` truth +57.8% (PASS); emulated arms, no real-agent runs [3].
 - [RESOLVED in Iteration 32 as a decision (per-verbosity); RESULT: compact cost ratio 0.147 PASS, full 0.924 FAIL = F-039] OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
-- [CORRECTED in Iteration 33: root cause was stale unbound edges, not receiver handling; healed at startup; plus F-040 fixed] OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
+- [CLOSED in Iteration 33 (stale edges healed at startup; F-040); FINDINGS F-038 = FIXED] [CORRECTED in Iteration 33: root cause was stale unbound edges, not receiver handling; healed at startup; plus F-040 fixed] OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
 - [FIXED in Iteration 34: S2.12 REFERENCES_TYPE edges; sufficiency 0.85, gate PASS] OPEN F-041 (M): recall vs type references; graph has only CALLS edges, DTO/model classes reached via hot getters score low; sufficiency 0.60 [33].
 - [FIXED in Iteration 38: columnar full rows (S1.11c), full overhead 0.199] [PARTLY FIXED in Iteration 33: lean full rows, 0.924 -> 0.29; still above 0.20] OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
 - OPEN merge/PR strategy for 3 repos (sestacon change is on `feat/get-document`) [baseline].
@@ -100,35 +100,49 @@ Decisions / measurement
 Snapshots (T2)
 - [RESOLVED in Iteration 31: both ON by default by user decision] ACCEPTED `snapshots.read=on` and `sync.worktree-overlay` default OFF; flipping them is a product decision; parity evidence covers 2 repos (8 targets, all identical) [21, 22].
 - ACCEPTED only the call graph is read from snapshots; digests/search/outline stay global [22].
-- OPEN snapshot read latency for large classes not measured; overlay's working-tree check on read (~0.3-0.5 s on 20k files, rate-limited 2 s) not in p95 [21, 22].
+- [CLOSED in Iterations 37-45: e2e/latency.py with snapshots.read=on + overlay defaults (analyze p95 ~166 ms, explain ~88 ms on dylext); rw-sec-certm JobQueue p95 219 ms Postgres / 149 ms SQLite] OPEN snapshot read latency for large classes not measured; overlay's working-tree check on read (~0.3-0.5 s on 20k files, rate-limited 2 s) not in p95 [21, 22].
 - OPEN membership is a full per-snapshot copy (background, O(symbols)); edge capture ~3.9 s per commit on the 475k-edge repo, ~10.4 s first time [15, 19].
 - WATCH capture reads global tables; correctness relies on the moved-on guard `(cursor, fingerprint)` [15, 21].
 - OPEN two simultaneous first-time `begin`s can pick different parents (no lock) [12].
 - OPEN a burst of commits queues behind one capture thread; stale queued snapshots end FAILED (cheap, but wasted) [16].
 - ACCEPTED file manifest has no rows for binary/generated/unsupported files [13].
-- OPEN no e2e case asserts dirty-file semantics either way; the suite passes with overlay on and off [21].
+- [STILL OPEN in Iteration 47: e2e WF19 written and passed once, UNCOMMITTED (see 5d)] OPEN no e2e case asserts dirty-file semantics either way; the suite passes with overlay on and off [21].
 
 Identity / API
 - [FIXED in Iteration 27: versioned output contract; `contractVersion: 2` makes every engine tool emit stored URIs; default 1 stays legacy] ACCEPTED engine tools still emit legacy ids; plan criterion "canonical ids everywhere" not met for engine outputs [23].
 - OPEN 62% of live edges are `resolved_concrete/potential` from ambiguous overload fan-out; it will dominate certainty statistics (resolver fan-out, F-024 family) [28].
 - OPEN `unresolved_external` uses a simple-name type match; a repo type named like an external one hides it [28].
-- [PARTLY CORRECTED in Iteration 34: Java now also emits REFERENCES_TYPE] ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
-- OPEN type references: Java only (sidecars emit none); a type's certainty becomes `potential_impact` once used as a field/param type; fields appear as `caller` rows (no `type_ref` category); same-named types with on-demand imports stay unbound [34].
+- [CORRECTED in Iteration 42: CALLS, REFERENCES_TYPE (S2.12), IMPLEMENTS/EXTENDS (S2.13) exist; IMPORTS/TESTS/OVERRIDES/EXPOSES_ENDPOINT still not emitted - remains ACCEPTED for those] [PARTLY CORRECTED in Iteration 34: Java now also emits REFERENCES_TYPE] ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
+- [STILL OPEN in Iteration 47: S2.13 added via_interface, but sidecars emit no type refs, fields still appear as `caller` rows, no type_ref category] OPEN type references: Java only (sidecars emit none); a type's certainty becomes `potential_impact` once used as a field/param type; fields appear as `caller` rows (no `type_ref` category); same-named types with on-demand imports stay unbound [34].
 - [FIXED in Iteration 35: shared singleton container + per-class context close and truncate] OPEN F-045 (L): ~330 Hikari WARNs per `mvn verify` from cached test contexts polling stopped containers; plan: singleton container [34].
 - WATCH bench Dylext arm retries an ambiguous name once (2 calls, error tokens not counted) [34].
-- OPEN deferred-reopen drain runs `resolvePendingEdges(repo)`, which scans ALL unbound edges of the repo (pre-existing cost; seconds on rw-sec-certm) [29].
+- [STILL OPEN in Iteration 47: a name-scoped drain fix exists only as UNCOMMITTED work in the tree (F-051, see 5d)] OPEN deferred-reopen drain runs `resolvePendingEdges(repo)`, which scans ALL unbound edges of the repo (pre-existing cost; seconds on rw-sec-certm) [29].
 - OPEN a queued hot name blocks snapshot publication up to 2 min; pending is per NAME, so unrelated same-named symbols read `index_partial` meanwhile [29].
 - OPEN partial answers during a cold index usually carry no callers (edges resolve at the end of the walk); an intermediate resolve for the prioritized name is not built [30].
 - OPEN the cold-start bounded wait holds a request thread up to `dylext.index.partial-wait-ms` (3 s) [30].
-- OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
-- OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
+- [RE-CHECKED in Iteration 47: lookups use exact stored-URI equality, so only `SymbolUri.parse` (display/compact `sym`) is ambiguous for a path containing `#`; still OPEN] OPEN `repo://` URIs are not percent-encoded; a path containing `#` would be ambiguous [23].
+- [STILL OPEN in Iteration 47: structured `parser_unreachable` (S1.19) exists only as UNCOMMITTED work (see 5d)] OPEN INV-07 for workflow tools is an error-message hint, not a structured `parser_unreachable` limitation; it names any unreachable parser, not only those with files in the repo [1].
 - [PARTLY FIXED in Iteration 27: id format is versioned via `contractVersion`; other payload shapes are not] OPEN payload shapes not versioned (`contract_version`); certainty is per analysis, not per item; `McpDispatcher` constructor has 19 parameters [baseline].
 - OPEN `search_knowledge` snippet anchors on the first matching term (substring, no scoring); `get_project_context` is a fixed query (needs T4 document lifecycle) [5].
 
 Performance / environment
 - WATCH O18 (20k-file index) is close to its budget (>=167 files/s); measured 112-194 depending on load (iteration 29 A/B: S2.7/S2.8/S2.10 builds equal in isolation, ~110-116); an isolated `--only O18` run is slower than in the full suite (not investigated) [23].
-- OPEN first read after new commits blocks on the inline freshness sync (60 s observed once on rw-sec-certm) [16, pre-existing].
+- [STILL OPEN in Iteration 47: bounded wait + stale flag (S1.20) exists only as UNCOMMITTED, not fully verified work (see 5d)] OPEN first read after new commits blocks on the inline freshness sync (60 s observed once on rw-sec-certm) [16, pre-existing].
 - [RESOLVED in Iteration 26: user-approved `docker system prune -a --volumes` + builder prune, 16.3 GB freed, /local1 24%] OPEN ~174 dangling Docker volumes on `/local1` (81% full), most leaked by my harness before the fix in [23]; not removed (only image cleanup was authorised). Build cache ~2.7 GB also untouched.
+
+Added since Iteration 33 (status as of Iteration 47; source in brackets)
+- CLOSED F-041 type references (S2.12) [34]; F-042 ambiguity retry [34]; F-043 duplicate snapshot publish [34]; F-044 outage log flood [34]; F-045 IT log noise / shared container [35-36]; F-046 N+1 evidence reads [37]; F-047 planner stats on new snapshots [39]; F-049 interface users (S2.13) [42]; F-039 full overhead 0.199 [38].
+- OPEN F-048 remainder: `prepare_implementation_context`'s internal `searchSymbols` still writes a `search_symbols` ledger row [41].
+- OPEN `ANALYZE snapshot_edge_files, snapshot_symbols` runs on every snapshot publish (also on SQLite); a commit burst repeats it [39].
+- OPEN explain_symbol and prepare_implementation_context do not show `via_interface` rows (only analyze_impact / impact_of) [42].
+- OPEN analyze_impact p95 ~166 ms vs 118 ms before S2.13 on dylext (supertype queries); not optimized further [42].
+- OPEN first analyze_impact after 55 changed files once took 112 s (concurrent sync 71 s) on the live dylext repo; not reproduced (fresh clone: 6 s) [37].
+- OPEN SQLite: the store SQL is translated textually; a construct the rewrites miss fails at runtime only (mitigated by the full IT suite on SQLite) [43-45].
+- OPEN SQLite recovery: the `<db>.repos` registry can lag up to 60 s; corruption at runtime is detected only at the next start; rebuild is single-threaded; `*.corrupt-*` files are never cleaned up [46].
+- OPEN Postgres vs SQLite speed numbers are not a controlled A/B (different days) [45].
+- WATCH several FromSpec tests were written together with their implementation and never seen red: S1.18, S2.13, S3.3 guard, EvidenceDigestBatchingTest [38, 42, 46].
+- WATCH results ordering is now Java-sorted (collation-independent); tie order on Postgres changed in Iteration 45 [45].
+- OPEN merge/PR strategy now covers 3 repos plus the T3 SQLite work; nothing pushed [baseline].
 
 Corrections of my own earlier claims (read these first; they show where my reporting was wrong)
 - [2]->[3] F-037 was not a product gap; the "fix" was a measurement change.
@@ -142,17 +156,17 @@ Sources: plan section 7, `agents/tester/FINDINGS.md` "open" notes, `agents/teste
 
 Plan steps not done (in planned order)
 - [DONE in Iteration 28: S2.8; DONE in Iteration 29: S2.10; DONE in Iteration 30: S2.11 - T2 complete] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
-- T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
+- [DONE in Iteration 46: T3 (S3.1-S3.3)] [STILL OPEN: T4] T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
 
 Re-measurements owed after T2 (numbers in section 2 predate the snapshot work)
-- [DONE in Iterations 37-40: golden 1.00, latency script, bench class truth, snapshot mutation sweep 14/16 -> 2 survivors killed; interface-truth bench NOT re-run] - golden set (`e2e/golden.py`), latency p95 of the 3 workflow tools (also with `snapshots.read=on` and the overlay), benchmark (`e2e/bench.py` both truths), mutation sweep (`e2e/mutate.py`) over the NEW snapshot classes (`SnapshotRecorder`, `SnapshotResolver`, `SnapshotParityCheck`, `PgSnapshotStore`, `SyncService` overlay) - none of those are in the mutation target list yet.
+- [CORRECTED in Iteration 47: the interface-truth bench WAS re-run in Iterations 41/42 (sufficiency 0.60 -> 0.80 after S2.13)] [DONE in Iterations 37-40: golden 1.00, latency script, bench class truth, snapshot mutation sweep 14/16 -> 2 survivors killed; interface-truth bench NOT re-run] - golden set (`e2e/golden.py`), latency p95 of the 3 workflow tools (also with `snapshots.read=on` and the overlay), benchmark (`e2e/bench.py` both truths), mutation sweep (`e2e/mutate.py`) over the NEW snapshot classes (`SnapshotRecorder`, `SnapshotResolver`, `SnapshotParityCheck`, `PgSnapshotStore`, `SyncService` overlay) - none of those are in the mutation target list yet.
 
 Pre-existing open items from FINDINGS (not caused by this work, still open)
 - Sestacon vector mode: `PgVectorDocumentStore.sourceTokens` runs a 10k-topK search per hit (F-033); vector store has no per-document lock (F-034).
 - Sestacon ingest of a 3.2 MB doc takes 56 s (633 sequential embed+insert, no batching).
 - Dylext `impact_of(class)` saturates ~52 rps (per-member caller queries + whole-file reads for the ledger baseline).
-- First read after new commits blocks on the inline on-read sync (also in 5b).
-- PT-05: stale index served after a freshness-sync failure with no `stale` signal in the envelope (needs a fault-injection hook; tooling gap AT-PT05).
+- [STILL OPEN in Iteration 47; see 5b/5d] First read after new commits blocks on the inline on-read sync (also in 5b).
+- [STILL OPEN in Iteration 47: the S1.20 stale flag would close it but is UNCOMMITTED (see 5d); CATALOG PT-05 = todo] PT-05: stale index served after a freshness-sync failure with no `stale` signal in the envelope (needs a fault-injection hook; tooling gap AT-PT05).
 
 Tester catalog scenarios never run (18 `todo` rows in `agents/tester/CATALOG.md`)
 - Dylext: DX01 (regex/SQL metacharacters in search), DX02 (`pathPrefix` traversal/unicode), DX03 (deleted file not yet re-indexed), DX05 (symlink loops), DX06 (submodules), DX08 (restart mid-index), DX09 (DB down during a query), DX10 (MCP protocol edge cases), DX11 (session caps), DX14 (100k commits, CRLF/binary diffs), DX17 (paths with spaces/unicode), DX19 (answer intent), DX20 (repo moved/deleted), DX22 (HTTP /mcp batch/notifications/huge body).
@@ -162,6 +176,14 @@ Tester catalog scenarios never run (18 `todo` rows in `agents/tester/CATALOG.md`
 Process debt
 - Many built-in reads/greps in this session were NOT logged as FALLBACK in `TOOL-LOG.md` (13 FALLBACK lines exist, all from earlier sessions). That breaks the tester HARD RULE's logging part; the recurring capability gaps are: non-Java config/SQL files are not indexed, filename lookup is not a Dylext capability, and `expand` is not used to read whole files before editing.
 - [RESOLVED in Iteration 26] Leaked Docker volumes and the build cache (see 5b) need a decision.
+
+## 5d. Uncommitted work in the tree (Iteration 47; user: do not fix more now)
+Not committed, not fully verified (the last full `mvn verify` was aborted). Targeted runs passed where noted.
+- F-051 name-scoped deferred-reopen drain (`PgDigestStore` SCOPE): `PgDigestStoreIT.f051_*` red without the fix, green with it; `HotNameReopenFromSpecIT`, `ImpactServiceIT` green.
+- S1.19 `parser_unreachable` limitation (`specs/S1.19-*`, migrations Postgres V27 / SQLite V2, `ParserUnreachableLimitationFromSpecIT` green, `MigrationSetsFromSpecTest` green).
+- S1.20 bounded freshness wait + `staleness_unverified` (`specs/S1.20-*`, `FreshnessGate`, `FreshnessGateTest` 4 green, `WorkflowLimitationsFromSpecTest` not run). Risk: sync now runs on a separate thread; full suite not run on it.
+- e2e WF19 (dirty-file semantics) passed once alone.
+To finish: one full `mvn verify` (Postgres) + SQLite IT run + e2e, then commit, or `git restore` to drop it.
 
 ## 6. Process/rule deviations
 Hard rule "apps first" was followed for grounding (dx search/outline/impact) but I read many source files with built-in tools before editing (logged as FALLBACK in `agents/tester/TOOL-LOG.md`). I ran `sestacon.sh rebuild` (wipes the dev Sestacon DB) and re-ingested the docs. I created a branch in sestacon instead of committing on `main`. `tester-prompt.md.bak` is git-ignored. Commit messages contain claims (e.g. "Full verify green") that you can check by re-running.
@@ -511,4 +533,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Tests: `SqliteGuardFromSpecTest` (6; written together with the code, not seen red), `SqliteRecoveryFromSpecIT` (garbage file -> quarantined -> registered repo searchable again). Postgres 398 unit + 185 IT, SQLite IT 184 + 1 skip.
 - Doubts: the registry can lag a just-indexed repo by up to 60 s; corruption DURING runtime (not at open) is not detected (only at the next start); rebuild runs one repo at a time on a single thread; quarantined files are never cleaned up.
 - T3 complete per plan. Next: T4 (S4.1-S4.11: review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway).
+
+### Iteration 47 - status audit of 5b/5c (user: "just check everything reflects the correct existing issue with state - closed or open")
+- No new fixes. Each 5b/5c line re-checked against the code, tests and later iterations and marked IN PLACE: closed F-038 and the large-class latency item; corrected the "only CALLS edges" item (S2.12/S2.13), the interface-bench "not re-run" note, and T3 (done); added a block of items found since Iteration 33 with their status; added 5d listing the uncommitted work-in-progress (F-051, S1.19, S1.20, WF19) that was started and then stopped on the user's instruction.
 
