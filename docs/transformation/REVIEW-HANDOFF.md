@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `026ad38` | 31 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `8840c24` | 33 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
