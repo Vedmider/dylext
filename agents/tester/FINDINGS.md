@@ -564,3 +564,20 @@ Bench: interface truth sufficiency 0.60 -> 0.80 (gate PASS), class truth 0.85 PA
 Regression found and fixed in the same step: snapshot `supertypesOf` filtered `edge_sets` by src_id (no index) -> seq scan,
 analyze p95 606 ms; now filtered via the snapshot's file row first -> 166 ms.
 
+
+
+## F-050 First read after new commits blocked on the inline sync with no bound and no stale signal   [status: FIXED] [sev: M] [app: dylext]
+Scenario: 5b "first read blocks on inline freshness sync" (60 s once on rw-sec-certm) + PT-05 (stale index served silently).
+Fix (S1.20): `FreshnessGate` runs the sync single-flight on its own thread and waits at most `dylext.freshness.max-wait-ms`;
+past the bound (or on a sync failure) the read is served from the current index and workflow tools add a
+`staleness_unverified` limitation. Tests: `FreshnessGateTest` (4), `WorkflowLimitationsFromSpecTest` (2). Closes PT-05.
+
+## F-051 Deferred-reopen drain resolved ALL unbound edges of the repo, not the reopened names   [status: FIXED] [sev: M] [app: dylext]
+Scenario: 5b "deferred-reopen drain runs resolvePendingEdges(repo)" (seconds on rw-sec-certm per hot name).
+Fix: the drain scopes `resolvePendingEdges` to the reopened names (`PgDigestStore` scope). Test `PgDigestStoreIT.f051_*`
+(red before); `HotNameReopenFromSpecIT`, `ImpactServiceIT` green.
+
+## F-052 Workflow tools signalled an unreachable parser only in an error hint (INV-07)   [status: FIXED] [sev: L] [app: dylext]
+Fix (S1.19): the index records unreachable languages per repo (Postgres V27 / SQLite V2); analyze_impact, explain_symbol and
+prepare_implementation_context return a structured `parser_unreachable` limitation naming only languages present in the repo.
+Test `ParserUnreachableLimitationFromSpecIT`.

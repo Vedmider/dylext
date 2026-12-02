@@ -76,7 +76,7 @@ currently GAPs (red); it flips to `done-pass` once the fix lands and then guards
 | PT-02 | `/api/documents` has no size/count cap (4 MB chunk + 3000 chunks both 200) | sestacon_probe SA24 | fixed(sestacon 6a7a07c) |
 | PT-03 | forbidden `DELETE` returns 403 echoing the id = existence/ACL oracle vs unknown-id 200 | sestacon_probe SA25 | fixed(sestacon f75af30) |
 | PT-04 | `GET /api/documents/{id}/version` leaks docHash/size/section-hashes of a restricted doc to anon | sestacon_probe SA26 | fixed(sestacon f75af30) |
-| PT-05 | Dylext serves a stale index after a freshness-sync failure with no `stale` signal in the envelope | (needs fault-injection; harness gap AT-PT05) | todo |
+| PT-05 | Dylext serves a stale index after a freshness-sync failure with no `stale` signal in the envelope | FreshnessGateTest / WorkflowLimitationsFromSpecTest (unit fault injection) | fixed(F-050, S1.20) |
 | PT-06 | `impact_of` reports zero callers for varargs methods (strict arity drops call arity != declared) | dev_activity PT06 | fixed(dylext 37c56b8) |
 | PT-07 | `search_symbols` description says "exact lexical" but matching is fuzzy/token-split | dev_activity PT07 | fixed(dylext 37c56b8) |
 

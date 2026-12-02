@@ -198,7 +198,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                 : worst == null ? ImpactCertainty.CONFIRMED
                 : io.github.vedmider.dylext.domain.analysis.RelationshipProjection.certainty(worst);
         String targetUri = SymbolUri.fromId(symbolId);
-        Set<Limitation> base = new LinkedHashSet<>(ran.limitations());
+        Set<Limitation> base = new LinkedHashSet<>(ExplainSymbolService.withParserUnreachable(ran.limitations(),
+                catalog, repo));
         if (im.ambiguousOverload()) {
             base.add(Limitation.UNRESOLVED_DYNAMIC_EDGES);
         }

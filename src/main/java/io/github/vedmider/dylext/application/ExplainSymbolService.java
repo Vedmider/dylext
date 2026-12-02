@@ -95,6 +95,23 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         this.partialWaitMs = partialWaitMs;
     }
 
+    /** INV-07 (S1.19): files of this repo were skipped because their parser was unreachable. */
+    static List<Limitation> withParserUnreachable(List<Limitation> base,
+                                                  io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog,
+                                                  String repo) {
+        if (catalog == null || repo == null) {
+            return base;
+        }
+        List<Limitation> out = new java.util.ArrayList<>(base);
+        if (!out.contains(Limitation.PARSER_UNREACHABLE) && !catalog.unreachableLanguages(repo).isEmpty()) {
+            out.add(Limitation.PARSER_UNREACHABLE);
+        }
+        if (!out.contains(Limitation.STALENESS_UNVERIFIED) && catalog.stale(repo)) {
+            out.add(Limitation.STALENESS_UNVERIFIED);   // S1.20: the previous index answered
+        }
+        return out.size() == base.size() ? base : out;
+    }
+
     static List<Limitation> withIndexPartial(List<Limitation> base, boolean building) {
         if (!building) {
             return base;
@@ -197,7 +214,8 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                             callers.size(), tests.size(), callees.size(), otherCalls,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
-                    .limitations(withIndexPartial(ran.limitations(), building)).build();
+                    .limitations(withParserUnreachable(withIndexPartial(ran.limitations(), building), catalog, repo))
+                    .build();
         });
 
         int shownCount = ((ExplainSymbolPayload) fitted.payload()).evidence().size();

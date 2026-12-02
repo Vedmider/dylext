@@ -153,7 +153,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                     .payload(new PrepareContextPayload(targets,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
-                    .limitations(ExplainSymbolService.withIndexPartial(ran.limitations(), building)).build();
+                    .limitations(ExplainSymbolService.withParserUnreachable(
+                            ExplainSymbolService.withIndexPartial(ran.limitations(), building), catalog, repo)).build();
         });
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();

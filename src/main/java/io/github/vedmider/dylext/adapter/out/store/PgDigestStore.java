@@ -392,10 +392,28 @@ public class PgDigestStore implements DigestStore {
             return 0;
         }
         reopenNow(repo, names);
-        resolvePendingEdges(repo);
+        SCOPE.set(names.toArray(String[]::new));   // only the reopened names are pending again (F-051)
+        try {
+            resolvePendingEdges(repo);
+        } finally {
+            SCOPE.remove();
+        }
         return total;
     }
 
+
+    @Override
+    public void saveUnreachableLanguages(String repo, java.util.Set<String> languages) {
+        jdbc.update("UPDATE repo_state SET unreachable_languages = ? WHERE repo = ?",
+                String.join(",", new java.util.TreeSet<>(languages)), repo);
+    }
+
+    @Override
+    public java.util.Set<String> unreachableLanguages(String repo) {
+        return jdbc.query("SELECT unreachable_languages FROM repo_state WHERE repo = ?", (rs, i) -> rs.getString(1), repo)
+                .stream().findFirst().filter(v -> !v.isBlank())
+                .map(v -> java.util.Set.of(v.split(","))).orElse(java.util.Set.of());
+    }
 
     @Override
     public int indexGeneration(String repo) {
@@ -445,6 +463,22 @@ public class PgDigestStore implements DigestStore {
         jdbc.update("UPDATE repo_state SET graph_version = graph_version + 1 WHERE repo = ?", repo);
     }
 
+    private static final ThreadLocal<String[]> SCOPE = new ThreadLocal<>();
+
+    /** " AND <alias>.dst_name = ANY (?)" while a name-scoped resolve runs, else "". */
+    private static String scope(String alias) {
+        return SCOPE.get() == null ? "" : " AND " + alias + ".dst_name = ANY (?)";
+    }
+
+    private static Object[] scoped(Object... leading) {
+        if (SCOPE.get() == null) {
+            return leading;
+        }
+        Object[] out = java.util.Arrays.copyOf(leading, leading.length + 1);
+        out[leading.length] = SCOPE.get();
+        return out;
+    }
+
     private int resolveByMode(String repo) {
         int types = resolveTypeReferences(repo);
         return types + resolveCallsByMode(repo);
@@ -455,9 +489,10 @@ public class PgDigestStore implements DigestStore {
             return jdbc.update("""
                     UPDATE edges AS e SET dst_id = s.id
                     FROM symbols s
-                    WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind = 'calls' AND s.repo = e.repo
+                    WHERE e.dst_id IS NULL AND e.repo = ?""" + scope("e") + """
+                       AND e.kind = 'calls' AND s.repo = e.repo
                       AND s.name = e.dst_name AND s.symbol_path <> '<module>' AND s.kind <> 'FIELD'
-                    """, repo);
+                    """, scoped(repo));
         }
         if ("type".equalsIgnoreCase(resolveMode)) {
             return resolveTypeAware(repo);
@@ -473,11 +508,12 @@ public class PgDigestStore implements DigestStore {
                              (e.dst_recv IS NOT NULL AND s.symbol_path LIKE e.dst_recv || '#%') DESC,
                              s.id
                     LIMIT 1)
-                WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind = 'calls'
+                WHERE e.dst_id IS NULL AND e.repo = ?""" + scope("e") + """
+                   AND e.kind = 'calls'
                   AND EXISTS (SELECT 1 FROM symbols s2
                               WHERE s2.repo = e.repo AND s2.name = e.dst_name AND s2.symbol_path <> '<module>'
                                 AND s2.kind <> 'FIELD')
-                """, repo);
+                """, scoped(repo));
     }
 
     /**
@@ -539,13 +575,13 @@ public class PgDigestStore implements DigestStore {
         List<PendingEdge> pending = jdbc.query(
                 "SELECT e.id, e.dst_name, e.dst_arity, e.dst_param_types, e.dst_recv, s.language, s.symbol_path "
                         + "FROM edges e "
-                        + "JOIN symbols s ON s.id = e.src_id WHERE e.dst_id IS NULL AND e.repo = ? "
+                        + "JOIN symbols s ON s.id = e.src_id WHERE e.dst_id IS NULL AND e.repo = ? " + scope("e") + " "
                         + "AND e.kind = 'calls' "
                         + "AND EXISTS (SELECT 1 FROM symbols t WHERE t.repo = e.repo AND t.name = e.dst_name)",
                 (rs, i) -> new PendingEdge(rs.getLong("id"), rs.getString("dst_name"),
                         (Integer) rs.getObject("dst_arity"), rs.getString("dst_param_types"),
                         rs.getString("dst_recv"), rs.getString("language"), rs.getString("symbol_path")),
-                repo);
+                scoped(repo));
         java.util.Map<String, List<Candidate>> byName = new java.util.HashMap<>();
         List<Object[]> resolved = new java.util.ArrayList<>();
         int fannedOut = 0;
@@ -605,10 +641,11 @@ public class PgDigestStore implements DigestStore {
                            AND t.kind IN ('CLASS','INTERFACE','ENUM','RECORD')
                            AND (e2.dst_recv = '*' OR (left(t.symbol_path, length(e2.dst_recv) + 1) = e2.dst_recv || '.'
                                 AND substring(t.symbol_path FROM length(e2.dst_recv) + 2) ~ '^[A-Z]'))
-                      WHERE e2.repo = ? AND e2.kind IN ('references_type', 'supertype') AND e2.dst_id IS NULL
+                      WHERE e2.repo = ?""" + scope("e2") + """
+                       AND e2.kind IN ('references_type', 'supertype') AND e2.dst_id IS NULL
                       GROUP BY e2.id HAVING count(*) = 1) c
                 WHERE e.id = c.edge_id
-                """, repo);
+                """, scoped(repo));
     }
 
     /** Point the edge at the first candidate and clone an ambiguous edge for each remaining one. */

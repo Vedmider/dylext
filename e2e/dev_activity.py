@@ -2033,6 +2033,23 @@ def wf18(ctx, c):
     c.expect(retry.ok, "retry with a listed id failed: %s" % show(retry))
 
 
+@case("WF19", "an uncommitted edit is visible to reads with the default dirty-tree overlay (S2.9)", "M",
+      "a new caller saved but not committed appears in impact_of; reverting it removes it again")
+def wf19(ctx, c):
+    name, r = _callers_repo(ctx, "wf19", 1)
+    tgt = _hot(ctx.m, name)
+    r.write("Dirty.java", "package p;\npublic class Dirty { public void d(){ new Target().hot(); } }\n")
+    time.sleep(2.2)   # the overlay's working-tree check is rate-limited to once per 2 s per repo
+    got = ctx.m.call("impact_of", {"symbolId": tgt})
+    callers = got.data.get("callers", []) if got.ok else []
+    c.expect(any("Dirty" in x for x in callers), "uncommitted caller not visible: %s" % callers)
+    os.remove(os.path.join(r.path, "Dirty.java"))
+    time.sleep(2.2)
+    got = ctx.m.call("impact_of", {"symbolId": tgt})
+    callers = got.data.get("callers", []) if got.ok else []
+    c.expect(not any("Dirty" in x for x in callers), "reverted edit still visible: %s" % callers)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

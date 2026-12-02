@@ -156,6 +156,7 @@ public class IndexService implements IndexUseCase {
         }
         store.resolvePendingEdges(repo);
         store.saveIndexGeneration(repo, IndexGeneration.CURRENT);
+        store.saveUnreachableLanguages(repo, tally.unreachable.keySet());
 
         String head = vcs.headSha(rootStr);
         if (head != null) {

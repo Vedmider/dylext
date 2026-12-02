@@ -13,6 +13,16 @@ public interface RepoCatalogUseCase {
 
     List<LanguageInfo> languages();
 
+    /** Languages of this repo skipped at its last full index because their parser was unreachable (S1.19). */
+    default java.util.Set<String> unreachableLanguages(String repo) {
+        return java.util.Set.of();
+    }
+
+    /** The index may lag HEAD: a freshness sync is still running or the last one failed (S1.20). */
+    default boolean stale(String repo) {
+        return false;
+    }
+
     /** The committed epoch (indexed cursor) a read of {@code repo} is computed against. */
     io.github.vedmider.dylext.domain.model.EpochRef epochFor(String repo);
 

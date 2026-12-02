@@ -16,6 +16,57 @@ import static org.mockito.Mockito.when;
 
 class FreshnessGateTest {
 
+    private static FreshnessGate driftingGate(DigestStore store, VcsClient vcs, SyncUseCase sync) {
+        when(store.repoRoot("r")).thenReturn(Optional.of("/tmp/r"));
+        when(vcs.isRepo("/tmp/r")).thenReturn(true);
+        when(vcs.headSha("/tmp/r")).thenReturn("new");
+        when(store.repoCursor("r")).thenReturn(Optional.of("old"));
+        when(store.indexGeneration("r")).thenReturn(Integer.MAX_VALUE);
+        return new FreshnessGate(store, vcs, sync, true, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+    }
+
+    @Test
+    void aSlowSyncIsWaitedForBoundedSharedByConcurrentReadersAndFlaggedStaleUntilItFinishes() throws Exception {
+        DigestStore store = mock(DigestStore.class);
+        VcsClient vcs = mock(VcsClient.class);
+        SyncUseCase sync = mock(SyncUseCase.class);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        when(sync.sync("r", "/tmp/r")).thenAnswer(i -> {
+            release.await();
+            return null;
+        });
+        FreshnessGate gate = driftingGate(store, vcs, sync);
+        gate.setMaxWaitMs(100);
+
+        long t0 = System.nanoTime();
+        gate.ensureFresh("r");
+        gate.ensureFresh("r");
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - t0)).isLessThan(java.time.Duration.ofSeconds(2));
+        assertThat(gate.isStale("r")).isTrue();
+        org.mockito.Mockito.verify(sync, org.mockito.Mockito.times(1)).sync("r", "/tmp/r");
+
+        release.countDown();
+        long deadline = System.currentTimeMillis() + 5000;
+        while (gate.isStale("r") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        assertThat(gate.isStale("r")).isFalse();
+    }
+
+    @Test
+    void aFailedSyncMarksTheRepoStaleUntilALaterSyncSucceeds() {
+        DigestStore store = mock(DigestStore.class);
+        VcsClient vcs = mock(VcsClient.class);
+        SyncUseCase sync = mock(SyncUseCase.class);
+        when(sync.sync("r", "/tmp/r")).thenThrow(new IllegalStateException("git broke")).thenReturn(null);
+        FreshnessGate gate = driftingGate(store, vcs, sync);
+
+        gate.ensureFresh("r");
+        assertThat(gate.isStale("r")).isTrue();
+        gate.ensureFresh("r");
+        assertThat(gate.isStale("r")).isFalse();
+    }
+
     @Test
     void aRepoThatWasNeverIndexedIsSkippedWithoutTouchingGit() {
         DigestStore store = mock(DigestStore.class);

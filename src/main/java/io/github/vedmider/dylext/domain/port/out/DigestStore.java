@@ -75,6 +75,14 @@ public interface DigestStore {
 
     Optional<String> repoRoot(String repo);
 
+    /** Languages whose files the last full index skipped because their parser was unreachable (S1.19). */
+    default void saveUnreachableLanguages(String repo, java.util.Set<String> languages) {
+    }
+
+    default java.util.Set<String> unreachableLanguages(String repo) {
+        return java.util.Set.of();
+    }
+
     /** Persist the git sha last indexed for a repo (incremental-sync cursor). */
     void saveRepoCursor(String repo, String sha);
 

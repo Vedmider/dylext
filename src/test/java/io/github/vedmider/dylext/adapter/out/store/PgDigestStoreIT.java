@@ -108,6 +108,31 @@ class PgDigestStoreIT extends SharedPostgresTestBase {
         assertThat(store.callersOf(target.id())).containsExactly(caller.id());
     }
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void f051_aDeferredDrainResolvesOnlyTheReopenedNamesNotEveryUnboundEdgeOfTheRepo() {
+        Symbol caller = new Symbol(Symbol.idOf("f051", "C.java", "C#run()"), "f051", "C.java", "java", SymbolKind.METHOD,
+                "run", "C#run()", "void run()", "", 1, 2, List.of(), "h");
+        Symbol alpha = new Symbol(Symbol.idOf("f051", "A.java", "A#alpha()"), "f051", "A.java", "java", SymbolKind.METHOD,
+                "alpha", "A#alpha()", "void alpha()", "", 1, 2, List.of(), "h");
+        Symbol beta = new Symbol(Symbol.idOf("f051", "B.java", "B#beta()"), "f051", "B.java", "java", SymbolKind.METHOD,
+                "beta", "B#beta()", "void beta()", "", 1, 2, List.of(), "h");
+        for (Symbol x : List.of(caller, alpha, beta)) {
+            store.upsert(x, new Skeleton(x.id(), "h", "void m()", 1));
+        }
+        store.saveRepoRoot("f051", "/tmp/tester-f051");
+        store.replaceEdgesFrom(caller.id(), List.of(CodeEdge.call("f051", caller.id(), "alpha", 0, null),
+                CodeEdge.call("f051", caller.id(), "beta", 0, null)));
+        jdbc.update("INSERT INTO edge_reopen_pending (repo, dst_name) VALUES ('f051', 'alpha')");
+
+        store.drainPendingReopen("f051", 100);
+
+        assertThat(store.callersOf(alpha.id())).containsExactly(caller.id());
+        assertThat(store.callersOf(beta.id())).as("beta was not reopened, so the drain must not touch it").isEmpty();
+    }
+
     @Test
     void f035_deletingASymbolRemovesItsOutgoingEdges() {
         Symbol caller = symbolIn("f035a", "C.java", "C.run()");

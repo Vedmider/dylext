@@ -11,7 +11,8 @@ public enum Limitation {
     INDEX_BUILDING("index_building"),
     INDEX_PARTIAL("index_partial"),
     REVISION_SUPERSEDED("revision_superseded"),
-    METADATA_HEAVY("metadata_heavy");
+    METADATA_HEAVY("metadata_heavy"),
+    PARSER_UNREACHABLE("parser_unreachable");
 
     private final String wire;
 

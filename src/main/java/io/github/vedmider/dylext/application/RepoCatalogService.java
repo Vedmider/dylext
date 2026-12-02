@@ -145,4 +145,14 @@ public class RepoCatalogService implements RepoCatalogUseCase {
                 .thenComparing(Map.Entry.comparingByKey())).forEach(e -> out.put(e.getKey(), e.getValue()));
         return out;
     }
+
+    @Override
+    public java.util.Set<String> unreachableLanguages(String repo) {
+        return store.unreachableLanguages(repo);
+    }
+
+    @Override
+    public boolean stale(String repo) {
+        return freshness != null && freshness.isStale(repo);
+    }
 }

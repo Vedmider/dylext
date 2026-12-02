@@ -69,14 +69,63 @@ public class FreshnessGate {
         if (!head.equals(store.repoCursor(repo).orElse(null))
                 || store.indexGeneration(repo) < io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT
                 || worktreeDrifted(repo, root.get())) {
-            try {
-                sync.sync(repo, root.get());
-            } catch (RuntimeException e) {
-                // Best-effort: the read proceeds on the old index, but the staleness must be visible.
-                metrics.counter("dylext.freshness.sync.failures", "repo", repo).increment();
-                log.warn("freshness sync failed for repo {} (index stays at {}): {}", repo,
-                        store.repoCursor(repo).orElse("none"), e.toString());
+            awaitSync(repo, root.get());
+        }
+    }
+
+    private long maxWaitMs = 10_000;
+    private final java.util.Set<String> stale = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> lastOk = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Void>> inFlight =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ExecutorService syncPool = java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "dylext-freshness-sync");
+        t.setDaemon(true);
+        return t;
+    });
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMaxWaitMs(@Value("${dylext.freshness.max-wait-ms:10000}") long maxWaitMs) {
+        this.maxWaitMs = maxWaitMs;
+    }
+
+    /** S1.20: the index may lag HEAD (a sync is still running or the last one failed). */
+    public boolean isStale(String repo) {
+        return repo != null && stale.contains(repo);
+    }
+
+    // Single flight per repo; the reader waits at most maxWaitMs, the sync keeps running past that.
+    private void awaitSync(String repo, String root) {
+        java.util.concurrent.CompletableFuture<Void> f = inFlight.computeIfAbsent(repo, r ->
+                java.util.concurrent.CompletableFuture.runAsync(Mdc.wrap(() -> runSync(r, root)), syncPool)
+                        .whenComplete((ok, err) -> inFlight.remove(r)));
+        try {
+            f.get(maxWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException slow) {
+            stale.add(repo);
+            if (f.isDone() && Boolean.TRUE.equals(lastOk.get(repo))) {
+                stale.remove(repo);   // it finished between the timeout and the flag
             }
+            log.info("freshness sync for repo {} still running after {} ms; serving the previous index", repo, maxWaitMs);
+        } catch (java.util.concurrent.ExecutionException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void runSync(String repo, String root) {
+        try {
+            sync.sync(repo, root);
+            lastOk.put(repo, true);
+            stale.remove(repo);
+        } catch (RuntimeException e) {
+            lastOk.put(repo, false);
+            stale.add(repo);
+            // Best-effort: the read proceeds on the old index, but the staleness must be visible.
+            metrics.counter("dylext.freshness.sync.failures", "repo", repo).increment();
+            log.warn("freshness sync failed for repo {} (index stays at {}): {}", repo,
+                    store.repoCursor(repo).orElse("none"), e.toString());
         }
     }
 
