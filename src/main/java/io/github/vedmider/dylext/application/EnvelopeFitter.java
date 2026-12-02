@@ -59,6 +59,7 @@ final class EnvelopeFitter {
             java.util.List<io.github.vedmider.dylext.domain.analysis.Limitation> limits, int used) {
         return AnalysisEnvelope.builder().analysisId(e.analysisId()).repoId(e.repoId())
                 .repoRevision(e.repoRevision()).status(e.status()).payload(e.payload()).tokensUsed(used)
-                .tokenBudget(e.tokenBudget()).omitted(e.omitted()).limitations(limits).snapshotId(e.snapshotId()).build();
+                .tokenBudget(e.tokenBudget()).omitted(e.omitted()).limitations(limits).snapshotId(e.snapshotId())
+                .limitationDetails(e.limitationDetails()).build();
     }
 }

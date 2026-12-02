@@ -26,6 +26,16 @@ record ImpactProjection(List<String> callers, List<String> tests, List<String> v
         return new ImpactProjection(callers, List.copyOf(testIds), im.viaInterface(), degraded, limits);
     }
 
+    /** S5.14: {@code limitationDetails} for ambiguous fan-out; empty when there is none. */
+    static java.util.Map<String, Object> ambiguityDetail(List<String> ambiguousCallers) {
+        List<String> distinct = ambiguousCallers.stream().distinct().sorted().toList();
+        if (distinct.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return java.util.Map.of(Limitation.UNRESOLVED_DYNAMIC_EDGES.wire(), java.util.Map.of(
+                "ambiguousEdges", distinct.size(), "examples", distinct.subList(0, Math.min(3, distinct.size()))));
+    }
+
     ImpactCertainty certainty(Impact im, boolean pendingReopen, String worstIncoming) {
         return im.ambiguousOverload() || pendingReopen || !viaInterface.isEmpty() ? ImpactCertainty.POTENTIAL_IMPACT
                 : worstIncoming == null ? ImpactCertainty.CONFIRMED : RelationshipProjection.certainty(worstIncoming);

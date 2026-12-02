@@ -197,6 +197,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         Set<Limitation> base = new LinkedHashSet<>(ExplainSymbolService.withParserUnreachable(ran.limitations(),
                 catalog, repo));
         base.addAll(proj.limitations());
+        java.util.Map<String, Object> detail = im.ambiguousOverload()
+                ? ImpactProjection.ambiguityDetail(impact.ambiguousCallers(symbolId, graph)) : java.util.Map.of();
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
@@ -209,7 +211,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList(),
                             AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(List.copyOf(base))
-                    .build();
+                    .limitationDetails(detail).build();
         });
 
         int shownCount = ((AnalyzeImpactPayload) fitted.payload()).evidence().size();

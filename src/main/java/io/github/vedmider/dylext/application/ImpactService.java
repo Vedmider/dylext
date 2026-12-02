@@ -50,6 +50,21 @@ public class ImpactService implements ImpactUseCase {
     }
 
     @Override
+    public List<String> ambiguousCallers(String symbolId,
+                                         io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphOrNull == null ? GraphReaders.global(store)
+                : graphOrNull;
+        String[] parts = symbolId.split(":", 3);
+        List<String> ids = new java.util.ArrayList<>(List.of(symbolId));
+        if (parts.length == 3) {
+            graph.symbolIdsInFile(parts[0], parts[1]).stream().filter(id -> id.startsWith(symbolId + "#"))
+                    .forEach(ids::add);
+        }
+        io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming in = graph.incoming(ids);
+        return ids.stream().flatMap(id -> in.ambiguousCallersOf(id).stream()).distinct().sorted().toList();
+    }
+
+    @Override
     public Impact workflowImpact(String symbolId, int limit,
                                  io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
         return compute(symbolId, limit, graphOrNull == null ? GraphReaders.global(store) : graphOrNull);

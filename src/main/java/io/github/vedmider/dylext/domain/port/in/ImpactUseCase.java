@@ -18,6 +18,12 @@ public interface ImpactUseCase {
         return false;
     }
 
+    /** S5.14: callers with an ambiguous edge to the symbol (for a type: to its members). */
+    default List<String> ambiguousCallers(String symbolId,
+                                          io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        return List.of();
+    }
+
     /** Same, with the call graph read through {@code graph} (live index or a snapshot). */
     default Impact impactOf(String symbolId, int limit, io.github.vedmider.dylext.domain.port.out.GraphReader graph) {
         return impactOf(symbolId, limit);

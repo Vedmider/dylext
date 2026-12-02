@@ -101,6 +101,20 @@ class ViaInterfaceInAllWorkflowsFromSpecIT extends SharedPostgresTestBase {
     }
 
     @Test
+    void limitationDetailIsTheSameInAllThreeTools() throws Exception {   // S5.14 UC-G14.3
+        write("q/T.java", "package q;\npublic class T {\n  public void f(int a) {}\n  public void f(String a) {}\n}\n");
+        write("q/U.java", "package q;\npublic class U { void u(Object o) { new T().f(null); } }\n");
+        index("vi4");
+        String id = "vi4:q/T.java:q.T#f(int)";
+
+        Object a = analyze.analyze(id, 20, 0, Verbosity.COMPACT).limitationDetails();
+        Object e = explain.explain(id, 20, 0, Verbosity.COMPACT).limitationDetails();
+
+        assertThat(a).isEqualTo(e);
+        assertThat(a.toString()).contains("ambiguousEdges=1").contains("vi4:q/U.java:q.U#u(Object)");
+    }
+
+    @Test
     void confirmedCallersAreKeptBeforeInterfaceUsersUnderBudget() throws Exception {
         interfaceFixture("vi3");
         String id = "vi3:p/PgStore.java:p.PgStore";

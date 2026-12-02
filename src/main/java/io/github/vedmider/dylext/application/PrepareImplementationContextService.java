@@ -186,9 +186,11 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         List<WorkflowStep> steps = new ArrayList<>();
         java.util.Set<Limitation> projected = java.util.concurrent.ConcurrentHashMap.newKeySet();
         java.util.concurrent.atomic.AtomicBoolean degraded = new java.util.concurrent.atomic.AtomicBoolean(building);
+        java.util.Set<String> ambiguousCallers = java.util.concurrent.ConcurrentHashMap.newKeySet();
         for (SymbolDigest t : targets) {
             steps.add(new WorkflowStep("impact:" + t.id(), Limitation.INDEX_PARTIAL,
-                    () -> impactEvidence(graph, t.id(), epoch.commit(), building, projected, degraded)));
+                    () -> impactEvidence(graph, t.id(), epoch.commit(), building, projected, degraded,
+                            ambiguousCallers)));
         }
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(
                 repo, epoch.commit(), WORKFLOW, budget, timeout, steps));
@@ -209,7 +211,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
                     .limitations(ExplainSymbolService.withParserUnreachable(ExplainSymbolService.withAll(
                             ExplainSymbolService.withAll(ExplainSymbolService.withIndexPartial(ran.limitations(),
-                                    building), ruleLimits), projected), catalog, repo)).build();
+                                    building), ruleLimits), projected), catalog, repo))
+                    .limitationDetails(ImpactProjection.ambiguityDetail(List.copyOf(ambiguousCallers))).build();
         });
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();
@@ -246,8 +249,12 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
 
     private List<Evidence> impactEvidence(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String targetId,
                                           String revision, boolean building, java.util.Set<Limitation> limits,
-                                          java.util.concurrent.atomic.AtomicBoolean degraded) {
+                                          java.util.concurrent.atomic.AtomicBoolean degraded,
+                                          java.util.Set<String> ambiguousCallers) {
         ImpactUseCase.Impact im = impactVia(graph, targetId, PER_TARGET_LIMIT);
+        if (im.ambiguousOverload()) {
+            ambiguousCallers.addAll(impact.ambiguousCallers(targetId, graph));
+        }
         ImpactProjection proj = ImpactProjection.of(im, impact.pendingReopen(targetId), building);
         limits.addAll(proj.limitations());
         if (proj.degraded()) {

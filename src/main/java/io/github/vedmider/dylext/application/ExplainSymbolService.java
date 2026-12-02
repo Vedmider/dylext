@@ -181,6 +181,8 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         String snapshotId = graph == null ? null : graph.snapshotId();
         Impact im = impactVia(graph, symbolId, 0);
         ImpactProjection proj = ImpactProjection.of(im, impact.pendingReopen(symbolId), building);
+        java.util.Map<String, Object> detail = im.ambiguousOverload()
+                ? ImpactProjection.ambiguityDetail(impact.ambiguousCallers(symbolId, graph)) : java.util.Map.of();
         List<String> callers = proj.callers();
         List<String> tests = proj.tests();
         List<String> via = proj.viaInterface();
@@ -223,7 +225,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
                     .limitations(withParserUnreachable(withAll(ran.limitations(), proj.limitations()), catalog, repo))
-                    .build();
+                    .limitationDetails(detail).build();
         });
 
         int shownCount = ((ExplainSymbolPayload) fitted.payload()).evidence().size();

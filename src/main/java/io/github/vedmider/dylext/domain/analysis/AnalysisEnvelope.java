@@ -14,7 +14,9 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
                                @JsonInclude(JsonInclude.Include.NON_DEFAULT) int tokenBudget,
                                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<OmittedEntry> omitted,
                                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Limitation> limitations,
-                               @JsonInclude(JsonInclude.Include.NON_NULL) String snapshotId) {
+                               @JsonInclude(JsonInclude.Include.NON_NULL) String snapshotId,
+                               @JsonInclude(JsonInclude.Include.NON_EMPTY)
+                               java.util.Map<String, Object> limitationDetails) {
 
     public AnalysisEnvelope {
         Objects.requireNonNull(analysisId, "analysisId");
@@ -24,6 +26,14 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         Objects.requireNonNull(payload, "payload");
         omitted = omitted == null ? List.of() : List.copyOf(omitted);
         limitations = dedup(limitations);
+        limitationDetails = limitationDetails == null ? java.util.Map.of() : java.util.Map.copyOf(limitationDetails);
+    }
+
+    public AnalysisEnvelope(String analysisId, String repoId, String repoRevision, AnalysisStatus status,
+                            Object payload, int tokensUsed, int tokenBudget, List<OmittedEntry> omitted,
+                            List<Limitation> limitations, String snapshotId) {
+        this(analysisId, repoId, repoRevision, status, payload, tokensUsed, tokenBudget, omitted, limitations,
+                snapshotId, java.util.Map.of());
     }
 
     private static List<Limitation> dedup(List<Limitation> in) {
@@ -61,6 +71,7 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         private List<OmittedEntry> omitted;
         private List<Limitation> limitations;
         private String snapshotId;
+        private java.util.Map<String, Object> limitationDetails;
 
         public Builder analysisId(String v) { this.analysisId = v; return this; }
         public Builder repoId(String v) { this.repoId = v; return this; }
@@ -72,11 +83,12 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         public Builder omitted(List<OmittedEntry> v) { this.omitted = v; return this; }
         public Builder limitations(List<Limitation> v) { this.limitations = v; return this; }
         public Builder snapshotId(String v) { this.snapshotId = v; return this; }
+        public Builder limitationDetails(java.util.Map<String, Object> v) { this.limitationDetails = v; return this; }
 
         public AnalysisEnvelope build() {
             String id = analysisId != null ? analysisId : UuidV7.generate().toString();
             return new AnalysisEnvelope(id, repoId, repoRevision, status, payload,
-                    tokensUsed, tokenBudget, omitted, limitations, snapshotId);
+                    tokensUsed, tokenBudget, omitted, limitations, snapshotId, limitationDetails);
         }
     }
 }

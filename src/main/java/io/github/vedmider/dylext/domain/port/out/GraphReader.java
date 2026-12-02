@@ -40,7 +40,19 @@ public interface GraphReader {
     record Incoming(java.util.Map<String, java.util.List<String>> callers,
                     java.util.Map<String, java.util.List<String>> tests,
                     java.util.Set<String> ambiguous,
-                    java.util.Map<String, java.util.List<String>> certainties) {
+                    java.util.Map<String, java.util.List<String>> certainties,
+                    java.util.Map<String, java.util.List<String>> ambiguousCallers) {
+
+        public Incoming(java.util.Map<String, java.util.List<String>> callers,
+                        java.util.Map<String, java.util.List<String>> tests, java.util.Set<String> ambiguous,
+                        java.util.Map<String, java.util.List<String>> certainties) {
+            this(callers, tests, ambiguous, certainties, java.util.Map.of());
+        }
+
+        /** S5.14: callers whose edge to {@code id} is an ambiguous fan-out. */
+        public java.util.List<String> ambiguousCallersOf(String id) {
+            return ambiguousCallers.getOrDefault(id, java.util.List.of());
+        }
 
         public java.util.List<String> callersOf(String id) {
             return callers.getOrDefault(id, java.util.List.of());
@@ -80,6 +92,7 @@ public interface GraphReader {
             java.util.Map<String, java.util.LinkedHashSet<String>> t = new java.util.HashMap<>();
             java.util.Map<String, java.util.LinkedHashSet<String>> k = new java.util.HashMap<>();
             java.util.Set<String> a = new java.util.HashSet<>();
+            java.util.Map<String, java.util.LinkedHashSet<String>> amb = new java.util.HashMap<>();
             for (Object[] r : rows) {
                 String dst = (String) r[0];
                 c.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[1]);
@@ -88,12 +101,13 @@ public interface GraphReader {
                 }
                 if (Boolean.TRUE.equals(r[3])) {
                     a.add(dst);
+                    amb.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[1]);
                 }
                 if (r[4] != null) {
                     k.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[4]);
                 }
             }
-            return new Incoming(lists(c), lists(t), a, lists(k));
+            return new Incoming(lists(c), lists(t), a, lists(k), lists(amb));
         }
 
         private static java.util.Map<String, java.util.List<String>> lists(
