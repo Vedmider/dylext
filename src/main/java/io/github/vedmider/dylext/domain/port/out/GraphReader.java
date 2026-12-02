@@ -99,7 +99,7 @@ public interface GraphReader {
         private static java.util.Map<String, java.util.List<String>> lists(
                 java.util.Map<String, java.util.LinkedHashSet<String>> m) {
             java.util.Map<String, java.util.List<String>> out = new java.util.HashMap<>();
-            m.forEach((key, v) -> out.put(key, java.util.List.copyOf(v)));
+            m.forEach((key, v) -> out.put(key, v.stream().sorted().toList()));   // Java order, not DB collation
             return out;
         }
     }

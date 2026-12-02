@@ -11,7 +11,8 @@ final class EvidenceRanker {
             .comparingInt(RankItem::distance)
             .thenComparing(RankItem::certainty)
             .thenComparing(Comparator.comparingDouble(RankItem::signalWeight).reversed())
-            .thenComparingInt(RankItem::tokenCost);
+            .thenComparingInt(RankItem::tokenCost)
+            .thenComparing(RankItem::id);   // S3.2: ties never depend on the store's text collation
 
     private EvidenceRanker() {}
 

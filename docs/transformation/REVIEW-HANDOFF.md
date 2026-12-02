@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 391 unit + 182 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 181 green + 1 skipped (iteration 44).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 391 unit + 184 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 181 green + 1 skipped as of iteration 44 (not re-run in 45); e2e PASS=107 + GAP O18 (iteration 45).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -497,4 +497,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - `SharedPostgresTestBase` picks the store from `-Ddylext.it.store` (pom default `postgres`): SQLite uses one temp file per run, no container, per-method cleanup via `DELETE` + `sqlite_sequence`. Postgres connection now via `@DynamicPropertySource` (was `@ServiceConnection`). `SqliteConfiguration` activates on a `jdbc:sqlite:` URL (profile or not).
 - First SQLite run: 121/182. Fixed iteratively (details in spec S3.2 "Differences"): data-modifying CTEs, percentile_cont, jsonb @>, DELETE aliases, `<> ALL`, COLLATE "C", bool_or, Integer-vs-Long getObject, wrapper-bypassing `ps.getConnection()`, SQLITE_BUSY on read-then-write transactions (`transaction_mode=IMMEDIATE`). Result 181/182 + 1 skip (Postgres planner test). Postgres: 391 unit + 182 IT green.
 - Doubts: string-level SQL translation remains the main risk; result PARITY Postgres vs SQLite on the same fixture is only implied by identical assertions, not compared row by row; concurrency under real load (multiple readers + writer) not measured; performance on a large repo (rw-sec-certm) on SQLite not measured.
+
+### Iteration 45 - S3.2 finished: parity, concurrency, large-repo numbers
+- `StoreParityIT`: real code (dylext main sources) indexed into a fresh Postgres container and a SQLite file in one JVM: identical symbols, edges with all dimensions, impact sets and ranked analyze_impact rows (40 types). It first FAILED on ordering: text ORDER BY depends on the DB collation, so ranking ties and caller order differed between stores. Fix (product behaviour change on Postgres too): final ranking tie-break by id and caller/test lists sorted in Java.
+- Concurrency on SQLite: two concurrent full syncs (300 files each) + 4 readers looping impact_of: no errors, both indexes complete.
+- rw-sec-certm on SQLite: index 135 s (Postgres measured 345-373 s on other days), 564 MB file, analyze_impact p95 149/84 ms vs Postgres 219/120 ms. Not a controlled A/B.
+- Verified: Postgres 391 unit + 184 IT, e2e PASS=107 + GAP O18. The SQLite IT suite was not re-run after the ordering change (it was 181/182 + 1 skip in iteration 44).
+- Next: S3.3 (config switch, forward-only migrations, corruption quarantine + rebuild from Git).
 

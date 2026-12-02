@@ -67,8 +67,8 @@ public class ImpactService implements ImpactUseCase {
         }
         Impact impact = capToLimit(rankBySignal(sym != null && isAggregate(sym.kind())
                 ? aggregate(symbolId, sym, graph)
-                : new Impact(symbolId, graph.callersOf(symbolId), graph.testsFor(symbolId),
-                        graph.hasAmbiguousCallers(symbolId))), limit);
+                : new Impact(symbolId, graph.callersOf(symbolId).stream().sorted().toList(),
+                        graph.testsFor(symbolId).stream().sorted().toList(), graph.hasAmbiguousCallers(symbolId))), limit);
         return impact;
     }
 

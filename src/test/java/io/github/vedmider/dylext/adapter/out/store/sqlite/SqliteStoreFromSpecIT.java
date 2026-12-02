@@ -75,4 +75,52 @@ class SqliteStoreFromSpecIT {
         assertThat(drilled.evidence()).hasSize(5).allMatch(e -> !e.content().isEmpty());
         assertThat(impact.impactOf(repo + ":p/T.java:p.T").callers()).isNotEmpty();
     }
+
+    private static Path repo(Path dir, int files) throws Exception {
+        Files.createDirectories(dir.resolve("p"));
+        Files.writeString(dir.resolve("p/T.java"), "package p;\npublic class T { public void hot() {} }\n");
+        for (int i = 0; i < files; i++) {
+            Files.writeString(dir.resolve("p/C" + i + ".java"), "package p;\npublic class C" + i
+                    + " { void c(T t) { t.hot(); } }\n");
+        }
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("one").setAuthor("T", "t@e.com").setSign(false).call();
+        }
+        return dir;
+    }
+
+    @Test
+    void readersRunDuringAnIndexAndTwoWritersWaitForEachOtherInsteadOfFailing(@TempDir Path a, @TempDir Path b)
+            throws Exception {
+        sync.sync("conc0", repo(a, 5).toString());
+        repo(b, 300);
+        Path c = Files.createTempDirectory("tester-sqlite-conc");
+        repo(c, 300);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+        try {
+            List<java.util.concurrent.Future<?>> writers = List.of(
+                    pool.submit(() -> sync.sync("conc1", b.toString())),
+                    pool.submit(() -> sync.sync("conc2", c.toString())));
+            List<java.util.concurrent.Future<?>> readers = new java.util.ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                readers.add(pool.submit(() -> {
+                    while (writers.stream().anyMatch(w -> !w.isDone())) {
+                        assertThat(impact.impactOf("conc0:p/T.java:p.T#hot()").callers()).hasSize(5);
+                    }
+                    return null;
+                }));
+            }
+            for (var f : writers) {
+                f.get(120, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            for (var f : readers) {
+                f.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(impact.impactOf("conc1:p/T.java:p.T#hot()").callers()).hasSize(300);
+        assertThat(impact.impactOf("conc2:p/T.java:p.T#hot()").callers()).hasSize(300);
+    }
 }
