@@ -453,6 +453,44 @@ def sa32():
     return status == ["processed", "processed"] and cursors == [1, 1], "status=%s cursors=%s" % (status, cursors)
 
 
+@case("XS02", "H", "roles through the gateway reach Sestacon; a restricted linked doc never shows for anon (S5.17)")
+def xs02():
+    word = uniq("xs02")
+    sym = "dylext:src/main/java/io/github/vedmider/dylext/application/FreshnessGate.java:" \
+          "io.github.vedmider.dylext.application.FreshnessGate"
+    doc = "%s.md" % word
+    ingest(doc, "# %s\nRestricted note: ensureFresh runs before every read.\n" % word, acl=["FINANCE"],
+           extra=[("symbols", sym)])
+    js = {"Content-Type": "application/json"}
+
+    def linked(tool, args):
+        rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}
+        code, rb = http("POST", "/mcp", json.dumps(rpc).encode(), js)
+        try:
+            env = json.loads(rb)["result"]["content"][0]["json"]
+        except (ValueError, KeyError, IndexError, TypeError):
+            return "err%s" % code
+        return [s.get("docId") for s in env.get("linkedKnowledge", {}).get("sections", [])]
+
+    def resolve(roles):
+        h = dict(js, **({"X-Roles": roles} if roles else {}))
+        code, rb = http("POST", "/api/context/resolve", json.dumps({"repoId": "dylext", "targetSymbols": [sym]})
+                        .encode(), h)
+        return [s.get("docId") for s in json.loads(rb).get("sections", [])] if code == 200 else "err%s" % code
+
+    prep = {"repo": "dylext", "query": "FreshnessGate", "topK": 3}
+    expl = {"repo": "dylext", "symbol": "FreshnessGate"}
+    got = {"prep_anon": linked("prepare_implementation_context", prep),
+           "prep_role": linked("prepare_implementation_context", dict(prep, roles=["FINANCE"])),
+           "expl_anon": linked("explain_symbol", expl),
+           "res_anon": resolve(None), "res_role": resolve("FINANCE")}
+    http("DELETE", "/api/documents/%s" % doc, headers={"X-Roles": "FINANCE"})
+    has = {k: (isinstance(v, list) and doc in v) for k, v in got.items()}
+    ok = (has == {"prep_anon": False, "prep_role": True, "expl_anon": False, "res_anon": False, "res_role": True}
+          and all(isinstance(v, list) for v in got.values()))
+    return ok, "contains=%s" % has
+
+
 @case("XS05", "M", "prepare through the gateway carries linkedKnowledge for a linked doc (S5.16)")
 def xs05():
     word = uniq("xs05")

@@ -604,3 +604,32 @@ review_change, ...); prepare lacks `repo`, change_set lacks `mode`/`commit`; eve
 calls from `inputSchema`. Root cause: `McpDispatcher.tool(name, desc, requiredArgs...)` declares required args only.
 Fix: per-tool optional args, JSON types and enums in `McpDispatcher.tool`; `ToolSchemaCoverageFromSpecTest` (4, red first)
 tracks every argument key the dispatcher reads. Live: 0 tools with empty properties (was 11). Spec S5.6.
+
+## F-056 A moved or deleted repo root kept serving the old index as fresh   [status: FIXED] [sev: H] [app: dylext]
+Scenario: DX20 (S5.17 R0). Repro: index `g17` at /tmp/tester-g17/repo; `mv` the directory; `outline`/`analyze_impact`.
+Expected: INVALID_SCOPE "root not found".   Actual: full outline and `status: complete`, no limitation.
+Root cause: `FreshnessGate.ensureFresh` returned silently when the root was not a git repo, which includes a missing one.
+Fix: a recorded root that is not a directory -> `DylextToolException(INVALID_SCOPE, "root not found: ...")` naming
+`index(repo, root)`. Tests `MissingRootFromSpecIT` (3, 2 red first), e2e DX20.
+
+## F-057 A DB outage returned raw SQL text and no recovery hint   [status: FIXED] [sev: M] [app: dylext]
+Scenario: DX09. Repro: `docker stop dylext-agent-pg`; `outline` -> `-32603 "DataAccessResourceFailureException:
+PreparedStatementCallback; SQL [SELECT root FROM repo_state WHERE repo=?] ..."`. Recovery after start already worked.
+Fix: new `ErrorCode.STORE_UNAVAILABLE`; resource/transient `DataAccessException`s anywhere in the cause chain ->
+`-32603` "index store unavailable (<cause class>)" with `data.code`/`data.recovery`. Test
+`McpDispatcherTest.aStoreOutageIsAStructuredRetryableErrorWithoutSqlText` (red first), e2e DX09. S1.1b [UPDATED].
+
+## F-058 A varargs overload of a one-parameter method shared its symbolPath (index != stored)   [status: FIXED] [sev: M] [app: dylext]
+Scenario: DX08 count check on a sec-certm clone: index 20416, stored 20415 (also without any kill).
+Root cause: `JavaSkeletonExtractor.paramDescriptor` dropped varargs, so `savePodLogs(String)` and `savePodLogs(String...)`
+both became `#savePodLogs(String)` and the upsert kept one. Fix: varargs render as `T...` in the symbolPath; IndexGeneration
+10 (full re-extract). Tests `JavaSkeletonExtractorTest.aVarargsOverloadOfASingleParamMethodKeepsItsOwnSymbol` (red first),
+`varargsAreMarkedInTheSignatureAndTheSymbolPath` (replaces the PT-06 "not in the symbolPath" rule). Live: 20416 == 20416.
+
+## F-059 A file deleted inside the 2 s worktree-check window was still served by search/analyze_impact   [status: FIXED] [sev: M] [app: dylext]
+Scenario: DX03. Repro: rm F2.java (uncommitted) then immediately `analyze_impact {symbol:F2}` -> `status: complete`
+(get_digest/expand already failed because they read the file). After 2 s: INVALID_SCOPE.
+Root cause: `FreshnessGate.worktreeDrifted` is rate-limited per repo; inside the window nothing notices the delete.
+Fix: `FreshnessGate.recheckIfFilesMissing` - when a search/outline hit's file is missing on disk, the throttle is bypassed,
+the repo re-syncs and the query re-runs once. Evidence rows are not re-checked (bounded by the 2 s window).
+Test `DeletedFileWithinCheckIntervalFromSpecIT` (red first), e2e DX03.

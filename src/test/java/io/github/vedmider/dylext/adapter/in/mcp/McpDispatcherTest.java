@@ -820,6 +820,22 @@ class McpDispatcherTest {
     }
 
     @Test
+    void aStoreOutageIsAStructuredRetryableErrorWithoutSqlText() throws Exception {
+        when(dynamic.workingChanges(eq("down"), any())).thenThrow(new RuntimeException("wrapped",
+                new org.springframework.jdbc.CannotGetJdbcConnectionException(
+                        "Failed to obtain JDBC Connection; SQL [SELECT root FROM repo_state WHERE repo=?]")));
+
+        JsonNode r = handle("""
+                {"jsonrpc":"2.0","id":47,"method":"tools/call",
+                 "params":{"name":"working_changes","arguments":{"repo":"down"}}}""");
+
+        assertThat(r.path("error").path("code").asInt()).isEqualTo(-32603);
+        assertThat(r.path("error").path("data").path("code").asText()).isEqualTo("STORE_UNAVAILABLE");
+        assertThat(r.path("error").path("data").path("recovery").asText()).contains("retry");
+        assertThat(r.path("error").path("message").asText()).doesNotContain("SQL").doesNotContain("SELECT");
+    }
+
+    @Test
     void catalogToolsAreListedAndRouted() throws Exception {
         when(catalog.listRepos()).thenReturn(java.util.List.of(
                 new io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase.RepoInfo("r", "/x", "main", "abc", 2, 5)));

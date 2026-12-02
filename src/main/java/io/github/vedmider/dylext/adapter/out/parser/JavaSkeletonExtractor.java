@@ -177,7 +177,7 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
     /** Parameter-type list, e.g. "(String,int)", so overloaded methods/constructors get a unique symbolPath. */
     private static String paramDescriptor(com.github.javaparser.ast.nodeTypes.NodeWithParameters<?> n) {
         return "(" + n.getParameters().stream()
-                .map(p -> p.getType().asString())
+                .map(p -> p.getType().asString() + (p.isVarArgs() ? "..." : ""))
                 .collect(java.util.stream.Collectors.joining(",")) + ")";
     }
 

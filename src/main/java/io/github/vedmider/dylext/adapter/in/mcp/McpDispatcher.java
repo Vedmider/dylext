@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.adapter.in.mcp;
 
+import io.github.vedmider.dylext.domain.analysis.ErrorCode;
 import io.github.vedmider.dylext.domain.port.in.DynamicContextUseCase;
 import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
 import io.github.vedmider.dylext.domain.port.in.IndexUseCase;
@@ -166,8 +167,32 @@ public class McpDispatcher {
             // unknown repo/symbol/session ids are caller mistakes, not server faults
             return error(idNode, -32602, bad.getMessage());
         } catch (Exception e) {
+            ErrorCode outage = storeOutage(e);
+            if (outage != null) {
+                return error(idNode, -32603, "index store unavailable (" + rootCause(e).getClass().getSimpleName()
+                        + ")", outage);
+            }
             return error(idNode, -32603, e.getClass().getSimpleName() + ": " + e.getMessage());
         }
+    }
+
+    private static ErrorCode storeOutage(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof org.springframework.dao.DataAccessResourceFailureException
+                    || t instanceof org.springframework.dao.TransientDataAccessException
+                    || t instanceof org.springframework.dao.RecoverableDataAccessException) {
+                return ErrorCode.STORE_UNAVAILABLE;
+            }
+        }
+        return null;
+    }
+
+    private static Throwable rootCause(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null && t.getCause() != t) {
+            t = t.getCause();
+        }
+        return t;
     }
 
     private ObjectNode initializeResult() {
@@ -893,12 +918,19 @@ public class McpDispatcher {
     }
 
     private String error(JsonNode id, int code, String message) {
+        return error(id, code, message, null);
+    }
+
+    private String error(JsonNode id, int code, String message, ErrorCode detail) {
         ObjectNode r = json.createObjectNode();
         r.put("jsonrpc", "2.0");
         r.set("id", id == null ? null : id);
         ObjectNode err = r.putObject("error");
         err.put("code", code);
         err.put("message", message);
+        if (detail != null) {
+            err.putObject("data").put("code", detail.wire()).put("recovery", detail.recoveryHint());
+        }
         return r.toString();
     }
 }

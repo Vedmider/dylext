@@ -1932,6 +1932,81 @@ def wf08(ctx, c):
         c.expect(False, "no overload flagged ambiguous for ids=%s" % ids)
 
 
+# ================================================================ DX: answer-correctness scenarios (S5.17)
+@case("DX03", "a file deleted on disk (uncommitted) is not served as fresh", "H",
+      "get_digest/expand of its symbol: unknown symbol; analyze_impact: INVALID_SCOPE")
+def dx03(ctx, c):
+    name, r = seeded(ctx, "dx03")
+    sid = [s["id"] for s in ctx.m.call("outline", {"repo": name, "path": "F2.java"}).data if s["name"] == "base"][0]
+    os.remove(os.path.join(r.path, "F2.java"))
+    for tool in ("get_digest", "expand"):
+        res = ctx.m.call(tool, {"symbolId": sid})
+        c.expect(not res.ok, "%s served the deleted symbol: %s" % (tool, show(res)))
+    res = ctx.m.call("analyze_impact", {"repo": name, "symbol": "F2"})
+    c.expect(not res.ok and (res.data or {}).get("code") == "INVALID_SCOPE", show(res))
+
+
+@case("DX20", "a moved repo root is INVALID_SCOPE; re-index at the new root works", "H",
+      "reads fail with INVALID_SCOPE 'root not found' (no stale index served as fresh); index(new root) recovers")
+def dx20(ctx, c):
+    name, r = seeded(ctx, "dx20")
+    moved = r.path + "-moved"
+    shutil.rmtree(moved, ignore_errors=True)
+    shutil.move(r.path, moved)
+    for tool, args in (("outline", {"repo": name, "path": "F1.java"}), ("search_symbols", {"repo": name, "query": "base"}),
+                       ("analyze_impact", {"repo": name, "symbol": "F1"})):
+        res = ctx.m.call(tool, args)
+        c.expect(not res.ok and (res.data or {}).get("code") == "INVALID_SCOPE" and "root not found" in (res.msg or ""),
+                 "%s: %s" % (tool, show(res)))
+    ctx.m.call("index", {"repo": name, "root": moved})
+    res = ctx.m.call("outline", {"repo": name, "path": "F1.java"})
+    c.expect(res.ok and any(s["name"] == "F1" for s in res.data), "after re-index: %s" % show(res))
+
+
+@case("DX08", "kill -9 mid-index, then re-index: no duplicates, index == stored", "H",
+      "after restart the index completes with symbols == list_repos symbols")
+def dx08(ctx, c):
+    name = ctx.rname("dx08")
+    r = Repo.create(name)
+    for i in range(1200):
+        r.write("p/C%04d.java" % i, java("p", "C%04d" % i, *["m%d" % k for k in range(8)]))
+    r.commit("many")
+    victim = ctx.server()
+    victim.rpc("tools/call", {"name": "index", "arguments": {"repo": name, "root": r.path}}, timeout=2)
+    victim.p.kill()
+    res = ctx.m.call("index", {"repo": name, "root": r.path})
+    repos = ctx.m.call("list_repos", {})
+    stored = [x.get("symbols") for x in (repos.data or []) if x.get("repo") == name]
+    c.expect(res.ok and stored == [10800], "index=%s stored=%s" % (show(res, 80), stored))
+
+
+@case("DX09", "DB outage during a call: structured retryable error; recovery without restart", "H",
+      "-32603 with data.code STORE_UNAVAILABLE + recovery, no SQL text; next call after the DB returns succeeds")
+def dx09(ctx, c):
+    pg = os.environ.get("DEVACT_PG", "dylext-devact-pg")
+    if sh(["docker", "inspect", "-f", "{{.State.Running}}", pg], check=False).strip() != "true":
+        raise Skip("no controllable postgres container %s" % pg)
+    name, r = seeded(ctx, "dx09")
+    sh(["docker", "stop", pg])
+    try:
+        res = ctx.m.call("outline", {"repo": name, "path": "F1.java"}, timeout=90)
+    finally:
+        sh(["docker", "start", pg])
+        for _ in range(40):
+            if sh(["docker", "exec", pg, "pg_isready", "-U", "dylext"], check=False).find("accepting") >= 0:
+                break
+            time.sleep(1)
+    c.expect(not res.ok and res.code == -32603 and (res.data or {}).get("code") == "STORE_UNAVAILABLE"
+             and "SELECT" not in (res.msg or ""), show(res))
+    ok = False
+    for _ in range(10):
+        if ctx.m.call("outline", {"repo": name, "path": "F1.java"}).ok:
+            ok = True
+            break
+        time.sleep(1)
+    c.expect(ok, "no recovery within 10 s after the DB returned")
+
+
 # ================================================================ reporting / main
 def write_report(path, results, meta):
     gaps = [(cs, c) for cs, st, c, dt in results if st == "GAP"]

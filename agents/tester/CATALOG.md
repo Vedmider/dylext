@@ -9,13 +9,13 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 |---|---|---|
 | DX01 | `search_symbols` with regex/SQL metacharacters, `%`, `_`, quotes, very long query | todo |
 | DX02 | `pathPrefix` with `..`, absolute path, backslashes, unicode | todo |
-| DX03 | `expand`/`get_digest` for a symbol whose file was deleted on disk but not yet re-indexed | todo |
+| DX03 | `expand`/`get_digest` for a symbol whose file was deleted on disk but not yet re-indexed | done-finding(F-059) |
 | DX04 | `index` of a huge single file (5 MB generated source) and a 20k-file repo: time and memory | done-pass(O18 ~116-128 s/20k, at budget) |
 | DX05 | symlinked directory and symlink loop inside a repo | todo |
 | DX06 | git submodule: root listing, `working_changes`, index behaviour | todo |
 | DX07 | two MCP clients indexing and querying the same repo concurrently | done-pass |
-| DX08 | restart Dylext mid-index, then resume: no duplicate or half-written symbols | todo |
-| DX09 | DB down during a query: error shape and recovery without restart | todo |
+| DX08 | restart Dylext mid-index, then resume: no duplicate or half-written symbols | done-finding(F-058) |
+| DX09 | DB down during a query: error shape and recovery without restart | done-finding(F-057) |
 | DX10 | MCP protocol: invalid JSON, unknown method, missing `params`, huge payload, id types | todo |
 | DX11 | `session_*` with 10k facts, unicode, empty `what`, same id from two callers | todo |
 | DX12 | `verify_claims` precision: homonyms, overloaded methods, generic types, similar names across modules | done(I-003 C+A) |
@@ -26,7 +26,7 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 | DX17 | repo with path containing spaces, unicode, or very deep nesting | todo |
 | DX18 | `git gc`, shallow-to-deep fetch, force-push upstream, orphan branch checkout | done-finding(F-020) |
 | DX19 | `answer` intent classification on ambiguous questions | obsolete (answer removed in the two-app split; G18) |
-| DX20 | tools after the repo directory is moved or deleted | todo |
+| DX20 | tools after the repo directory is moved or deleted | done-finding(F-056) |
 | DX21 | stdio stdout purity when launched with defaults | done-finding(F-001) |
 | DX22 | HTTP `/mcp`: notifications, batch arrays, wrong content type, huge body, concurrent calls | todo |
 | DX23 | `impact_of` for framework-wired classes (Spring beans, controllers) reports zero callers: is that signalled? | done-finding(F-005) |
@@ -59,9 +59,9 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 | ID | Scenario | Status |
 |---|---|---|
 | XS01 | Dylext `explain` with Sestacon up/down/slow: status and latency bound | done-finding(F-004) |
-| XS02 | roles passed through Dylext reach Sestacon; restricted doc not in `answer` for anon | todo |
+| XS02 | roles passed through Dylext reach Sestacon; restricted doc not in `answer` for anon | done-pass |
 | XS03 | `answer` citations all pass `verify_claims` | done-finding(F-003) |
-| XS04 | ingest design docs about Dylext into Sestacon, then ask Dylext `explain` about itself: relevant and correct | todo |
+| XS04 | ingest design docs about Dylext into Sestacon, then ask Dylext `explain` about itself: relevant and correct | done-pass (7/8 top-1, 8/8 top-2; cited names exist) |
 
 ## Gap-fix regressions (docs/transformation/GAP-FIX-PLAN.md)
 Added before running (step 0, B2). Status flips to done-pass when the matching G-step lands.

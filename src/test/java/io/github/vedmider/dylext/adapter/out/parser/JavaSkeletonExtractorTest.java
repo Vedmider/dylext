@@ -59,7 +59,7 @@ class JavaSkeletonExtractorTest {
     }
 
     @Test
-    void varargsAreMarkedInTheSignatureButNotTheSymbolPath() {
+    void varargsAreMarkedInTheSignatureAndTheSymbolPath() {
         String src = """
                 package d;
                 public class V {
@@ -69,7 +69,22 @@ class JavaSkeletonExtractorTest {
         Symbol log = extractor.extract("demo", "d/V.java", src).stream()
                 .filter(s -> s.name().equals("log")).findFirst().orElseThrow();
         assertThat(log.signature()).isEqualTo("static void log(String... xs)");
-        assertThat(log.symbolPath()).isEqualTo("d.V#log(String)");
+        assertThat(log.symbolPath()).isEqualTo("d.V#log(String...)");
+    }
+
+    @Test
+    void aVarargsOverloadOfASingleParamMethodKeepsItsOwnSymbol() {
+        String src = """
+                package d;
+                public class T {
+                    void save(String p){}
+                    void save(String... ps){}
+                }
+                """;
+        List<Symbol> syms = extractor.extract("demo", "d/T.java", src);
+        assertThat(syms.stream().filter(s -> s.name().equals("save")).map(Symbol::symbolPath))
+                .containsExactlyInAnyOrder("d.T#save(String)", "d.T#save(String...)");
+        assertThat(syms.stream().map(Symbol::id).distinct().count()).isEqualTo(syms.size());
     }
 
     @Test

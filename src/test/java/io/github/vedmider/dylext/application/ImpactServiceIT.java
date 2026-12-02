@@ -152,7 +152,7 @@ class ImpactServiceIT extends SharedPostgresTestBase {
                 """);
         index.index("va", dir.toString());
 
-        Impact i = impact.impactOf("va:demo/Log.java:demo.Log#log(String)");
+        Impact i = impact.impactOf("va:demo/Log.java:demo.Log#log(String...)");
 
         assertThat(i.callers()).contains("va:demo/Caller.java:demo.Caller#many()",
                 "va:demo/Caller.java:demo.Caller#none()");

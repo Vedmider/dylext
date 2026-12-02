@@ -716,3 +716,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   the gateway relay (`gateway.relay.source`) reads its own cursor and stamps its source on each event. Probe SA32.
 - Harness note: running the probe right after `ingest-specs.sh` hits Sestacon's 60 rpm limit (429 in SA30/XS05/SA29);
   wait a minute between them.
+- G17/S5.17 R0 of DX03/DX09/DX20/DX08/XS02/XS04 found 4 defects, all fixed test-first: F-056 moved root -> INVALID_SCOPE;
+  F-057 DB outage -> `STORE_UNAVAILABLE` (no SQL text, recovery hint); F-058 varargs ids (IndexGeneration 10);
+  F-059 a deleted file inside the 2 s worktree-check window bypasses the throttle on search/outline. XS02/XS04 pass
+  (probe XS02; self-docs 7/8 top-1). e2e PASS=123 (O18 passed too), probe 34/34, dylext 459 unit + 231 IT, SQLite 231 + 1 skip.

@@ -89,8 +89,17 @@ public class FreshnessGate {
             return;   // a running index is already making the repo fresh; a second writer would race it (S2.11)
         }
         Optional<String> root = store.repoRoot(repo);
-        if (root.isEmpty() || !vcs.isRepo(root.get())) {
-            return;   // not a git repo (or never indexed) — nothing to reconcile
+        if (root.isEmpty()) {
+            return;   // never indexed
+        }
+        if (!vcs.isRepo(root.get())) {
+            if (!root.get().isBlank() && !java.nio.file.Files.isDirectory(java.nio.file.Path.of(root.get()))) {
+                throw new io.github.vedmider.dylext.domain.analysis.DylextToolException(
+                        io.github.vedmider.dylext.domain.analysis.ErrorCode.INVALID_SCOPE,
+                        "root not found: " + root.get() + " (repo " + repo + " was moved or deleted) - re-index with "
+                                + "index(repo=\"" + repo + "\", root=<new path>)");
+            }
+            return;   // not a git repo: nothing to reconcile
         }
         String head = vcs.headSha(root.get());
         if (head == null) {
@@ -157,6 +166,20 @@ public class FreshnessGate {
             log.warn("freshness sync failed for repo {} (index stays at {}): {}", repo,
                     store.repoCursor(repo).orElse("none"), e.toString());
         }
+    }
+
+    /** Overlay only: a served file missing on disk bypasses the worktree-check throttle; true when it re-checked. */
+    public boolean recheckIfFilesMissing(String repo, java.util.Collection<String> filePaths) {
+        if (!overlay || !onRead || repo == null || filePaths.isEmpty() || (role != null && role.reader())) {
+            return false;
+        }
+        String root = store.repoRoot(repo).orElse(null);
+        if (root == null || filePaths.stream().allMatch(f -> java.nio.file.Files.exists(java.nio.file.Path.of(root, f)))) {
+            return false;
+        }
+        lastWorktreeCheck.remove(repo);
+        ensureFresh(repo);
+        return true;
     }
 
     /** Overlay only: has the working tree changed since the index? Rate-limited per repo (one status read). */

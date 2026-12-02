@@ -40,6 +40,9 @@ public class ContextService implements RetrieveUseCase {
         requireIndexed(repo);
         freshness.ensureFresh(repo);
         List<Symbol> symbols = store.symbolsInFile(repo, filePath);
+        if (!symbols.isEmpty() && freshness.recheckIfFilesMissing(repo, List.of(filePath))) {
+            symbols = store.symbolsInFile(repo, filePath);
+        }
         if (symbols.isEmpty()) {
             throw new NoSuchElementException("file not indexed in repo " + repo + ": " + filePath
                     + " - check the path (repo-relative) or (re)index the repo");
@@ -68,6 +71,14 @@ public class ContextService implements RetrieveUseCase {
     private List<Symbol> search(String repo, String query, int topK, String pathPrefix) {
         requireIndexed(repo);
         freshness.ensureFresh(repo);
+        List<Symbol> symbols = rawSearch(repo, query, topK, pathPrefix);
+        if (freshness.recheckIfFilesMissing(repo, symbols.stream().map(Symbol::filePath).distinct().toList())) {
+            symbols = rawSearch(repo, query, topK, pathPrefix);
+        }
+        return symbols;
+    }
+
+    private List<Symbol> rawSearch(String repo, String query, int topK, String pathPrefix) {
         List<Symbol> symbols = store.searchSymbols(repo, query, topK, pathPrefix);
         if (symbols.isEmpty()) {
             for (String token : fuzzyTokens(query)) {          // relaxed retry for multi-word / NL queries
