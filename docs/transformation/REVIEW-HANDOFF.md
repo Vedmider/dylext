@@ -11,9 +11,9 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `7cdd5ef` (+ this handoff commit; uncommitted WIP in 5d) | 103 commits since `293e3af`, 276 files, +20900/-274 |
-| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
-| sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `45c8029` (+ this handoff commit) | 112 commits since `293e3af`, 315 files, +24895/-287 |
+| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `c8dd42d` | 2 code commits (+ a merge of the plan docs); latest: S4.6 resolve_context tool |
+| sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `92bdcfe` | 2 commits: get_document, S4.6 /api/context/resolve |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
 
 ## 1. What I claim was built (verify each against its commit)
