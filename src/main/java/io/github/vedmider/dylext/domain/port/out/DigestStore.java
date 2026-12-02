@@ -203,6 +203,11 @@ public interface DigestStore {
     /** Caller symbol ids whose file path looks like a test (contains "test", case-insensitive). */
     List<String> testsFor(String symbolId);
 
+    /** S5.9: sources of live CALLS edges to {@code name} with {@code arity} parameters (or unknown arity). */
+    default List<String> callersByName(String repo, String name, int arity) {
+        return List.of();
+    }
+
     /** One row per known repo with indexed file and symbol counts. */
     List<RepoRow> listRepos();
 

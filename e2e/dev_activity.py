@@ -2102,6 +2102,24 @@ def gf03(ctx, c):
     c.expect(all("via_interface" in v for v in cats.values()), "via_interface missing: %s" % cats)
 
 
+@case("GF04", "PR review with a never-synced base finds an un-updated caller by name (S5.9)", "H",
+      "base commit never indexed; head renames hot() and Caller1 still calls it -> callers_not_updated (name-based)")
+def gf04(ctx, c):
+    name = ctx.rname("gf04")
+    r = Repo.create(name)
+    r.write("Target.java", "package p;\npublic class Target { public void hot(){} }\n")
+    r.write("Caller1.java", "package p;\npublic class Caller1 { public void c(){ new Target().hot(); } }\n")
+    r.commit("base, never indexed")
+    base = r.git("rev-parse", "HEAD").strip()
+    r.write("Target.java", "package p;\npublic class Target { public void warm(){} }\n")
+    r.commit("rename hot")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    got = ctx.m.call("review_pull_request", {"repo": name, "baseRef": base})
+    p = got.data.get("payload", got.data) if got.ok else {}
+    fs = [f for f in p.get("findings", []) if f.get("ruleId") == "dylext.callers_not_updated"]
+    c.expect(got.ok and fs and "name-based" in fs[0].get("message", ""), "no name-based finding: %s" % show(got))
+
+
 @case("CS01", "change_set maps a dirty edit and a commit to the touched symbols (S4.1)", "H",
       "a body edit is body_changed on the method only; the commit view lists the added caller")
 def cs01(ctx, c):

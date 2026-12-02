@@ -797,6 +797,15 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<String> callersByName(String repo, String name, int arity) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT src_id FROM edges
+                WHERE repo = ? AND dst_name = ? AND kind = 'calls' AND (dst_arity IS NULL OR dst_arity = ?)
+                ORDER BY src_id
+                """, String.class, repo, name, arity);
+    }
+
+    @Override
     public List<String> testsFor(String symbolId) {
         return jdbc.query("""
                 SELECT DISTINCT e.src_id, s.file_path FROM edges e

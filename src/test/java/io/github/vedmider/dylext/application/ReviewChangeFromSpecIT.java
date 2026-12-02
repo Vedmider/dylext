@@ -162,7 +162,7 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
     }
 
     @Test
-    void withoutAGraphOfTheBaseRevisionTheGraphRulesAreUnableToEvaluate() throws Exception {
+    void withoutAGraphOfTheBaseRevisionTheGraphRulesFallBackToTheIndexedHead() throws Exception {   // S5.9 (was unable)
         init("rv5");
         try (Git git = Git.open(dir.toFile())) {
             write("src/p/T.java", T.replace("int a = 1;", "int a = 2;"));
@@ -174,9 +174,10 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
 
         AnalysisEnvelope e = review.review("rv5", "commit", three, List.of(), List.of(), 0);
 
-        assertThat(coverage(e, "dylext.callers_not_updated").status()).isEqualTo(RuleCoverage.UNABLE);
-        assertThat(coverage(e, "dylext.untested_change").status()).isEqualTo(RuleCoverage.UNABLE);
-        assertThat(e.status()).isEqualTo(AnalysisStatus.PARTIAL);
+        assertThat(coverage(e, "dylext.callers_not_updated").status()).isEqualTo(RuleCoverage.APPLIED);
+        assertThat(coverage(e, "dylext.callers_not_updated").reason()).contains("name-based");
+        assertThat(coverage(e, "dylext.untested_change").reason()).contains("head-based");
+        assertThat(rules(e)).contains("dylext.callers_not_updated", "dylext.untested_change");
     }
 
     private static ReviewChangePayload.RuleView ruleView(AnalysisEnvelope e, String id) {

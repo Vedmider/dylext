@@ -360,7 +360,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                     0);
         }
         if (base.isEmpty()) {
-            return unable(CALLERS_RULE, cs);
+            return headIndexed(repo, cs) ? callersByName(repo, cs, relevant, touched, revision, evidence, out)
+                    : unable(CALLERS_RULE, cs);
         }
         GraphReader graph = base.get().graph();
         int found = 0;
@@ -414,14 +415,20 @@ public class ReviewChangeService implements ReviewChangeUseCase {
             return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, "covered_by_changed_test", 0);
         }
         boolean needsBase = relevant.stream().anyMatch(e -> e.getValue().beforeId() != null);
-        if (needsBase && base.isEmpty()) {
+        boolean headBased = needsBase && base.isEmpty();
+        if (headBased && !headIndexed(repo, cs)) {
             return unable(UNTESTED_RULE, cs);
         }
+        GraphReader head = headBased ? GraphReaders.global(digests) : null;
         int found = 0;
         for (Map.Entry<ChangedFile, SymbolChange> e : relevant) {
             SymbolChange s = e.getValue();
-            if (s.beforeId() != null && !base.get().graph().incoming(List.of(s.beforeId())).testsFor(s.beforeId())
-                    .isEmpty()) {
+            if (headBased && s.afterId() != null
+                    && !head.incoming(List.of(s.afterId())).testsFor(s.afterId()).isEmpty()) {
+                continue;
+            }
+            if (!headBased && s.beforeId() != null
+                    && !base.get().graph().incoming(List.of(s.beforeId())).testsFor(s.beforeId()).isEmpty()) {
                 continue;
             }
             found++;
@@ -431,7 +438,82 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                     s.afterId(), s.name() + " changed (" + s.symbolChange() + ") and no test references it",
                     List.of(addHunk(evidence, repo, path, s, revision)), null, added ? 0.5 : 0.7));
         }
-        return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, null, found);
+        return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED,
+                headBased ? "base graph unavailable; head-based" : null, found);
+    }
+
+    /** S5.9: the head of the change is the clean indexed HEAD, so the live index describes it. */
+    private boolean headIndexed(String repo, ChangeSet cs) {
+        EpochRef epoch = catalog.epochFor(repo);
+        return epoch != null && cs.headRevision() != null && cs.headRevision().equals(epoch.commit())
+                && digests.worktreeFingerprint(repo).isEmpty();
+    }
+
+    /** S5.9 name fallback: callers at head that still call the old name with the old parameter count. */
+    private RuleCoverage callersByName(String repo, ChangeSet cs, List<Map.Entry<ChangedFile, SymbolChange>> relevant,
+                                       Set<String> touched, String revision, List<Evidence> evidence,
+                                       List<Finding> out) {
+        int found = 0;
+        for (Map.Entry<ChangedFile, SymbolChange> e : relevant) {
+            SymbolChange s = e.getValue();
+            if (s.beforeId() == null || !("METHOD".equals(s.kind()) || "CONSTRUCTOR".equals(s.kind()))) {
+                continue;
+            }
+            int oldArity = arity(s.beforeId());
+            if ("signature_changed".equals(s.symbolChange()) && s.afterId() != null && arity(s.afterId()) == oldArity) {
+                continue;
+            }
+            Set<String> callers = new LinkedHashSet<>(digests.callersByName(repo, simpleName(s.beforeId()), oldArity));
+            callers.removeAll(touched);
+            callers.remove(s.beforeId());
+            if (callers.isEmpty()) {
+                continue;
+            }
+            found++;
+            boolean removed = "removed".equals(s.symbolChange());
+            String path = removed ? e.getKey().oldPath() : e.getKey().newPath();
+            List<String> evidenceIds = new ArrayList<>();
+            evidenceIds.add(addHunk(evidence, repo, path, s, revision));
+            for (String caller : callers.stream().limit(MAX_CALLER_ROWS).toList()) {
+                String eid = "e" + (evidence.size() + 1);
+                evidence.add(new Evidence(eid, EvidenceCategory.CALLER, SymbolUri.fromId(caller), pathOf(repo, caller),
+                        0, 0, cs.headRevision(), "dylext_ast", Freshness.VERIFIED, describeLive(caller), 0, false));
+                evidenceIds.add(eid);
+            }
+            out.add(new Finding(null, CALLERS_RULE, "high", path, s.startLine(), s.endLine(), removed ? "old" : "new",
+                    removed ? s.beforeId() : s.afterId(),
+                    callers.size() + " caller(s) of " + s.name() + " not updated by this change (" + s.symbolChange()
+                            + ") (name-based)", evidenceIds, null, 0.5));
+        }
+        return new RuleCoverage(CALLERS_RULE, RuleCoverage.APPLIED, "base graph unavailable; name-based", found);
+    }
+
+    /** Parameter count of a symbol id's descriptor, ignoring commas inside generics. */
+    static int arity(String id) {
+        int open = id.lastIndexOf('(');
+        int close = id.lastIndexOf(')');
+        if (open < 0 || close <= open + 1) {
+            return 0;
+        }
+        int n = 1;
+        int depth = 0;
+        for (char ch : id.substring(open + 1, close).toCharArray()) {
+            if (ch == '<') {
+                depth++;
+            } else if (ch == '>') {
+                depth--;
+            } else if (ch == ',' && depth == 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static String simpleName(String id) {
+        String path = id.substring(id.lastIndexOf(':') + 1);
+        int paren = path.indexOf('(');
+        String head = paren >= 0 ? path.substring(0, paren) : path;
+        return head.substring(Math.max(head.lastIndexOf('#'), head.lastIndexOf('.')) + 1);
     }
 
     private List<String> addedTestLines(String root, ChangeSet cs) {
