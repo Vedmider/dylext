@@ -12,16 +12,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.eclipse.jgit.api.Git;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /** Authored from specs/S2.7-symbol-uri-first-class.md (completion: versioned output contract). */
 @SpringBootTest(properties = "dylext.snapshots.async=false")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ContractVersionFromSpecIT extends SharedPostgresTestBase {
 
 
@@ -33,10 +31,10 @@ class ContractVersionFromSpecIT extends SharedPostgresTestBase {
     @Autowired
     private IndexUseCase index;
     @TempDir
-    static Path dir;
+    Path dir;
     private String hotId;
 
-    @BeforeAll
+    @BeforeEach
     void setup() throws Exception {
         Files.createDirectories(dir.resolve("p"));
         Files.writeString(dir.resolve("p/T.java"), "package p;\npublic class T { public void hot() {} }\n");

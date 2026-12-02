@@ -112,7 +112,6 @@
                     <environmentVariables>
                         <DOCKER_HOST>unix:///var/run/docker.sock</DOCKER_HOST>
                         <DOCKER_API_VERSION>1.43</DOCKER_API_VERSION>
-                        <TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
                     </environmentVariables>
                     <systemPropertyVariables>
                         <api.version>1.43</api.version>

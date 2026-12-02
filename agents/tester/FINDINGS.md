@@ -507,4 +507,11 @@ Fix (user choice: singleton + clean-up after each class): `SharedPostgresTestBas
 `flyway_schema_history`. Cause confirmed in the jar: Boot's `ServiceConnectionContextCustomizer` cache key contains the
 container instance, so per-class containers never shared a context. Result: Hikari WARNs ~330 -> 0, containers 37 -> 1,
 `mvn verify` ~4 min -> ~1 min (3 consecutive green runs). Test `SharedPostgresCleanupIT`.
+Follow-up (risk mitigation, user: "tests should be DB-atomic"): isolation is now per test METHOD, not per class. A Spring
+`TestExecutionListener` (highest precedence: runs first before, last after) fails a test that starts on a non-empty DB, and
+after each method closes the context itself (`markApplicationContextDirty`, then asserts `!hasApplicationContext()`) before
+truncating, so ordering no longer depends on JUnit/Spring hook order. `ContractVersionFromSpecIT` moved from PER_CLASS
+`@BeforeAll` to `@BeforeEach`. Ryuk re-enabled (removed `TESTCONTAINERS_RYUK_DISABLED` from the pom; the mirrored image
+works); `kill -9` of the test JVM mid-run: the labelled container was gone within 30 s. `SharedPostgresCleanupIT` runs its
+methods in random order with a repeated empty-start probe. Cost: `mvn verify` ~1 -> ~2 min (one context per test method).
 
