@@ -18,6 +18,7 @@
     <description>AI code-context MCP server: digest-first compression, static + dynamic context, token-savings ledger</description>
 
     <properties>
+        <dylext.it.store>postgres</dylext.it.store>
         <java.version>21</java.version>
         <javaparser.version>3.28.2</javaparser.version>
         <jgit.version>6.10.1.202505221210-r</jgit.version>
@@ -120,6 +121,7 @@
                     </environmentVariables>
                     <systemPropertyVariables>
                         <api.version>1.43</api.version>
+                        <dylext.it.store>${dylext.it.store}</dylext.it.store>
                     </systemPropertyVariables>
                 </configuration>
                 <executions>

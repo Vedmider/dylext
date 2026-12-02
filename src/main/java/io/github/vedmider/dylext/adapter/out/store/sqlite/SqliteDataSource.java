@@ -53,20 +53,23 @@ public final class SqliteDataSource implements DataSource {
         if (prepared.add(raw)) {
             registerFunctions(raw);
         }
-        return proxy(Connection.class, c, (m, args) -> switch (m.getName()) {
+        Connection[] self = new Connection[1];
+        self[0] = proxy(Connection.class, c, (m, args) -> switch (m.getName()) {
             case "prepareStatement" -> {
                 Object[] a = args.clone();
                 a[0] = SqliteDialect.translate((String) a[0]);
-                yield preparedStatement((PreparedStatement) m.invoke(c, a));
+                yield preparedStatement((PreparedStatement) m.invoke(c, a), self[0]);
             }
             case "createStatement" -> statement((Statement) m.invoke(c, args));
             case "createArrayOf" -> new JsonArray((Object[]) args[1]);
             default -> m.invoke(c, args);
         });
+        return self[0];
     }
 
-    private static PreparedStatement preparedStatement(PreparedStatement ps) {
+    private static PreparedStatement preparedStatement(PreparedStatement ps, Connection owner) {
         return proxy(PreparedStatement.class, ps, (m, args) -> switch (m.getName()) {
+            case "getConnection" -> owner;   // so createArrayOf on ps.getConnection() is ours too
             case "setObject" -> {
                 if (args[1] instanceof String[] || args[1] instanceof Object[]) {
                     ps.setString((Integer) args[0], (String) SqliteDialect.args(new Object[]{toStrings(args[1])})[0]);
@@ -75,6 +78,10 @@ public final class SqliteDataSource implements DataSource {
                 yield m.invoke(ps, args);
             }
             case "setArray" -> {
+                if (args[1] == null) {
+                    ps.setNull((Integer) args[0], java.sql.Types.VARCHAR);
+                    yield null;
+                }
                 ps.setString((Integer) args[0], (String) SqliteDialect.args(new Object[]{toStrings(((Array) args[1]).getArray())})[0]);
                 yield null;
             }

@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 public final class SqliteDialect {
 
     private static final Pattern ANY_PARAM = Pattern.compile("=\\s*ANY\\s*\\(\\s*\\?\\s*\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ALL_PARAM = Pattern.compile("<>\\s*ALL\\s*\\(\\s*\\?\\s*\\)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CAST = Pattern.compile("::(jsonb|json|text|int|integer|bigint|boolean)\\b");
     private static final Pattern ILIKE = Pattern.compile("\\bILIKE\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern STRING_AGG = Pattern.compile("\\bstring_agg\\s*\\(", Pattern.CASE_INSENSITIVE);
@@ -18,6 +19,8 @@ public final class SqliteDialect {
     private static final Pattern SUBSTRING_FROM = Pattern.compile("\\bsubstring\\(\\s*([\\w.]+)\\s+FROM\\s+",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern REGEX_OP = Pattern.compile("\\s~\\s");
+    private static final Pattern COLLATE_C = Pattern.compile("COLLATE\\s+\"C\"");
+    private static final Pattern BOOL_OR = Pattern.compile("\\bbool_or\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern ANALYZE_MANY = Pattern.compile("^\\s*ANALYZE\\s+(\\w+(?:\\s*,\\s*\\w+)+)\\s*;?\\s*$",
             Pattern.CASE_INSENSITIVE);
 
@@ -25,6 +28,7 @@ public final class SqliteDialect {
 
     public static String translate(String sql) {
         String s = ANY_PARAM.matcher(sql).replaceAll("IN (SELECT value FROM json_each(?))");
+        s = ALL_PARAM.matcher(s).replaceAll("NOT IN (SELECT value FROM json_each(?))");
         s = CAST.matcher(s).replaceAll("");
         s = ILIKE.matcher(s).replaceAll("LIKE");
         s = LEFT.matcher(s).replaceAll("substr($1, 1,");
@@ -32,6 +36,8 @@ public final class SqliteDialect {
         s = JSONB_FN.matcher(s).replaceAll("json_$1(");
         s = SUBSTRING_FROM.matcher(s).replaceAll("substr($1, ");
         s = REGEX_OP.matcher(s).replaceAll(" REGEXP ");
+        s = COLLATE_C.matcher(s).replaceAll("COLLATE BINARY");
+        s = BOOL_OR.matcher(s).replaceAll("max(");
         return STRING_AGG.matcher(s).replaceAll("group_concat(");
     }
 

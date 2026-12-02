@@ -7,12 +7,12 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.core.env.Environment;
 
-/** Profile {@code sqlite} (specs/S3.2): the pooled DataSource is wrapped by {@link SqliteDataSource}. */
+/** A {@code jdbc:sqlite:} datasource (profile {@code sqlite}, specs/S3.2) gets wrapped by {@link SqliteDataSource}. */
 @Configuration
-@Profile("sqlite")
+@ConditionalOnExpression("'${spring.datasource.url:}'.startsWith('jdbc:sqlite:')")
 public class SqliteConfiguration {
 
     @Bean

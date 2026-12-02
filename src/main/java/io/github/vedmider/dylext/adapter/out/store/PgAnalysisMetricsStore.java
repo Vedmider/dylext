@@ -38,6 +38,9 @@ public class PgAnalysisMetricsStore implements AnalysisMetricsStore {
         Map<String, Long> byWorkflow = new LinkedHashMap<>();
         jdbc.query("SELECT workflow, count(*) FROM analysis_metrics GROUP BY workflow ORDER BY workflow",
                 rs -> { byWorkflow.put(rs.getString(1), rs.getLong(2)); });
+        if (StoreDialect.isSqlite(jdbc)) {
+            return summaryComputedInJava(byWorkflow);
+        }
         return jdbc.queryForObject("""
                 SELECT count(*) AS n, count(*) FILTER (WHERE followups > 0) AS f,
                        COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY overhead), 0) AS med,
@@ -49,5 +52,26 @@ public class PgAnalysisMetricsStore implements AnalysisMetricsStore {
             return new AnalysisMetricsSummary(n, f, n == 0 ? 1.0 : (n - f) / (double) n,
                     rs.getDouble("med"), rs.getDouble("p95"), byWorkflow);
         });
+    }
+
+    /** SQLite has no percentile_cont: same continuous percentiles over the sorted overheads. */
+    private AnalysisMetricsSummary summaryComputedInJava(Map<String, Long> byWorkflow) {
+        java.util.List<Double> overheads = jdbc.queryForList("SELECT overhead FROM analysis_metrics ORDER BY overhead",
+                Double.class);
+        Long followed = jdbc.queryForObject("SELECT count(*) FROM analysis_metrics WHERE followups > 0", Long.class);
+        long n = overheads.size();
+        long f = followed == null ? 0 : followed;
+        return new AnalysisMetricsSummary(n, f, n == 0 ? 1.0 : (n - f) / (double) n, percentile(overheads, 0.5),
+                percentile(overheads, 0.95), byWorkflow);
+    }
+
+    static double percentile(java.util.List<Double> sorted, double p) {
+        if (sorted.isEmpty()) {
+            return 0;
+        }
+        double pos = p * (sorted.size() - 1);
+        int lo = (int) Math.floor(pos);
+        int hi = (int) Math.ceil(pos);
+        return sorted.get(lo) + (sorted.get(hi) - sorted.get(lo)) * (pos - lo);
     }
 }

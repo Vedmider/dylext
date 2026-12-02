@@ -77,8 +77,13 @@ public class PgSessionStore implements SessionStore {
                 FROM session WHERE 1=1""");
         List<Object> args = new ArrayList<>();
         if (repoFilter != null && !repoFilter.isBlank()) {
-            sql.append(" AND repos @> ?::jsonb");
-            args.add(w(List.of(repoFilter)));
+            if (StoreDialect.isSqlite(jdbc)) {
+                sql.append(" AND EXISTS (SELECT 1 FROM json_each(repos) WHERE value = ?)");
+                args.add(repoFilter);
+            } else {
+                sql.append(" AND repos @> ?::jsonb");
+                args.add(w(List.of(repoFilter)));
+            }
         }
         if (statusFilter != null) {
             sql.append(" AND status=?");

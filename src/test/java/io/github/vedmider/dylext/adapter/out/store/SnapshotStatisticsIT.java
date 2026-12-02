@@ -29,6 +29,7 @@ class SnapshotStatisticsIT extends SharedPostgresTestBase {
 
     @Test
     void publishingASnapshotRefreshesThePlannerStatisticsOfItsMembershipTables(@TempDir Path dir) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(SQLITE, "reads the Postgres planner's EXPLAIN output");
         String repo = "stats1";
         for (int i = 0; i < 40; i++) {
             Files.writeString(dir.resolve("C" + i + ".java"), "public class C" + i + " { void m() { new T().hot(); } }\n");

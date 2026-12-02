@@ -85,7 +85,8 @@ class ReferencesTypeEdgesFromSpecIT extends SharedPostgresTestBase {
         for (String src : List.of("Svc#held", "Svc#take", "Svc#give", "Svc#local", "Svc#generic")) {
             Map<String, Object> e = typeEdge(repo, src, "Model");
             assertThat(e).containsEntry("dst_id", model).containsEntry("resolution_status", "resolved_concrete")
-                    .containsEntry("impact_certainty", "potential").containsEntry("ambiguous", false);
+                    .containsEntry("impact_certainty", "potential");
+            assertThat(String.valueOf(e.get("ambiguous"))).as("boolean false on Postgres, 0 on SQLite").isIn("false", "0");
             assertThat(((Number) e.get("confidence")).doubleValue()).isCloseTo(0.6, org.assertj.core.data.Offset.offset(1e-6));
         }
         assertThat(typeEdge(repo, "Svc#shape", "Shape")).containsEntry("resolution_status", "resolved_interface");

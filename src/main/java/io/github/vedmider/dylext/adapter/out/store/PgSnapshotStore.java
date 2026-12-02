@@ -33,6 +33,7 @@ public class PgSnapshotStore implements SnapshotStore {
 
     public PgSnapshotStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        this.sqlite = StoreDialect.isSqlite(jdbc);
     }
 
     @Override
@@ -150,9 +151,15 @@ public class PgSnapshotStore implements SnapshotStore {
     private static final String EDGE_ORDER = "src_id COLLATE \"C\", dst_name COLLATE \"C\", dst_id COLLATE \"C\", "
             + "kind COLLATE \"C\", dst_arity, dst_recv COLLATE \"C\", dst_param_types COLLATE \"C\", ambiguous";
 
+    private final boolean sqlite;
+
     private void copyEdges(String snapshotId, String repo) {
         captured(snapshotId, EDGES | EDGE_DIMENSIONS);
         jdbc.update("DELETE FROM snapshot_edge_files WHERE snapshot_id = ?", snapshotId);
+        if (sqlite) {
+            copyEdgesInTwoStatements(snapshotId, repo);
+            return;
+        }
         jdbc.update("""
                 WITH h AS (
                     SELECT y.file_path AS fp,
@@ -179,6 +186,36 @@ public class PgSnapshotStore implements SnapshotStore {
                     ON CONFLICT (set_hash, ord) DO NOTHING)
                 INSERT INTO snapshot_edge_files (snapshot_id, file_path, set_hash) SELECT ?, fp, sh FROM h
                 """, repo, repo, snapshotId);
+    }
+
+    private String edgeSetHashes() {
+        return """
+                SELECT y.file_path AS fp,
+                       md5(string_agg(concat_ws(E'\\x1f', e.src_id, e.dst_name, e.kind, COALESCE(e.dst_id, '<null>'),
+                           COALESCE(e.dst_arity::text, '<null>'), COALESCE(e.dst_recv, '<null>'),
+                           COALESCE(e.dst_param_types, '<null>'), e.ambiguous::text, e.edge_type,
+                           COALESCE(e.resolution_status, '<null>'), COALESCE(e.impact_certainty, '<null>'),
+                           e.provider, COALESCE(e.provider_version, '<null>'),
+                           COALESCE(e.confidence::text, '<null>')), E'\\x1e'
+                           ORDER BY""" + " " + qualified("e.") + """
+                       )) AS sh
+                FROM edges e JOIN symbols y ON y.id = e.src_id WHERE e.repo = ? GROUP BY y.file_path""";
+    }
+
+    /** SQLite has no data-modifying CTEs: the same capture as two statements. */
+    private void copyEdgesInTwoStatements(String snapshotId, String repo) {
+        jdbc.update("INSERT INTO edge_sets (set_hash, ord, src_id, dst_name, kind, dst_id, dst_arity, dst_recv, "
+                + "dst_param_types, ambiguous, edge_type, resolution_status, impact_certainty, provider, "
+                + "provider_version, confidence) "
+                + "SELECT n.sh, row_number() OVER (PARTITION BY n.fp ORDER BY " + qualified("e.") + "), e.src_id, "
+                + "e.dst_name, e.kind, e.dst_id, e.dst_arity, e.dst_recv, e.dst_param_types, e.ambiguous, e.edge_type, "
+                + "e.resolution_status, e.impact_certainty, e.provider, e.provider_version, e.confidence "
+                + "FROM edges e JOIN symbols y ON y.id = e.src_id "
+                + "JOIN (SELECT fp, sh FROM (" + edgeSetHashes() + ") h WHERE NOT EXISTS ("
+                + "SELECT 1 FROM edge_sets x WHERE x.set_hash = h.sh AND x.ord = 1)) n ON n.fp = y.file_path "
+                + "WHERE e.repo = ? ON CONFLICT (set_hash, ord) DO NOTHING", repo, repo);
+        jdbc.update("INSERT INTO snapshot_edge_files (snapshot_id, file_path, set_hash) SELECT ?, fp, sh FROM ("
+                + edgeSetHashes() + ") h WHERE true", snapshotId, repo);
     }
 
     private static String qualified(String alias) {
@@ -212,6 +249,10 @@ public class PgSnapshotStore implements SnapshotStore {
     private void insertSymbols(String snapshotId, String repo, String[] onlyPaths) {
         String filter = onlyPaths == null ? "" : " AND s.file_path = ANY (?)";
         Object[] args = onlyPaths == null ? new Object[] {repo, snapshotId} : new Object[] {repo, onlyPaths, snapshotId};
+        if (sqlite) {
+            insertSymbolsInTwoStatements(snapshotId, repo, onlyPaths, filter);
+            return;
+        }
         jdbc.update("""
                 WITH cur AS (
                     SELECT s.id, s.repo, s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
@@ -231,6 +272,28 @@ public class PgSnapshotStore implements SnapshotStore {
                     ON CONFLICT (symbol_id, version_hash) DO NOTHING)
                 INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) SELECT ?, id, vh, file_path FROM cur
                 """, args);
+    }
+
+    private void insertSymbolsInTwoStatements(String snapshotId, String repo, String[] onlyPaths, String filter) {
+        String cur = """
+                SELECT s.id, s.repo, s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
+                       s.doc_first_line, s.start_line, s.end_line, s.content_hash, s.arity,
+                       COALESCE(k.skeleton_text, '') AS skeleton_text, COALESCE(k.token_count, 0) AS token_count,
+                       md5(concat_ws(E'\\x1f', s.file_path, s.language, s.kind, s.name, s.symbol_path, s.signature,
+                           s.doc_first_line, s.start_line, s.end_line, s.content_hash, COALESCE(s.arity, -1),
+                           COALESCE(k.skeleton_text, ''), COALESCE(k.token_count, 0))) AS vh
+                FROM symbols s LEFT JOIN skeletons k ON k.symbol_id = s.id WHERE s.repo = ?""" + filter;
+        Object[] curArgs = onlyPaths == null ? new Object[] {repo} : new Object[] {repo, onlyPaths};
+        jdbc.update("INSERT INTO symbol_versions (symbol_id, version_hash, repo, file_path, language, kind, name, "
+                + "symbol_path, signature, doc_first_line, start_line, end_line, content_hash, arity, skeleton_text, "
+                + "token_count) SELECT id, vh, repo, file_path, language, kind, name, symbol_path, signature, "
+                + "doc_first_line, start_line, end_line, content_hash, arity, skeleton_text, token_count FROM (" + cur
+                + ") c WHERE true ON CONFLICT (symbol_id, version_hash) DO NOTHING", curArgs);
+        Object[] insArgs = new Object[curArgs.length + 1];
+        insArgs[0] = snapshotId;
+        System.arraycopy(curArgs, 0, insArgs, 1, curArgs.length);
+        jdbc.update("INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) "
+                + "SELECT ?, id, vh, file_path FROM (" + cur + ") c WHERE true", insArgs);
     }
 
     private static final String SYMBOL_COLS = "v.symbol_id, v.repo, v.file_path, v.language, v.kind, v.name, "
@@ -312,14 +375,14 @@ public class PgSnapshotStore implements SnapshotStore {
                 + "WHERE snapshot_id = ANY (?)", String.class, (Object) ids);
         int deleted = jdbc.update("DELETE FROM snapshots WHERE snapshot_id = ANY (?)", (Object) ids);
         jdbc.update("""
-                DELETE FROM symbol_versions v WHERE v.repo = ? AND NOT EXISTS (
-                    SELECT 1 FROM snapshot_symbols m WHERE m.symbol_id = v.symbol_id
-                                                     AND m.version_hash = v.version_hash)
+                DELETE FROM symbol_versions WHERE repo = ? AND NOT EXISTS (
+                    SELECT 1 FROM snapshot_symbols m WHERE m.symbol_id = symbol_versions.symbol_id
+                                                     AND m.version_hash = symbol_versions.version_hash)
                 """, repo);
         if (!sets.isEmpty()) {
             jdbc.update("""
-                    DELETE FROM edge_sets x WHERE x.set_hash = ANY (?)
-                      AND NOT EXISTS (SELECT 1 FROM snapshot_edge_files f WHERE f.set_hash = x.set_hash)
+                    DELETE FROM edge_sets WHERE set_hash = ANY (?)
+                      AND NOT EXISTS (SELECT 1 FROM snapshot_edge_files f WHERE f.set_hash = edge_sets.set_hash)
                     """, (Object) sets.toArray(String[]::new));
         }
         return deleted;
@@ -367,7 +430,7 @@ public class PgSnapshotStore implements SnapshotStore {
     @Override
     public Long graphVersionOf(String snapshotId) {
         List<Long> v = jdbc.query("SELECT graph_version FROM snapshots WHERE snapshot_id = ?",
-                (rs, i) -> (Long) rs.getObject(1), snapshotId);
+                (rs, i) -> rs.getObject(1) == null ? null : rs.getLong(1), snapshotId);   // SQLite yields Integer
         return v.isEmpty() ? null : v.get(0);
     }
 

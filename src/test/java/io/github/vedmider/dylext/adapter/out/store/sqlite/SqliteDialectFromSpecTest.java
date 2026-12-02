@@ -54,4 +54,16 @@ class SqliteDialectFromSpecTest {
         assertThat(SqliteDialect.translate("substring(t.symbol_path FROM length(e2.dst_recv) + 2) ~ '^[A-Z]'"))
                 .isEqualTo("substr(t.symbol_path, length(e2.dst_recv) + 2) REGEXP '^[A-Z]'");
     }
+
+    @Test
+    void binaryCollationAndBoolOrAreRewritten() {
+        assertThat(SqliteDialect.translate("ORDER BY src_id COLLATE \"C\", SELECT bool_or(ambiguous)"))
+                .isEqualTo("ORDER BY src_id COLLATE BINARY, SELECT max(ambiguous)");
+    }
+
+    @Test
+    void notEqualAllOfAnArrayBecomesNotIn() {
+        assertThat(SqliteDialect.translate("WHERE repo_path <> ALL (?)"))
+                .isEqualTo("WHERE repo_path NOT IN (SELECT value FROM json_each(?))");
+    }
 }
