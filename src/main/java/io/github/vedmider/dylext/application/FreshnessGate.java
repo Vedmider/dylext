@@ -53,8 +53,38 @@ public class FreshnessGate {
         this.onRead = onRead;
     }
 
+    private StoreRole role;
+    private org.springframework.core.env.Environment env;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRole(StoreRole role, org.springframework.core.env.Environment env) {
+        this.role = role;
+        this.env = env;
+    }
+
+    /** S4.10 reader: never syncs; stale unless a local checkout is at the indexed revision. */
+    private void checkReader(String repo) {
+        String mapped = env == null ? null : env.getProperty("dylext.reader.root." + repo);
+        String local = mapped != null ? mapped : store.repoRoot(repo).orElse(null);
+        String head = null;
+        try {
+            head = local != null && vcs.isRepo(local) ? vcs.headSha(local) : null;
+        } catch (RuntimeException e) {
+            log.debug("reader checkout of {} unreadable: {}", repo, e.toString());
+        }
+        if (head != null && head.equals(store.repoCursor(repo).orElse(null))) {
+            stale.remove(repo);
+        } else {
+            stale.add(repo);
+        }
+    }
+
     /** Ensure the repo's index reflects HEAD; sync on drift. Safe to call before any static read. */
     public void ensureFresh(String repo) {
+        if (role != null && role.reader() && repo != null && !repo.isBlank()) {
+            checkReader(repo);
+            return;
+        }
         if (!onRead || repo == null || repo.isBlank() || (activity != null && activity.isBuilding(repo))) {
             return;   // a running index is already making the repo fresh; a second writer would race it (S2.11)
         }

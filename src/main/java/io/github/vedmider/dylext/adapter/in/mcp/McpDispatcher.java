@@ -360,8 +360,14 @@ public class McpDispatcher {
                     stringList(args, "checkedRules"), sarifOf(args), executionMode(args), args.path("limit").asInt(0),
                     req(args, "baseRef"), args.path("headRef").asText(null)));
             case "index_events" -> indexEvents.after(args.path("after").asLong(0), args.path("limit").asInt(0));
-            case "index" -> index.index(req(args, "repo"), req(args, "root"));
-            case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
+            case "index" -> {
+                requireOwner("index");
+                yield index.index(req(args, "repo"), req(args, "root"));
+            }
+            case "sync" -> {
+                requireOwner("sync");
+                yield sync.sync(req(args, "repo"), req(args, "root"));
+            }
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
             case "prepare_implementation_context" -> {
                 String repo = resolver.resolveRepo(args.path("repo").asText(null),
@@ -441,6 +447,20 @@ public class McpDispatcher {
                     f.path("message").asText(null), null, null, f.path("confidence").asDouble(0)));
         }
         return out;
+    }
+
+    private io.github.vedmider.dylext.application.StoreRole storeRole;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStoreRole(io.github.vedmider.dylext.application.StoreRole storeRole) {
+        this.storeRole = storeRole;
+    }
+
+    private void requireOwner(String tool) {
+        if (storeRole != null && storeRole.reader()) {
+            throw new IllegalArgumentException(tool + " is not available on a read-only replica "
+                    + "(dylext.store.role=reader): the owner instance indexes this store");
+        }
     }
 
     private JsonNode readTree(String jsonText) {

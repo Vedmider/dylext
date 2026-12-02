@@ -19,6 +19,13 @@ public class SnapshotBackfill implements ApplicationRunner {
     private final SnapshotStore snapshots;
     private final boolean enabled;
 
+    private StoreRole role;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRole(StoreRole role) {
+        this.role = role;
+    }
+
     public SnapshotBackfill(DigestStore digests, SnapshotStore snapshots,
                             @Value("${dylext.snapshots.backfill:true}") boolean enabled) {
         this.digests = digests;
@@ -35,6 +42,9 @@ public class SnapshotBackfill implements ApplicationRunner {
 
     /** Returns how many repos were adopted. */
     public int run() {
+        if (role != null && role.reader()) {
+            return 0;   // S4.10: only the owner writes the shared graph
+        }
         int adopted = 0;
         for (DigestStore.RepoRow r : digests.listRepos()) {
             try {

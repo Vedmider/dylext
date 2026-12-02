@@ -25,6 +25,12 @@ public class DeferredReopenWorker {
     }
 
     private volatile boolean failing;
+    private StoreRole role;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRole(StoreRole role) {
+        this.role = role;
+    }
 
     @Scheduled(fixedDelayString = "${dylext.edges.reopen-interval-ms:2000}")
     void scheduled() {
@@ -46,6 +52,9 @@ public class DeferredReopenWorker {
 
     /** One batch per repo with pending edges; returns edges re-resolved. */
     public int drainOnce() {
+        if (role != null && role.reader()) {
+            return 0;   // S4.10: only the owner writes the shared graph
+        }
         int done = 0;
         for (String repo : store.reposWithPendingReopen()) {
             done += store.drainPendingReopen(repo, batch);
