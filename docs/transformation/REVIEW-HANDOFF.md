@@ -42,6 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
+- [UPDATED in Iteration 62 (T5 steps 8-11): dylext 455 unit + 224 IT Postgres, SQLite IT 224 + 1 skip; e2e strict PASS=118 + GAP O18; sestacon 214 unit + 82 IT; gateway 69; probe 32/32; golden 1.00; latency p95 through the gateway analyze 139 / explain 120 / prepare 64 ms (prepare now also attaches rules + linked knowledge).]
 - [UPDATED in Iteration 61 (T5 steps 1-7): dylext 454 unit + 215 IT Postgres, SQLite IT 215 + 1 skip; e2e strict PASS=117 + GAP O18; sestacon 216 unit + 69 IT; gateway 65; probe 31/31; golden 1.00; latency p95 analyze 174 / explain 121 / prepare 40 ms; bench class sufficiency 0.75 (gate FAIL) - identical for the pre-T5 jar on the same DB, i.e. truth drift on live repos (GAP-FIX-PLAN UC-G19.13), full overhead 0.18.]
 - [UPDATED in Iteration 59: 428 unit + 202 IT on Postgres; new T4 ITs also green on SQLite (full SQLite IT run last: 201 + 1 skip, Iteration 56)] dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 398 unit + 185 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 184 green + 1 skipped (iteration 46); e2e PASS=107 + GAP O18 (iteration 45).
 - [UPDATED in Iteration 59: PASS=114 + GAP O18 (cases added in T4: CS01, RV01-RV04, EV01, WF19)] e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
@@ -694,3 +695,13 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G7/S5.7 resolve_context truncates the best oversized section into the leftover budget - sestacon 3811caf, dylext 72d2fe9.
 - Checkpoint: full verifies, SQLite IT, e2e, probe, golden, latency green. Bench sufficiency 0.75: A/B with the pre-T5 jar
   (reader instance on the same DB) identical -> truth drift; planned as UC-G19.13 (pin bench repos).
+
+### Iteration 62 - T5 steps 8-11 (GAP-FIX-PLAN G12, G8, G9, G16)
+- G12/S5.12 vector mode = the hybrid store with the full-text arm off; `PgVectorDocumentStore` and the Spring AI pgvector
+  starter removed (it supplied spring-jdbc, HikariCP and the PG driver transitively - now explicit); legacy `vector_store`
+  rows reported at startup - sestacon 84ec0fc. Vector-mode golden eval vs the M5 baseline: no worse (delta 0).
+- G8/S5.8 prepare returns review rules covering its targets (`rules_unavailable` without a checkout) - dylext 0f4e32d.
+- G9/S5.9 review graph rules fall back to name+arity checks at the clean indexed head (`(name-based)`, confidence 0.5);
+  the S4.2 "unable without base graph" IT case changed to the fallback - dylext fa3d17b.
+- G16/S5.16 the gateway attaches `linkedKnowledge` to prepare/explain (1.5 s bound, `knowledge_unavailable`) - gateway
+  67545c3, dylext 8f274e7 (probe XS05).
