@@ -705,3 +705,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   the S4.2 "unable without base graph" IT case changed to the fallback - dylext fa3d17b.
 - G16/S5.16 the gateway attaches `linkedKnowledge` to prepare/explain (1.5 s bound, `knowledge_unavailable`) - gateway
   67545c3, dylext 8f274e7 (probe XS05).
+- G14/S5.14 `limitationDetails` (count + examples) for unresolved_dynamic_edges in all workflow tools - dylext 3039b01.
+- G15/S5.15 callers_not_updated lists interface users of a changed method (potential, 0.4) - dylext 6959aec.
+- G11 phase a/S5.11a Sestacon `POST /api/embed` - sestacon (latest). M3 gate FAILED: 83 texts/s at batch 128 (target
+  500/s). Phase b blocked on the M4 fallback decision.
