@@ -51,3 +51,5 @@
 - Routing smoke evidence (emulated, I am the LLM driver): for "what breaks if I change FreshnessGate / ResponseCache /
   McpDispatcher ..." I chose `analyze_impact {repo,symbol}` first in all 10 e2e/bench.py tasks and used grep only to
   verify ground truth (logged as VERIFY).
+
+- Test cadence rule added to tester-prompt (user approved): targeted tests while iterating, full verify/e2e/bench once per committed feature, no sleep-waiting.

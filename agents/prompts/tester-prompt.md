@@ -113,6 +113,8 @@ Number findings sequentially. Never delete findings; change status.
 - Sestacon fixes happen in its own repo with its own tests; follow its `AGENTS.md`/`CLAUDE.md`.
 - Commit locally with `git -c commit.gpgsign=false commit`. NEVER push. Message names the finding id and cause.
 - If the same fix approach fails twice, stop patching, diagnose the root cause, change approach.
+- Test cadence: while iterating run only the targeted tests (`-Dtest=`/`-Dit.test=` of the touched area); run full
+  `mvn verify`, e2e, benches and latency ONCE per committed feature. Never `sleep` waiting on a background job.
 - After each fix, add or update the matching row in `docs` only if behaviour visible to users changed.
 
 ## Self-update
