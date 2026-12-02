@@ -188,6 +188,7 @@ public class SnapshotRecorder {
             if (stillCurrent.getAsBoolean() && graphStable) {
                 store.setGraphVersion(snapshotId, graphBefore);
                 store.markReady(snapshotId);
+                notifyReady(snapshotId);
             } else {
                 markFailed(snapshotId);
             }
@@ -195,6 +196,26 @@ public class SnapshotRecorder {
             LOG.warn("snapshot publish failed for {}: {}", snapshotId, e.toString());
             markFailed(snapshotId);
         }
+    }
+
+    private List<SnapshotReadyListener> readyListeners = List.of();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setReadyListeners(List<SnapshotReadyListener> listeners) {
+        this.readyListeners = List.copyOf(listeners);
+    }
+
+    private void notifyReady(String snapshotId) {
+        if (readyListeners.isEmpty()) {
+            return;
+        }
+        store.find(snapshotId).ifPresent(s -> readyListeners.forEach(l -> {
+            try {
+                l.onReady(s);
+            } catch (RuntimeException e) {
+                LOG.warn("snapshot ready listener failed for {}: {}", snapshotId, e.toString());
+            }
+        }));
     }
 
     private void markFailed(String snapshotId) {

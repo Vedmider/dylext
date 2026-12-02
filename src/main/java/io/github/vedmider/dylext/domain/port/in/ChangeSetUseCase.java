@@ -10,4 +10,7 @@ public interface ChangeSetUseCase {
 
     /** Cumulative PR change: merge-base(baseRef, headRef)..headRef; {@code headRef} defaults to HEAD (S4.5). */
     ChangeSet buildPullRequest(String repo, String baseRef, String headRef);
+
+    /** Plain {@code base..head} between two commits (mode "range"), e.g. consecutive index events (S4.8). */
+    ChangeSet buildRange(String repo, String base, String head);
 }

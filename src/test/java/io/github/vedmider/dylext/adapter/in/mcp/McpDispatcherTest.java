@@ -65,6 +65,8 @@ class McpDispatcherTest {
             mock(io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase.class);
     private final io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase reviewUc =
             mock(io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.class);
+    private final io.github.vedmider.dylext.domain.port.in.IndexEventsUseCase eventsUc =
+            mock(io.github.vedmider.dylext.domain.port.in.IndexEventsUseCase.class);
     private McpDispatcher dispatcher;
     private final io.github.vedmider.dylext.application.ResponseCache cache =
             new io.github.vedmider.dylext.application.ResponseCache(true, 2000);
@@ -74,7 +76,7 @@ class McpDispatcherTest {
         dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc, eventsUc);
         when(ledger.totals()).thenReturn(new Totals(3, 100, 400));
         when(metricsUc.summary()).thenReturn(new io.github.vedmider.dylext.domain.analysis.AnalysisMetricsSummary(
                 3, 1, 0.67, 0.4, 0.5, java.util.Map.of("analyze_impact", 3L)));
@@ -84,7 +86,7 @@ class McpDispatcherTest {
 
     private McpDispatcher withCache() {
         return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
-                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc);
+                session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc, eventsUc);
     }
 
     private JsonNode handle(String req) throws Exception {
@@ -249,6 +251,20 @@ class McpDispatcherTest {
     }
 
     @Test
+    void indexEventsIsAdvertisedAndPagesBySeq() throws Exception {
+        when(eventsUc.after(7, 2)).thenReturn(new io.github.vedmider.dylext.domain.port.in.IndexEventsUseCase.Page(
+                List.of(), 7));
+
+        assertThat(handle("{\"jsonrpc\":\"2.0\",\"id\":74,\"method\":\"tools/list\"}").toString())
+                .contains("index_events");
+        JsonNode r = handle("""
+                {"jsonrpc":"2.0","id":75,"method":"tools/call","params":{"name":"index_events","arguments":
+                 {"after":7,"limit":2}}}""");
+
+        assertThat(r.path("result").path("content").get(0).path("json").path("next").asLong()).isEqualTo(7);
+    }
+
+    @Test
     void analyzeImpactIsAdvertisedAndRoutesSymbolIdAndLimit() throws Exception {
         when(analyzeUc.analyze("r:a.java:A#m()", 5, 0,
                 io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT)).thenReturn(
@@ -320,7 +336,7 @@ class McpDispatcherTest {
         McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
-                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc);
+                getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc, eventsUc);
         when(catalog.epochFor("r")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("r", "abc123"));
         when(dynamic.workingChanges(eq("r"), any())).thenReturn(List.of());

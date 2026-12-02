@@ -81,6 +81,17 @@ public class ChangeSetService implements ChangeSetUseCase {
         return assemble(repo, root, ChangeSet.PR_CUMULATIVE, mb, headSha);
     }
 
+    @Override
+    public ChangeSet buildRange(String repo, String base, String head) {
+        String root = rootOf(repo);
+        String b = vcs.resolve(root, base);
+        String h = vcs.resolve(root, head);
+        if (b == null || h == null) {
+            throw new IllegalArgumentException("revision does not resolve: " + (b == null ? base : head));
+        }
+        return assemble(repo, root, "range", b, h);
+    }
+
     private String rootOf(String repo) {
         return store.repoRoot(repo).orElseThrow(() -> new NoSuchElementException(
                 "repo not indexed: " + repo + " - call index {repo, root} first"));
