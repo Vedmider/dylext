@@ -18,6 +18,7 @@ import io.github.vedmider.dylext.domain.model.ChangeSet.ChangedFile;
 import io.github.vedmider.dylext.domain.model.ChangeSet.SymbolChange;
 import io.github.vedmider.dylext.domain.model.Digest;
 import io.github.vedmider.dylext.domain.model.EpochRef;
+import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
 import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
 import io.github.vedmider.dylext.domain.model.Symbol;
@@ -377,6 +378,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
             ids.forEach(id -> callers.addAll(in.callersOf(id)));
             callers.removeAll(ids);
             callers.removeAll(touched);
+            found += interfaceUsers(repo, cs, e, graph, callers, touched, revision, evidence, out);
             if (callers.isEmpty()) {
                 continue;
             }
@@ -440,6 +442,48 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         }
         return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED,
                 headBased ? "base graph unavailable; head-based" : null, found);
+    }
+
+    private ImpactUseCase impactUseCase;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setImpact(ImpactUseCase impactUseCase) {
+        this.impactUseCase = impactUseCase;
+    }
+
+    /** S5.15: interface users of a changed method's owner type, as one potential finding. */
+    private int interfaceUsers(String repo, ChangeSet cs, Map.Entry<ChangedFile, SymbolChange> e, GraphReader graph,
+                               Set<String> direct, Set<String> touched, String revision, List<Evidence> evidence,
+                               List<Finding> out) {
+        SymbolChange s = e.getValue();
+        if (impactUseCase == null || !"METHOD".equals(s.kind()) || s.beforeId() == null
+                || !("signature_changed".equals(s.symbolChange()) || "removed".equals(s.symbolChange()))
+                || s.beforeId().indexOf('#') < 0) {
+            return 0;
+        }
+        String typeId = s.beforeId().substring(0, s.beforeId().indexOf('#'));
+        Set<String> users = new LinkedHashSet<>(impactUseCase.workflowImpact(typeId, 0, graph).viaInterface());
+        users.removeAll(direct);
+        users.removeAll(touched);
+        users.removeIf(u -> u.startsWith(typeId + "#") || u.equals(typeId));
+        if (users.isEmpty()) {
+            return 0;
+        }
+        boolean removed = "removed".equals(s.symbolChange());
+        String path = removed ? e.getKey().oldPath() : e.getKey().newPath();
+        List<String> evidenceIds = new ArrayList<>();
+        evidenceIds.add(addHunk(evidence, repo, path, s, revision));
+        for (String user : users.stream().limit(MAX_CALLER_ROWS).toList()) {
+            String eid = "e" + (evidence.size() + 1);
+            evidence.add(new Evidence(eid, EvidenceCategory.VIA_INTERFACE, SymbolUri.fromId(user), pathOf(repo, user),
+                    0, 0, cs.baseRevision(), "dylext_ast", Freshness.VERIFIED, user, 0, false));
+            evidenceIds.add(eid);
+        }
+        String type = typeId.substring(Math.max(typeId.lastIndexOf('.'), typeId.lastIndexOf(':')) + 1);
+        out.add(new Finding(null, CALLERS_RULE, "medium", path, s.startLine(), s.endLine(), removed ? "old" : "new",
+                removed ? s.beforeId() : s.afterId(), users.size() + " interface user(s) of " + type
+                        + " may be affected by " + s.name() + " (via_interface)", evidenceIds, null, 0.4));
+        return 1;
     }
 
     /** S5.9: the head of the change is the clean indexed HEAD, so the live index describes it. */
