@@ -10,6 +10,15 @@ import java.util.List;
  */
 public interface ReviewChangeUseCase {
 
-    AnalysisEnvelope review(String repo, String mode, String commit, List<Finding> candidates,
-                            List<String> checkedRules, int limit);
+    default AnalysisEnvelope review(String repo, String mode, String commit, List<Finding> candidates,
+                                    List<String> checkedRules, int limit) {
+        return review(new Request(repo, mode, commit, candidates, checkedRules, null, false, limit));
+    }
+
+    AnalysisEnvelope review(Request request);
+
+    /** {@code sarif} = an inline SARIF 2.1.0 log; {@code extended} also runs the configured analyzer (S4.4). */
+    record Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
+                   String sarif, boolean extended, int limit) {
+    }
 }

@@ -2113,6 +2113,25 @@ def rv02(ctx, c):
     c.expect(cov2.get("DOC-2", {}).get("status") == "applied", "checkedRules ignored: %s" % cov2.get("DOC-2"))
 
 
+@case("RV03", "review_change ingests a SARIF log and keeps only results on the diff (S4.4)", "M",
+      "the result on the changed line is a verified <tool>:<rule> finding; the other is rejected off_diff")
+def rv03(ctx, c):
+    name, r = _callers_repo(ctx, "rv03", 1)
+    r.write("Target.java", "package p;\npublic class Target { public void hot(){ int x = 1; } }\n")
+
+    def res(rule, line):
+        return {"ruleId": rule, "level": "warning", "message": {"text": "m"}, "locations": [{"physicalLocation": {
+            "artifactLocation": {"uri": "Target.java"}, "region": {"startLine": line}}}]}
+    sarif = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "Lint"}},
+                                          "results": [res("on", 2), res("off", 1)]}]}
+    got = ctx.m.call("review_change", {"repo": name, "sarif": sarif})
+    p = got.data.get("payload", {}) if got.ok else {}
+    c.expect("lint:on" in [f["ruleId"] for f in p.get("findings", [])], "sarif finding missing: %s" % show(got))
+    c.expect([x["ruleId"] for x in p.get("rejected", [])] == ["lint:off"], "rejections: %s" % p.get("rejected"))
+    bad = ctx.m.call("review_change", {"repo": name, "sarif": "{nope"})
+    c.expect(not bad.ok and bad.code == -32602, "invalid sarif not rejected: %s" % show(bad))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

@@ -76,6 +76,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                                RetrieveUseCase retrieve, RepoCatalogUseCase catalog, Tokenizer tokenizer,
                                AnalysisStore store, ReviewRuleResolver rules,
                                io.github.vedmider.dylext.domain.port.out.VcsClient vcs,
+                               io.github.vedmider.dylext.domain.port.out.DiagnosticsPort diagnostics,
                                @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
                                @Value("${dylext.analysis.ring-size:1000}") int ringSize) {
         this.changeSets = changeSets;
@@ -88,7 +89,10 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         this.ttl = ttl;
         this.rules = rules;
         this.vcs = vcs;
+        this.diagnostics = diagnostics;
     }
+
+    private final io.github.vedmider.dylext.domain.port.out.DiagnosticsPort diagnostics;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
@@ -100,9 +104,12 @@ public class ReviewChangeService implements ReviewChangeUseCase {
     }
 
     @Override
-    public AnalysisEnvelope review(String repo, String mode, String commit, List<Finding> candidates,
-                                   List<String> checkedRules, int limit) {
-        ChangeSet cs = changeSets.build(repo, mode, commit);
+    public AnalysisEnvelope review(Request request) {
+        String repo = request.repo();
+        List<Finding> candidates = request.findings();
+        List<String> checkedRules = request.checkedRules();
+        int limit = request.limit();
+        ChangeSet cs = changeSets.build(repo, request.mode(), request.commit());
         Optional<Base> base = baseGraph(repo, cs.baseRevision());
         String revision = cs.headRevision() != null ? cs.headRevision()
                 : cs.baseRevision() != null ? cs.baseRevision() : EpochRef.UNINDEXED;
@@ -133,6 +140,9 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         List<ReviewChangePayload.RuleView> handOff = new ArrayList<>();
         Map<String, RuleCoverage> repoRules = repoRules(repo, cs, reported, raw, handOff);
         raw.addAll(submitted);
+        Map<String, RuleCoverage> tools = new LinkedHashMap<>();
+        List<Limitation> limitations = new ArrayList<>();
+        diagnosticsInto(repo, cs, request, raw, tools, limitations);
         Map<String, Integer> submittedRules = new LinkedHashMap<>();
         submitted.forEach(c -> {
             if (!repoRules.containsKey(c.ruleId())) {
@@ -160,7 +170,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
             List<String> ids = new ArrayList<>(f.evidenceIds());
             if (ids.isEmpty()) {
                 String eid = "e" + (evidence.size() + 1);
-                evidence.add(diagnostic(eid, repo, f, revision));
+                evidence.add(diagnostic(eid, repo, f, revision, providerOf(f, tools)));
                 ids.add(eid);
             }
             numbered.add(f.with("f" + n++, Finding.VERIFIED, ids));
@@ -172,6 +182,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 java.util.stream.Collectors.counting()));
         repoRules.forEach((id, c) -> coverage.add(new RuleCoverage(id, c.status(), c.reason(),
                 perRule.getOrDefault(id, 0L).intValue())));
+        tools.forEach((id, c) -> coverage.add(new RuleCoverage(id, c.status(), c.reason(), (int) numbered.stream()
+                .filter(f -> id.startsWith("diagnostics:") && f.ruleId().startsWith(id.substring(12) + ":")).count())));
         submittedRules.forEach((rule, count) -> coverage.add(
                 new RuleCoverage(rule, RuleCoverage.APPLIED, null, count)));
 
@@ -183,7 +195,6 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 .map(e -> EvidenceAssembler.withId(e, e.evidenceId(), shownEvidence.contains(e.evidenceId())))
                 .toList();
 
-        List<Limitation> limitations = new ArrayList<>();
         boolean unreachable = cs.changedFiles().stream().anyMatch(f -> "parser_unreachable".equals(f.unmapped()));
         if (unreachable) {
             limitations.add(Limitation.PARSER_UNREACHABLE);
@@ -443,11 +454,59 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         return eid;
     }
 
-    private static Evidence diagnostic(String eid, String repo, Finding f, String revision) {
+    /** Adds SARIF candidates (inline and, in extended mode, from the analyzer) and one coverage entry per tool. */
+    private void diagnosticsInto(String repo, ChangeSet cs, Request request, List<Finding> raw,
+                                 Map<String, RuleCoverage> tools, List<Limitation> limitations) {
+        String root = digests.repoRoot(repo).orElse("");
+        if (request.sarif() != null && !request.sarif().isBlank()) {
+            addSarif(SarifParser.parse(request.sarif(), root), raw, tools);
+        }
+        if (!request.extended()) {
+            return;
+        }
+        List<String> files = cs.changedFiles().stream().map(ChangedFile::newPath).filter(Objects::nonNull).toList();
+        var run = diagnostics.run(root, files, cs.changesetId(), diagnostics.deadline());
+        String key = "diagnostics:extended";
+        switch (run.status()) {
+            case DONE -> {
+                try {
+                    addSarif(SarifParser.parse(run.sarif(), root), raw, tools);
+                    tools.putIfAbsent(key, new RuleCoverage(key, RuleCoverage.APPLIED, null, 0));
+                } catch (IllegalArgumentException bad) {
+                    tools.put(key, new RuleCoverage(key, RuleCoverage.UNABLE, "unparsable analyzer output", 0));
+                }
+            }
+            case RUNNING -> {
+                limitations.add(Limitation.EXTENDED_ANALYZER_TIMEOUT);
+                tools.put(key, new RuleCoverage(key, RuleCoverage.UNABLE, "running", 0));
+            }
+            default -> tools.put(key, new RuleCoverage(key, RuleCoverage.UNABLE, run.reason(), 0));
+        }
+    }
+
+    private static void addSarif(List<SarifParser.Result> results, List<Finding> raw, Map<String, RuleCoverage> tools) {
+        for (SarifParser.Result r : results) {
+            raw.add(r.finding());
+            String id = "diagnostics:" + r.tool();
+            tools.putIfAbsent(id, new RuleCoverage(id, RuleCoverage.APPLIED, null, 0));
+        }
+    }
+
+    private static String providerOf(Finding f, Map<String, RuleCoverage> tools) {
+        for (String id : tools.keySet()) {
+            String tool = id.substring("diagnostics:".length());
+            if (f.ruleId().startsWith(tool + ":")) {
+                return tool;
+            }
+        }
+        return "submitted";
+    }
+
+    private static Evidence diagnostic(String eid, String repo, Finding f, String revision, String provider) {
         String path = f.path() != null ? f.path() : pathOf(repo, f.symbolId());
         String subject = f.symbolId() != null ? f.symbolId() : Symbol.idOf(repo, path, "<module>");
         return new Evidence(eid, EvidenceCategory.DIAGNOSTIC, SymbolUri.fromId(subject), path, f.startLine(),
-                f.endLine() == 0 ? f.startLine() : f.endLine(), revision, "submitted", Freshness.VERIFIED,
+                f.endLine() == 0 ? f.startLine() : f.endLine(), revision, provider, Freshness.VERIFIED,
                 f.ruleId() + ": " + Objects.toString(f.message(), ""), 0, false);
     }
 

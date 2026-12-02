@@ -213,6 +213,9 @@ public class McpDispatcher {
                 + "`forbid: `regex`` rules are checked on added lines; prose rules come back under rules[] for you "
                 + "to evaluate - report them as findings with that ruleId or list them in checkedRules[]. "
                 + "ruleCoverage: applied|not_applicable|unable_to_evaluate|conflict|missing_reference per rule. "
+                + "sarif: a SARIF 2.1.0 log (object or string) whose results join as <tool>:<ruleId> findings; "
+                + "executionMode extended also runs the configured analyzer (dylext.diagnostics.command) with a "
+                + "deadline - a slow one returns partial + extended_analyzer_timeout and is cached for the next call. "
                 + "Evidence via get_evidence. "
                 + "Give repo OR workspacePath; mode, commit, limit as change_set (limit = findings shown)."));
         tools.add(tool("index", "Index a repo's Java source into static context.", "repo", "root"));
@@ -334,10 +337,11 @@ public class McpDispatcher {
                     args.path("path").asText(null));
             case "change_set" -> changeSet.build(req(args, "repo"), args.path("mode").asText(null),
                     args.path("commit").asText(null));
-            case "review_change" -> reviewChange.review(resolver.resolveRepo(args.path("repo").asText(null),
+            case "review_change" -> reviewChange.review(new io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase
+                    .Request(resolver.resolveRepo(args.path("repo").asText(null),
                             args.path("workspacePath").asText(null)), args.path("mode").asText(null),
                     args.path("commit").asText(null), parseFindings(args), stringList(args, "checkedRules"),
-                    args.path("limit").asInt(0));
+                    sarifOf(args), executionMode(args), args.path("limit").asInt(0)));
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
@@ -375,6 +379,19 @@ public class McpDispatcher {
             case "analysis_metrics" -> analysisMetrics.summary();
             default -> throw new IllegalArgumentException("unknown tool: " + name);
         };
+    }
+
+    private static String sarifOf(JsonNode args) {
+        JsonNode s = args.path("sarif");
+        return s.isMissingNode() || s.isNull() ? null : s.isTextual() ? s.asText() : s.toString();
+    }
+
+    private static boolean executionMode(JsonNode args) {
+        String m = args.path("executionMode").asText("fast");
+        if (!m.equals("fast") && !m.equals("extended")) {
+            throw new IllegalArgumentException("executionMode must be fast or extended, was: " + m);
+        }
+        return m.equals("extended");
     }
 
     private static java.util.List<String> stringList(JsonNode args, String field) {

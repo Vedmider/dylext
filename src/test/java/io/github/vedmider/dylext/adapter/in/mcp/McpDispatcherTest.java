@@ -191,7 +191,7 @@ class McpDispatcherTest {
     @Test
     void reviewChangeIsAdvertisedAndPassesSubmittedFindings() throws Exception {
         when(resolverUc.resolveRepo("r", null)).thenReturn("r");
-        when(reviewUc.review(eq("r"), eq("commit"), eq("abc"), any(), any(), eq(5))).thenReturn(
+        when(reviewUc.review(any(io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.Request.class))).thenReturn(
                 io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder().repoId("r").repoRevision("abc")
                         .status(io.github.vedmider.dylext.domain.analysis.AnalysisStatus.COMPLETE)
                         .payload(java.util.Map.of()).build());
@@ -201,14 +201,21 @@ class McpDispatcherTest {
         JsonNode r = handle("""
                 {"jsonrpc":"2.0","id":70,"method":"tools/call","params":{"name":"review_change","arguments":
                  {"repo":"r","mode":"commit","commit":"abc","limit":5,
-                  "findings":[{"ruleId":"lint.x","path":"a.java","startLine":3,"side":"old"}]}}}""");
+                  "findings":[{"ruleId":"lint.x","path":"a.java","startLine":3,"side":"old"}],
+                  "sarif":{"version":"2.1.0","runs":[]},"executionMode":"extended","checkedRules":["R-1"]}}}""");
 
         assertThat(r.path("result").path("content").get(0).path("json").path("status").asText()).isEqualTo("complete");
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<io.github.vedmider.dylext.domain.analysis.Finding>> got =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        org.mockito.Mockito.verify(reviewUc).review(eq("r"), eq("commit"), eq("abc"), got.capture(), any(), eq(5));
-        assertThat(got.getValue()).singleElement().satisfies(f -> {
+        org.mockito.ArgumentCaptor<io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.Request> got =
+                org.mockito.ArgumentCaptor.forClass(io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase.Request.class);
+        org.mockito.Mockito.verify(reviewUc).review(got.capture());
+        assertThat(got.getValue().repo()).isEqualTo("r");
+        assertThat(got.getValue().mode()).isEqualTo("commit");
+        assertThat(got.getValue().commit()).isEqualTo("abc");
+        assertThat(got.getValue().limit()).isEqualTo(5);
+        assertThat(got.getValue().extended()).isTrue();
+        assertThat(got.getValue().checkedRules()).containsExactly("R-1");
+        assertThat(got.getValue().sarif()).contains("2.1.0");
+        assertThat(got.getValue().findings()).singleElement().satisfies(f -> {
             assertThat(f.ruleId()).isEqualTo("lint.x");
             assertThat(f.startLine()).isEqualTo(3);
             assertThat(f.side()).isEqualTo("old");
