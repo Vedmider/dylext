@@ -2050,6 +2050,22 @@ def wf19(ctx, c):
     c.expect(not any("Dirty" in x for x in callers), "reverted edit still visible: %s" % callers)
 
 
+@case("GF01", "verify_symbols as the first call after a commit sees the new HEAD (S5.1, F-054)", "H",
+      "a renamed method is exists=false, its new name exists=true, revision = new HEAD, stalenessStatus fresh")
+def gf01(ctx, c):
+    name, r = _callers_repo(ctx, "gf01", 1)
+    r.write("Target.java", "package p;\npublic class Target { public void renamedHot(){} }\n")
+    r.commit("rename hot")
+    head = r.git("rev-parse", "HEAD").strip()
+    old = "%s:Target.java:p.Target#hot()" % name
+    new = "%s:Target.java:p.Target#renamedHot()" % name
+    got = ctx.m.call("verify_symbols", {"ids": [old, new]})
+    checks = got.data.get("symbols", []) if got.ok else []
+    c.expect([x.get("exists") for x in checks] == [False, True], "stale verify: %s" % show(got))
+    c.expect(got.ok and got.data.get("revision") == head, "revision not new HEAD: %s" % show(got))
+    c.expect(got.ok and got.data.get("stalenessStatus") == "fresh", "staleness: %s" % show(got))
+
+
 @case("CS01", "change_set maps a dirty edit and a commit to the touched symbols (S4.1)", "H",
       "a body edit is body_changed on the method only; the commit view lists the added caller")
 def cs01(ctx, c):

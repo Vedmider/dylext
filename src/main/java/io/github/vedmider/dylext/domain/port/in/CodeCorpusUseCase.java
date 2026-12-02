@@ -8,14 +8,14 @@ public interface CodeCorpusUseCase {
     record Item(String symbolId, String text) {
     }
 
-    record Page(String repo, String revision, int total, int offset, List<Item> items) {
+    record Page(String repo, String revision, String stalenessStatus, int total, int offset, List<Item> items) {
     }
 
     record Check(String symbolId, boolean exists, String kind, String signature, String path, Integer startLine,
                  Integer endLine) {
     }
 
-    record Verified(String revision, List<Check> symbols) {
+    record Verified(String revision, String stalenessStatus, List<Check> symbols) {
     }
 
     Page corpus(String repo, int offset, int limit);

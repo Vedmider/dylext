@@ -24,13 +24,16 @@ public class CodeCorpusService implements CodeCorpusUseCase {
     private static final int MAX_VERIFY = 100;
 
     private final DigestStore store;
+    private final FreshnessGate freshness;
 
-    public CodeCorpusService(DigestStore store) {
+    public CodeCorpusService(DigestStore store, FreshnessGate freshness) {
         this.store = store;
+        this.freshness = freshness;
     }
 
     @Override
     public Page corpus(String repo, int offset, int limit) {
+        freshness.ensureFresh(repo);
         if (store.repoRoot(repo).isEmpty()) {
             throw new NoSuchElementException("repo not indexed: " + repo + " - call index {repo, root} first");
         }
@@ -38,7 +41,7 @@ public class CodeCorpusService implements CodeCorpusUseCase {
         int from = Math.max(offset, 0);
         List<Item> items = store.symbolsPage(repo, KINDS, from, n).stream()
                 .map(s -> new Item(s.id(), text(s))).toList();
-        return new Page(repo, store.repoCursor(repo).orElse(null), store.countSymbols(repo, KINDS), from, items);
+        return new Page(repo, store.repoCursor(repo).orElse(null), status(Set.of(repo)), store.countSymbols(repo, KINDS), from, items);
     }
 
     @Override
@@ -50,6 +53,9 @@ public class CodeCorpusService implements CodeCorpusUseCase {
             throw new IllegalArgumentException("at most " + MAX_VERIFY + " ids per call");
         }
         List<String> ids = new ArrayList<>(new LinkedHashSet<>(symbolIds));
+        Set<String> repos = ids.stream().map(CodeCorpusService::repoOf).filter(java.util.Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        repos.forEach(freshness::ensureFresh);
         Map<String, Symbol> found = store.findSymbols(ids).stream()
                 .collect(Collectors.toMap(Symbol::id, Function.identity(), (a, b) -> a));
         List<Check> out = ids.stream().map(id -> {
@@ -57,8 +63,17 @@ public class CodeCorpusService implements CodeCorpusUseCase {
             return s == null ? new Check(id, false, null, null, null, null, null)
                     : new Check(id, true, s.kind().name(), s.signature(), s.filePath(), s.startLine(), s.endLine());
         }).toList();
-        String repo = ids.get(0).contains(":") ? ids.get(0).substring(0, ids.get(0).indexOf(':')) : null;
-        return new Verified(repo == null ? null : store.repoCursor(repo).orElse(null), out);
+        String repo = repoOf(ids.get(0));
+        return new Verified(repo == null ? null : store.repoCursor(repo).orElse(null), status(repos), out);
+    }
+
+    private static String repoOf(String id) {
+        int colon = id == null ? -1 : id.indexOf(':');
+        return colon > 0 ? id.substring(0, colon) : null;
+    }
+
+    private String status(Set<String> repos) {
+        return repos.stream().anyMatch(freshness::isStale) ? "staleness_unverified" : "fresh";
     }
 
     static String text(Symbol s) {
