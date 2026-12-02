@@ -531,3 +531,14 @@ skeleton text is read for the shown rows only; the rest are persisted deferred a
 written back). `DeferredEvidenceFromSpecTest` (3). Latency unchanged within noise (analyze p95 ~280 ms): the remaining cost is
 not content reads. Bench: full overhead 0.199 PASS (F-039), sufficiency 0.85, gate PASS.
 
+## F-047 Workflow reads on a just-published snapshot used a nested-loop plan (planner thought it had 1 row)   [status: FIXED] [sev: M] [app: dylext]
+Re-check after S1.18 did not move latency. Per-request profile (pg log at 0 ms, one analyze_impact(ResponseCache), server 225 ms):
+3 executions of the snapshot `incoming` query took ~71 ms each = ~213 ms, i.e. almost the whole request. EXPLAIN ANALYZE: estimate
+rows=1 for `snapshot_edge_files WHERE snapshot_id = <new id>` (actual 238) -> nested loop with a BitmapAnd per file (88 ms).
+A new snapshot id is absent from the column statistics until autovacuum analyzes the table, so every new snapshot (every
+commit) is slow until then. `ANALYZE` -> hash join, 13 ms; analyze_impact p95 280 -> ~100 ms.
+Fix: `PgSnapshotStore.markReady` runs `ANALYZE snapshot_edge_files, snapshot_symbols` (failure only logged). Test
+`SnapshotStatisticsIT` (red before: estimate 1). Live after a new commit: analyze p95 118 ms, explain 93 ms.
+Correction to F-046/S1.18: S1.18 did not improve latency because this plan, not content reads, was the remaining bottleneck;
+F-046's 603 ms included real per-row Java work (DB time was 205 ms of 543 ms then).
+
