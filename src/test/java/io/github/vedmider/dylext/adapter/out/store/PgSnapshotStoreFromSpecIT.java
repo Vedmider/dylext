@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,21 +13,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.1-snapshot-entity-and-store.md, not from any implementation. */
-@Testcontainers
 @SpringBootTest(properties = "dylext.snapshots.async=false")
-class PgSnapshotStoreFromSpecIT {
+class PgSnapshotStoreFromSpecIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private SnapshotStore snapshots;

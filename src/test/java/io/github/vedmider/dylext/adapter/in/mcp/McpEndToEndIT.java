@@ -1,27 +1,19 @@
 package io.github.vedmider.dylext.adapter.in.mcp;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Smoke test: full Spring context + real DB, driving tools through the MCP dispatcher end to end. */
-@Testcontainers
 @SpringBootTest
-class McpEndToEndIT {
+class McpEndToEndIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     private final ObjectMapper json = new ObjectMapper();
 

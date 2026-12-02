@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import io.github.vedmider.dylext.domain.model.VerifiedAnswer;
 import io.github.vedmider.dylext.domain.model.VerifiedAnswer.Status;
 import io.github.vedmider.dylext.domain.port.in.IndexUseCase;
@@ -8,11 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,14 +17,9 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
 @SpringBootTest
-class CitationVerifierIT {
+class CitationVerifierIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private IndexUseCase index;

@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload;
@@ -18,22 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.12-references-type-edges.md, not from any implementation. */
-@Testcontainers
 @SpringBootTest(properties = "dylext.snapshots.async=false")
-class ReferencesTypeEdgesFromSpecIT {
+class ReferencesTypeEdgesFromSpecIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private SyncUseCase sync;

@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import io.github.vedmider.dylext.domain.model.CodeEdge;
 import io.github.vedmider.dylext.domain.model.Skeleton;
 import io.github.vedmider.dylext.domain.model.Summary;
@@ -9,25 +11,15 @@ import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
 @SpringBootTest
-class PgDigestStoreIT {
+class PgDigestStoreIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private DigestStore store;

@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.adapter.in.mcp;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,22 +18,12 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.7-symbol-uri-first-class.md (completion: versioned output contract). */
-@Testcontainers
 @SpringBootTest(properties = "dylext.snapshots.async=false")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class ContractVersionFromSpecIT {
+class ContractVersionFromSpecIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     private static final String REPO = "cv1";
     private final ObjectMapper json = new ObjectMapper();

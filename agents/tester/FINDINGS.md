@@ -495,9 +495,16 @@ is no longer BUILDING (debug log). Also: pending-retry tasks no longer run after
 DB outage. Fix: one WARN when failures start, DEBUG while they continue, one INFO on recovery. Test
 `DeferredReopenWorkerOutageLogTest`.
 
-## F-045 IT log noise: cached Spring contexts keep polling stopped per-class Postgres containers   [status: OPEN] [sev: L] [app: agent]
+## F-045 IT log noise: cached Spring contexts keep polling stopped per-class Postgres containers   [status: FIXED] [sev: L] [app: agent]
 ~330 Hikari "Failed to validate connection" WARNs per `mvn verify`, all from contexts of earlier IT classes (each IT starts its
 own container; Spring's context cache keeps the old context and its schedulers alive). Harmless to results, hides real
 warnings. Tried `spring.test.context.cache.maxSize=1`: IT phase 4 -> 20 min and the noise stayed, reverted. Plan: one
 shared singleton Postgres container for all ITs (also faster).
+Fix (user choice: singleton + clean-up after each class): `SharedPostgresTestBase` holds one pgvector container for the run
+(Testcontainers singleton pattern; with Ryuk disabled in the pom the JVM-hook reaper stops it); all 37 ITs extend it.
+`@DirtiesContext(AFTER_CLASS)` closes each class's context while the DB is still alive, then the base class's
+`AfterAllCallback` (registered on the superclass, so it runs after SpringExtension's close) truncates every table except
+`flyway_schema_history`. Cause confirmed in the jar: Boot's `ServiceConnectionContextCustomizer` cache key contains the
+container instance, so per-class containers never shared a context. Result: Hikari WARNs ~330 -> 0, containers 37 -> 1,
+`mvn verify` ~4 min -> ~1 min (3 consecutive green runs). Test `SharedPostgresCleanupIT`.
 

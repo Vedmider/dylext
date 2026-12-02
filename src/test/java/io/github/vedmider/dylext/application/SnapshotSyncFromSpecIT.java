@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.SharedPostgresTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.vedmider.dylext.domain.model.Snapshot;
@@ -19,22 +21,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /** Authored from specs/S2.1-snapshot-entity-and-store.md (shadow-write rules), not from any implementation. */
-@Testcontainers
 @SpringBootTest(properties = {"dylext.snapshots.async=false", "dylext.sync.worktree-overlay=false"})
-class SnapshotSyncFromSpecIT {
+class SnapshotSyncFromSpecIT extends SharedPostgresTestBase {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private SyncUseCase sync;

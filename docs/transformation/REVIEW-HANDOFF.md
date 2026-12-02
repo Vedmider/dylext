@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 368 unit + 170 IT green (iteration 34).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 368 unit + 171 IT green, ~1 min (iteration 35; was ~4 min).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -114,7 +114,7 @@ Identity / API
 - OPEN `unresolved_external` uses a simple-name type match; a repo type named like an external one hides it [28].
 - [PARTLY CORRECTED in Iteration 34: Java now also emits REFERENCES_TYPE] ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
 - OPEN type references: Java only (sidecars emit none); a type's certainty becomes `potential_impact` once used as a field/param type; fields appear as `caller` rows (no `type_ref` category); same-named types with on-demand imports stay unbound [34].
-- OPEN F-045 (L): ~330 Hikari WARNs per `mvn verify` from cached test contexts polling stopped containers; plan: singleton container [34].
+- [FIXED in Iteration 35: shared singleton container + per-class context close and truncate] OPEN F-045 (L): ~330 Hikari WARNs per `mvn verify` from cached test contexts polling stopped containers; plan: singleton container [34].
 - WATCH bench Dylext arm retries an ambiguous name once (2 calls, error tokens not counted) [34].
 - OPEN deferred-reopen drain runs `resolvePendingEdges(repo)`, which scans ALL unbound edges of the repo (pre-existing cost; seconds on rw-sec-certm) [29].
 - OPEN a queued hot name blocks snapshot publication up to 2 min; pending is per NAME, so unrelated same-named symbols read `index_partial` meanwhile [29].
@@ -430,3 +430,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - F-044 (L, FIXED): DeferredReopenWorker WARNed on every 2 s poll during a DB outage (165 lines per verify); now one WARN, DEBUG while failing, one INFO on recovery.
 - F-045 (L, OPEN): ~330 Hikari "Failed to validate connection" WARNs per verify come from cached test contexts whose per-class Postgres containers were stopped. Test-only; `spring.test.context.cache.maxSize=1` made the IT phase 4 -> 20 min without removing the noise and was reverted. Plan: singleton shared container. Remaining WARNs in the log are intentional fault-injection tests (`snap db`, `capture`, `symbols`, parity mismatch).
 - Re-verified: `mvn verify` 368 unit + 170 IT green; e2e strict PASS=107 (+WF17 type-only blast radius, +WF18 ambiguity retry) + GAP O18 (75-84 files/s in the full suite, 127-130 isolated; WATCH: type-ref extraction/resolution adds some cost, not isolated).
+
+### Iteration 35 - F-045 fixed: one shared Postgres container for all ITs, cleaned after each class (user choice)
+- Known fixes researched offline (no web access; from Testcontainers/Spring Boot docs as I know them): singleton container, container-as-bean, `@DirtiesContext`, reuse/`jdbc:tc:`; Spring Framework 7 context pausing noted as unverified. Cause confirmed in `spring-boot-testcontainers-3.5.16`: the context cache key includes the container INSTANCE, so 37 per-class containers meant 37 never-shared contexts kept alive against stopped DBs.
+- Implemented `src/test/java/io/github/vedmider/dylext/SharedPostgresTestBase.java`: static pgvector container started once; `@DirtiesContext(AFTER_CLASS)`; an `AfterAllCallback` on the base class truncates all tables but `flyway_schema_history` after the context is closed. All 37 ITs now `extends SharedPostgresTestBase` (their own `@Testcontainers`/`@Container` fields removed mechanically).
+- Doubts for review: (1) the truncate-after-close ordering relies on JUnit registering superclass extensions before the subclass's `SpringExtension` (observed working, not asserted by a test); `SharedPostgresCleanupIT` only tests the truncate itself. (2) Ryuk is disabled in the pom; the container is stopped by Testcontainers' JVM shutdown hook - a killed JVM (kill -9) would leak it. (3) No context sharing between classes by design (every class closes its context), so isolation equals the old setup.
+- Result: Hikari "Failed to validate connection" WARNs ~330 -> 0; containers per run 37 -> 1; `mvn verify` ~4 min -> ~1 min; 3 consecutive green runs (368 unit + 171 IT). Remaining WARNs are asserted scenarios (parity mismatches, error-path access logs).
+
