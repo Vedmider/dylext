@@ -329,6 +329,12 @@ public class PgSnapshotStore implements SnapshotStore {
     @Override
     public void markReady(String snapshotId) {
         transition(snapshotId, Status.READY);
+        // F-047: a new snapshot id is absent from planner stats (est. 1 row) until autovacuum analyzes
+        try {
+            jdbc.execute("ANALYZE snapshot_edge_files, snapshot_symbols");
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(PgSnapshotStore.class).debug("snapshot ANALYZE skipped: {}", e.toString());
+        }
     }
 
     @Override
