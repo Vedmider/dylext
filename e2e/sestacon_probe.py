@@ -28,10 +28,11 @@ def http(method, path, body=None, headers=None, timeout=30):
         return -1, "%s: %s" % (type(e).__name__, e)
 
 
-def ingest(name, content, ctype="text/markdown", acl=None, source=None):
+def ingest(name, content, ctype="text/markdown", acl=None, source=None, extra=None):
     b = uuid.uuid4().hex
     parts = []
     fields = [("aclTags", t) for t in (acl or [])] + ([("sourceSystem", source)] if source else [])
+    fields += list(extra or [])
     for k, v in fields:
         parts.append(('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (b, k, v)).encode())
     data = content if isinstance(content, bytes) else content.encode("utf-8")
@@ -364,6 +365,29 @@ def sa26():
     leaked = acode == 200 and "docHash" in (abody or "")
     http("DELETE", "/api/documents/%s" % name, headers={"X-Roles": "BOARD"})              # cleanup
     return (not leaked) and rcode == 200, "anon=%s(leakedHash=%s) authorized=%s" % (acode, leaked, rcode)
+
+
+
+@case("SA27", "H", "resolveContext returns symbol-linked approved docs with contract fields; drafts/ACL hidden (S4.6)")
+def sa27():
+    word = uniq("ctxlink")
+    sym = "Zq%sService" % word.capitalize()
+    ingest("%s-adr.md" % word, "# ADR\nThe %s decision.\n" % word, extra=[("symbols", "x:a/B.java:p.%s" % sym)])
+    ingest("%s-draft.md" % word, "# Draft\n%s draft.\n" % word,
+           extra=[("symbols", sym), ("approvalStatus", "working")])
+    ingest("%s-secret.md" % word, "# Secret\n%s secret.\n" % word, acl=["BOARD"], extra=[("symbols", sym)])
+    code, body = http("POST", "/api/context/resolve", json.dumps({"targetSymbols": [sym]}).encode(),
+                      {"Content-Type": "application/json"})
+    secs = json.loads(body).get("sections", []) if code == 200 else []
+    docs = sorted(set(x["docId"] for x in secs))
+    fields = all(all(k in x for k in ("docVersion", "approvalStatus", "stalenessStatus", "staleReason"))
+                 for x in secs)
+    bad, _ = http("POST", "/api/context/resolve", b"{}", {"Content-Type": "application/json"})
+    for n in ("adr", "draft"):
+        http("DELETE", "/api/documents/%s-%s.md" % (word, n))
+    http("DELETE", "/api/documents/%s-secret.md" % word, headers={"X-Roles": "BOARD"})
+    ok = code == 200 and docs == ["%s-adr.md" % word] and fields and bad == 400
+    return ok, "code=%s docs=%s fields=%s empty=%s" % (code, docs, fields, bad)
 
 
 def main():

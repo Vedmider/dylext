@@ -42,3 +42,4 @@ VERIFY | change_set commit 555f84a file/symbol mapping | change_set | n/a (groun
 VERIFY | review_change on dylext commits 555f84a/8367fd6 | review_change | n/a (ground truth: change_set counts, snapshot presence) | none beyond dx
 VERIFY | rule files in local repos | review_change (0 rules on dylext) | n/a | ls/grep -il scoped to /local/IdeaProjects/*/ top-level rule files
 VERIFY | review_pull_request 293e3af..HEAD file count | review_pull_request | n/a | git diff --shortstat 293e3af HEAD
+VERIFY | resolve_context live via gateway | resolve_context | n/a | curl ingest of specs with symbols/paths
