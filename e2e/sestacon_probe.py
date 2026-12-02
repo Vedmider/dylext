@@ -438,6 +438,23 @@ def sa29():
     return ok, "first=%s repeat=%s noauth=%s sections=%s" % (c1, (json.loads(b2) if c2 == 200 else c2), noauth, st)
 
 
+@case("SA30", "H", "a doc linked to another repo's same-named type is not returned by resolve_context (S5.2)")
+def sa30():
+    word = uniq("xrepo")
+    mine, other = "probe-%s-fx" % word, "probe-%s-billing" % word
+    t = "%sStore" % word.capitalize()
+    d_other, d_mine = "%s-billing.md" % word, "%s-fx.md" % word
+    ingest(d_other, "# Billing\nAbout %s.\n" % word, extra=[("symbols", "%s:src/B.java:com.billing.%s" % (other, t))])
+    ingest(d_mine, "# Fx\nAbout %s.\n" % word, extra=[("symbols", "%s:src/F.java:fx.%s" % (mine, t))])
+    q = {"Content-Type": "application/json"}
+    body = json.dumps({"repoId": mine, "targetSymbols": ["%s:src/F.java:fx.%s" % (mine, t)]}).encode()
+    code, rb = http("POST", "/api/context/resolve", body, q)
+    got = sorted({s.get("docId") for s in json.loads(rb).get("sections", [])}) if code == 200 else []
+    for d in (d_other, d_mine):
+        http("DELETE", "/api/documents/%s" % d)
+    return code == 200 and got == [d_mine], "code=%s docs=%s" % (code, got)
+
+
 def main():
     global BASE
     ap = argparse.ArgumentParser()
