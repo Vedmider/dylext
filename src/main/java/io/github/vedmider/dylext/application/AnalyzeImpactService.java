@@ -159,10 +159,11 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
         Impact im = impactVia(graph, symbolId, 0);
-        Set<String> testIds = new LinkedHashSet<>(im.tests());
-        List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
-        List<String> tests = List.copyOf(testIds);
-        List<String> via = im.viaInterface();
+        boolean pendingReopen = impact.pendingReopen(symbolId);
+        ImpactProjection proj = ImpactProjection.of(im, pendingReopen, building);
+        List<String> callers = proj.callers();
+        List<String> tests = proj.tests();
+        List<String> via = proj.viaInterface();
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
                 timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
                         batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial),
@@ -191,27 +192,15 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         }
 
         List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
-        String worst = impact.worstIncomingCertainty(symbolId, graph);
-        boolean pendingReopen = impact.pendingReopen(symbolId);
-        ImpactCertainty certainty = im.ambiguousOverload() || pendingReopen || !via.isEmpty()
-                ? ImpactCertainty.POTENTIAL_IMPACT
-                : worst == null ? ImpactCertainty.CONFIRMED
-                : io.github.vedmider.dylext.domain.analysis.RelationshipProjection.certainty(worst);
+        ImpactCertainty certainty = proj.certainty(im, pendingReopen, impact.worstIncomingCertainty(symbolId, graph));
         String targetUri = SymbolUri.fromId(symbolId);
         Set<Limitation> base = new LinkedHashSet<>(ExplainSymbolService.withParserUnreachable(ran.limitations(),
                 catalog, repo));
-        if (im.ambiguousOverload()) {
-            base.add(Limitation.UNRESOLVED_DYNAMIC_EDGES);
-        }
-        if (pendingReopen || building) {
-            base.add(Limitation.INDEX_PARTIAL);
-        }
+        base.addAll(proj.limitations());
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
-            boolean degraded = !omitted.isEmpty() || im.ambiguousOverload() || im.capabilityNote() != null
-                    || pendingReopen || building
-                    || ran.status() != AnalysisStatus.COMPLETE;
+            boolean degraded = !omitted.isEmpty() || proj.degraded() || ran.status() != AnalysisStatus.COMPLETE;
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
@@ -254,7 +243,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                                               List<OmittedEntry> unpersisted) {
         Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
         List<OmittedEntry> out = new ArrayList<>();
-        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
+        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
+                EvidenceCategory.VIA_INTERFACE)) {
             List<String> ids = all.stream().filter(e -> e.category() == cat)
                     .map(Evidence::evidenceId).filter(id -> !shownIds.contains(id)).toList();
             if (!ids.isEmpty()) {

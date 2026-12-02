@@ -135,9 +135,11 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
         List<WorkflowStep> steps = new ArrayList<>();
+        java.util.Set<Limitation> projected = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        java.util.concurrent.atomic.AtomicBoolean degraded = new java.util.concurrent.atomic.AtomicBoolean(building);
         for (SymbolDigest t : targets) {
             steps.add(new WorkflowStep("impact:" + t.id(), Limitation.INDEX_PARTIAL,
-                    () -> impactEvidence(graph, t.id(), epoch.commit())));
+                    () -> impactEvidence(graph, t.id(), epoch.commit(), building, projected, degraded)));
         }
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(
                 repo, epoch.commit(), WORKFLOW, budget, timeout, steps));
@@ -147,14 +149,15 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             List<Evidence> shown = evidence.subList(0, shownCount);
             List<OmittedEntry> omitted = omittedOf(evidence.subList(shownCount, evidence.size()));
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
-                    : !omitted.isEmpty() || building ? AnalysisStatus.PARTIAL : ran.status();
+                    : !omitted.isEmpty() || degraded.get() ? AnalysisStatus.PARTIAL : ran.status();
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new PrepareContextPayload(targets,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
-                    .limitations(ExplainSymbolService.withParserUnreachable(
-                            ExplainSymbolService.withIndexPartial(ran.limitations(), building), catalog, repo)).build();
+                    .limitations(ExplainSymbolService.withParserUnreachable(ExplainSymbolService.withAll(
+                            ExplainSymbolService.withIndexPartial(ran.limitations(), building), projected), catalog,
+                            repo)).build();
         });
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();
@@ -179,7 +182,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
 
     private static List<OmittedEntry> omittedOf(List<Evidence> dropped) {
         List<OmittedEntry> out = new ArrayList<>();
-        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
+        for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
+                EvidenceCategory.VIA_INTERFACE)) {
             List<String> ids = dropped.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId).toList();
             if (!ids.isEmpty()) {
                 out.add(new OmittedEntry(cat.wire(), ids.size(), ids));
@@ -189,10 +193,17 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     }
 
     private List<Evidence> impactEvidence(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String targetId,
-                                          String revision) {
+                                          String revision, boolean building, java.util.Set<Limitation> limits,
+                                          java.util.concurrent.atomic.AtomicBoolean degraded) {
         ImpactUseCase.Impact im = impactVia(graph, targetId, PER_TARGET_LIMIT);
-        List<Evidence> out = new ArrayList<>(assembler.drafts(cap(im.callers()), EvidenceCategory.CALLER, revision));
-        out.addAll(assembler.drafts(cap(im.tests()), EvidenceCategory.TEST_REF, revision));
+        ImpactProjection proj = ImpactProjection.of(im, impact.pendingReopen(targetId), building);
+        limits.addAll(proj.limitations());
+        if (proj.degraded()) {
+            degraded.set(true);
+        }
+        List<Evidence> out = new ArrayList<>(assembler.drafts(cap(proj.callers()), EvidenceCategory.CALLER, revision));
+        out.addAll(assembler.drafts(cap(proj.tests()), EvidenceCategory.TEST_REF, revision));
+        out.addAll(assembler.drafts(cap(proj.viaInterface()), EvidenceCategory.VIA_INTERFACE, revision));
         return out;
     }
 

@@ -112,6 +112,12 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         return out.size() == base.size() ? base : out;
     }
 
+    static List<Limitation> withAll(List<Limitation> base, java.util.Collection<Limitation> extra) {
+        java.util.Set<Limitation> out = new java.util.LinkedHashSet<>(base);
+        out.addAll(extra);
+        return List.copyOf(out);
+    }
+
     static List<Limitation> withIndexPartial(List<Limitation> base, boolean building) {
         if (!building) {
             return base;
@@ -174,21 +180,23 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
         Impact im = impactVia(graph, symbolId, 0);
-        Set<String> testIds = new LinkedHashSet<>(im.tests());
-        List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
-        List<String> tests = List.copyOf(testIds);
+        ImpactProjection proj = ImpactProjection.of(im, impact.pendingReopen(symbolId), building);
+        List<String> callers = proj.callers();
+        List<String> tests = proj.tests();
+        List<String> via = proj.viaInterface();
         List<String> callees = digests.calleesOf(symbolId);
 
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget, timeout,
                 List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
                         batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial),
+                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, initial),
                         batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit(), null, initial))));
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
 
         List<Evidence> evidence = new ArrayList<>();
         int n = 1;
-        for (String step : List.of("callers", "tests", "callees")) {
+        for (String step : List.of("callers", "tests", "via_interface", "callees")) {
             @SuppressWarnings("unchecked")
             List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());   // ranked in batch()
             int idx = 0;
@@ -206,7 +214,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown);
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
-                    : (!omitted.isEmpty() || ran.status() != AnalysisStatus.COMPLETE || building)
+                    : (!omitted.isEmpty() || ran.status() != AnalysisStatus.COMPLETE || proj.degraded())
                             ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
@@ -214,7 +222,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                             callers.size(), tests.size(), callees.size(), otherCalls,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
-                    .limitations(withParserUnreachable(withIndexPartial(ran.limitations(), building), catalog, repo))
+                    .limitations(withParserUnreachable(withAll(ran.limitations(), proj.limitations()), catalog, repo))
                     .build();
         });
 
@@ -240,7 +248,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
         List<OmittedEntry> out = new ArrayList<>();
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
-                EvidenceCategory.CALLEE)) {
+                EvidenceCategory.VIA_INTERFACE, EvidenceCategory.CALLEE)) {
             List<String> ids = all.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId)
                     .filter(id -> !shownIds.contains(id)).toList();
             if (!ids.isEmpty()) {

@@ -23,6 +23,12 @@ public record ExplainSymbolPayload(SymbolFacts symbol,
         return FullEvidenceRow.columnsFor(evidence);
     }
 
+    /** The rows as persisted {@link Evidence} (verbosity {@code full}). */
+    @SuppressWarnings("unchecked")
+    public List<Evidence> fullEvidence() {
+        return ((List<Object>) evidence).stream().map(FullEvidenceRow::unwrap).toList();
+    }
+
     /** What the symbol is; {@code doc}/{@code summary}/{@code uri} appear only when there is something to say. */
     public record SymbolFacts(String kind, String sig,
                               @JsonInclude(JsonInclude.Include.NON_EMPTY) String doc,

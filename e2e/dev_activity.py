@@ -2081,6 +2081,27 @@ def gf02(ctx, c):
     c.expect(got.ok and hits, "untested hot() not reported: %s" % show(got))
 
 
+@case("GF03", "explain_symbol and prepare show interface users like analyze_impact (S5.4)", "H",
+      "an implementation's field/ctor users of its interface are via_interface rows in all three workflow tools")
+def gf03(ctx, c):
+    name = ctx.rname("gf03")
+    r = Repo.create(name)
+    r.write("p/Store.java", "package p;\npublic interface Store { void put(String k); }\n")
+    r.write("p/PgStore.java", "package p;\npublic class PgStore implements Store { public void put(String k){} }\n")
+    r.write("p/Caller.java", "package p;\npublic class Caller { private final Store store;\n"
+            "  public Caller(Store s){ this.store = s; }\n  public void run(){ store.put(\"a\"); } }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    cats = {}
+    for tool, args in (("analyze_impact", {"repo": name, "symbol": "PgStore"}),
+                       ("explain_symbol", {"repo": name, "symbol": "PgStore"}),
+                       ("prepare_implementation_context", {"repo": name, "query": "PgStore", "topK": 1})):
+        got = ctx.m.call(tool, args)
+        rows = got.data.get("payload", {}).get("evidence", []) if got.ok else []
+        cats[tool] = sorted({x.get("cat") for x in rows if isinstance(x, dict)})
+    c.expect(all("via_interface" in v for v in cats.values()), "via_interface missing: %s" % cats)
+
+
 @case("CS01", "change_set maps a dirty edit and a commit to the touched symbols (S4.1)", "H",
       "a body edit is body_changed on the method only; the commit view lists the added caller")
 def cs01(ctx, c):
