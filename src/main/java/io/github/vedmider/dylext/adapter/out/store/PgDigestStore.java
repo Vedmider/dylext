@@ -105,6 +105,19 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public List<Symbol> symbolsPage(String repo, java.util.Collection<String> kinds, int offset, int limit) {
+        return jdbc.query("SELECT * FROM symbols WHERE repo=? AND kind = ANY (?) ORDER BY id LIMIT ? OFFSET ?", SYMBOL,
+                repo, (Object) kinds.toArray(String[]::new), limit, offset);
+    }
+
+    @Override
+    public int countSymbols(String repo, java.util.Collection<String> kinds) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM symbols WHERE repo=? AND kind = ANY (?)", Integer.class,
+                repo, (Object) kinds.toArray(String[]::new));
+        return n == null ? 0 : n;
+    }
+
+    @Override
     public List<Symbol> symbolsInFile(String repo, String filePath) {
         return jdbc.query("SELECT * FROM symbols WHERE repo=? AND file_path=? ORDER BY start_line, id",
                 SYMBOL, repo, filePath);

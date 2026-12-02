@@ -38,6 +38,15 @@ public interface DigestStore {
     /** All symbols of a file, ordered by start line (drives {@code outline}). */
     List<Symbol> symbolsInFile(String repo, String filePath);
 
+    /** Symbols of the given kinds in id order, for corpus export (S4.11). */
+    default List<Symbol> symbolsPage(String repo, java.util.Collection<String> kinds, int offset, int limit) {
+        return List.of();
+    }
+
+    default int countSymbols(String repo, java.util.Collection<String> kinds) {
+        return 0;
+    }
+
     /** The content hash stored for a file's MODULE symbol, if indexed (drives incremental skip). */
     Optional<String> fileContentHash(String repo, String filePath);
 

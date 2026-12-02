@@ -226,6 +226,14 @@ public class McpDispatcher {
                 + "default HEAD), with the same rules, findings[], checkedRules[], sarif and executionMode as "
                 + "review_change. Review rules are read ONLY from baseRef (trusted policy): rule edits made by the PR "
                 + "are listed under proposedPolicyChanges (added|removed|modified) and not applied.", "baseRef"));
+        tools.add(tool("code_corpus",
+                "Embeddable text per typed symbol (class/interface/enum/record/method/constructor) in id order: kind, "
+                + "qualified name, signature, doc line and split identifier words. Page with offset/limit (default "
+                + "200, max 1000). For the grounded code-recall provider (ADR-09); agents use recall_code instead.",
+                "repo"));
+        tools.add(tool("verify_symbols",
+                "Check up to 100 symbol ids against the live index: exists, kind, signature, path, lines + revision. "
+                + "Use to ground ids that came from embeddings or other tools.", "ids"));
         tools.add(tool("index_events",
                 "Outbox of repo.index.updated events (one per clean snapshot at a new revision): renamed[{from,to}], "
                 + "removed[], changed[] symbol ids since the repo's previous event. Page with after (seq) and limit "
@@ -359,6 +367,9 @@ public class McpDispatcher {
                             args.path("workspacePath").asText(null)), null, null, parseFindings(args),
                     stringList(args, "checkedRules"), sarifOf(args), executionMode(args), args.path("limit").asInt(0),
                     req(args, "baseRef"), args.path("headRef").asText(null)));
+            case "code_corpus" -> corpus().corpus(req(args, "repo"), args.path("offset").asInt(0),
+                    args.path("limit").asInt(0));
+            case "verify_symbols" -> corpus().verify(stringList(args, "ids"));
             case "index_events" -> indexEvents.after(args.path("after").asLong(0), args.path("limit").asInt(0));
             case "index" -> {
                 requireOwner("index");
@@ -450,6 +461,19 @@ public class McpDispatcher {
     }
 
     private io.github.vedmider.dylext.application.StoreRole storeRole;
+    private io.github.vedmider.dylext.domain.port.in.CodeCorpusUseCase codeCorpus;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCodeCorpus(io.github.vedmider.dylext.domain.port.in.CodeCorpusUseCase codeCorpus) {
+        this.codeCorpus = codeCorpus;
+    }
+
+    private io.github.vedmider.dylext.domain.port.in.CodeCorpusUseCase corpus() {
+        if (codeCorpus == null) {
+            throw new IllegalArgumentException("code corpus is not available in this build");
+        }
+        return codeCorpus;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setStoreRole(io.github.vedmider.dylext.application.StoreRole storeRole) {
