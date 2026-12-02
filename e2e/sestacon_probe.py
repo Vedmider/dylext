@@ -422,9 +422,9 @@ def sa29():
     def ev(seq, eid, snap, prev, renamed=None):
         return json.dumps({"seq": seq, "eventId": eid, "type": "repo.index.updated", "repoId": repo,
                            "snapshotId": snap, "previousSnapshotId": prev, "revision": "r" + snap,
-                           "renamed": renamed or []}).encode()
-    http("POST", "/api/events", ev(0, word + "-1", "s1", None), js)   # seq 0: never moves the relay cursor
-    body = ev(0, word + "-2", "s2", "s1", [{"from": old, "to": new}])
+                           "renamed": renamed or [], "source": repo}).encode()
+    http("POST", "/api/events", ev(1, word + "-1", "s1", None), js)   # own source: never moves the relay cursor
+    body = ev(2, word + "-2", "s2", "s1", [{"from": old, "to": new}])
     c1, b1 = http("POST", "/api/events", body, js)
     c2, b2 = http("POST", "/api/events", body, js)
     noauth, _ = http("POST", "/api/events", body, {"Content-Type": "application/json"})
@@ -436,6 +436,21 @@ def sa29():
     ok = (c1 == 200 and json.loads(b1).get("status") == "processed" and json.loads(b2).get("status") == "duplicate"
           and noauth == 403 and st == [(doc, "potentially_stale")])
     return ok, "first=%s repeat=%s noauth=%s sections=%s" % (c1, (json.loads(b2) if c2 == 200 else c2), noauth, st)
+
+
+@case("SA32", "H", "two event sources with overlapping seq are both applied; cursors are per source (S5.13)")
+def sa32():
+    word = uniq("evsrc")
+    js = {"Content-Type": "application/json", "X-Roles": "indexer"}
+    status, cursors = [], []
+    for src in (word + "-a", word + "-b"):
+        body = json.dumps({"seq": 1, "eventId": word, "type": "repo.index.updated", "repoId": "probe-" + word,
+                           "snapshotId": "s1", "revision": "r1", "source": src}).encode()
+        code, b = http("POST", "/api/events", body, js)
+        status.append(json.loads(b).get("status") if code == 200 else code)
+        code, w = http("GET", "/api/events/watermark?source=" + src)
+        cursors.append(json.loads(w).get("lastSeq") if code == 200 else code)
+    return status == ["processed", "processed"] and cursors == [1, 1], "status=%s cursors=%s" % (status, cursors)
 
 
 @case("XS05", "M", "prepare through the gateway carries linkedKnowledge for a linked doc (S5.16)")

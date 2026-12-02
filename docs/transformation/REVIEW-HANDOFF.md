@@ -709,3 +709,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G15/S5.15 callers_not_updated lists interface users of a changed method (potential, 0.4) - dylext 6959aec.
 - G11 phase a/S5.11a Sestacon `POST /api/embed` - sestacon (latest). M3 gate FAILED: 83 texts/s at batch 128 (target
   500/s). Phase b blocked on the M4 fallback decision.
+
+### Iteration 63 - T5 step 15 (GAP-FIX-PLAN G13)
+- G13/S5.13 per-source event cursor: events carry `source` (default `dylext`), Sestacon V6 makes the inbox unique per
+  (source, seq) and (source, eventId) and keeps old rows under the default source; `GET /api/events/watermark?source=`;
+  the gateway relay (`gateway.relay.source`) reads its own cursor and stamps its source on each event. Probe SA32.
+- Harness note: running the probe right after `ingest-specs.sh` hits Sestacon's 60 rpm limit (429 in SA30/XS05/SA29);
+  wait a minute between them.
