@@ -133,7 +133,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         List<Finding> raw = new ArrayList<>();
         List<RuleCoverage> coverage = new ArrayList<>();
         coverage.add(callersRule(repo, cs, base, touched, revision, evidence, raw));
-        coverage.add(untestedRule(repo, cs, base, revision, evidence, raw));
+        coverage.add(untestedRule(repo, root, cs, base, revision, evidence, raw));
 
         List<Finding> submitted = candidates == null ? List.of() : candidates;
         for (Finding c : submitted) {
@@ -399,7 +399,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         return new RuleCoverage(CALLERS_RULE, RuleCoverage.APPLIED, null, found);
     }
 
-    private RuleCoverage untestedRule(String repo, ChangeSet cs, Optional<Base> base, String revision,
+    private RuleCoverage untestedRule(String repo, String root, ChangeSet cs, Optional<Base> base, String revision,
                                       List<Evidence> evidence, List<Finding> out) {
         List<Map.Entry<ChangedFile, SymbolChange>> relevant = changes(cs, s -> CODE_CHANGES.contains(s.symbolChange())
                 && ("METHOD".equals(s.kind()) || "CONSTRUCTOR".equals(s.kind())));
@@ -408,10 +408,10 @@ public class ReviewChangeService implements ReviewChangeUseCase {
             return new RuleCoverage(UNTESTED_RULE, RuleCoverage.NOT_APPLICABLE, "no changed method outside test code",
                     0);
         }
-        boolean testChanged = cs.changedFiles().stream()
-                .anyMatch(f -> isTest(f.newPath()) || f.newPath() == null && isTest(f.oldPath()));
-        if (testChanged) {
-            return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, "a test file changed with it", 0);
+        List<String> addedTestLines = addedTestLines(root, cs);
+        relevant.removeIf(e -> calledFrom(addedTestLines, e.getValue().name()));
+        if (relevant.isEmpty()) {
+            return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, "covered_by_changed_test", 0);
         }
         boolean needsBase = relevant.stream().anyMatch(e -> e.getValue().beforeId() != null);
         if (needsBase && base.isEmpty()) {
@@ -432,6 +432,35 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                     List.of(addHunk(evidence, repo, path, s, revision)), null, added ? 0.5 : 0.7));
         }
         return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, null, found);
+    }
+
+    private List<String> addedTestLines(String root, ChangeSet cs) {
+        List<String> out = new ArrayList<>();
+        for (ChangedFile f : cs.changedFiles()) {
+            if (root == null || f.newPath() == null || !isTest(f.newPath()) || "binary".equals(f.unmapped())) {
+                continue;
+            }
+            String text = vcs.readFile(root, cs.headRevision(), f.newPath());
+            if (text == null) {
+                continue;
+            }
+            List<String> lines = text.lines().toList();
+            for (var h : f.hunks()) {
+                for (int line = h.newStart(); line < h.newStart() + h.newCount() && line <= lines.size(); line++) {
+                    out.add(lines.get(line - 1));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean calledFrom(List<String> lines, String name) {
+        if (name == null || name.isBlank() || lines.isEmpty()) {
+            return false;
+        }
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("(\\b" + java.util.regex.Pattern.quote(name)
+                + "\\s*\\()|(::\\s*" + java.util.regex.Pattern.quote(name) + "\\b)");
+        return lines.stream().anyMatch(l -> call.matcher(l).find());
     }
 
     private static RuleCoverage unable(String rule, ChangeSet cs) {
@@ -629,7 +658,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
     }
 
     private static boolean isTest(String path) {
-        return path != null && path.toLowerCase().contains("test");
+        return io.github.vedmider.dylext.domain.model.TestPaths.isTest(path);
     }
 
     private static String pathOf(String repo, String symbolId) {

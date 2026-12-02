@@ -759,12 +759,12 @@ public class PgDigestStore implements DigestStore {
             return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(List.of());
         }
         return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query("""
-                SELECT e.dst_id, e.src_id, (s.id IS NOT NULL AND lower(s.file_path) LIKE '%test%') AS test,
-                       e.ambiguous, e.impact_certainty
+                SELECT e.dst_id, e.src_id, s.file_path, e.ambiguous, e.impact_certainty
                 FROM edges e LEFT JOIN symbols s ON s.id = e.src_id
                 WHERE e.dst_id = ANY (?)
                 ORDER BY e.dst_id, e.src_id
-                """, (rs, i) -> new Object[]{rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4),
+                """, (rs, i) -> new Object[]{rs.getString(1), rs.getString(2),
+                io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(3)), rs.getBoolean(4),
                 rs.getString(5)}, (Object) symbolIds.toArray(String[]::new)));
     }
 
@@ -798,12 +798,13 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public List<String> testsFor(String symbolId) {
-        return jdbc.queryForList("""
-                SELECT DISTINCT e.src_id FROM edges e
+        return jdbc.query("""
+                SELECT DISTINCT e.src_id, s.file_path FROM edges e
                 JOIN symbols s ON s.id = e.src_id
-                WHERE e.dst_id = ? AND lower(s.file_path) LIKE '%test%'
+                WHERE e.dst_id = ?
                 ORDER BY e.src_id
-                """, String.class, symbolId);
+                """, (rs, i) -> io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(2))
+                ? rs.getString(1) : null, symbolId).stream().filter(java.util.Objects::nonNull).distinct().toList();
     }
 
     private static final RowMapper<Symbol> SYMBOL = (rs, i) -> new Symbol(

@@ -2066,6 +2066,21 @@ def gf01(ctx, c):
     c.expect(got.ok and got.data.get("stalenessStatus") == "fresh", "staleness: %s" % show(got))
 
 
+@case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
+      "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
+def gf02(ctx, c):
+    name, r = _callers_repo(ctx, "gf02", 1)
+    r.write("src/test/java/p/OtherTest.java", "package p;\npublic class OtherTest { void t(){ int x = 1; } }\n")
+    r.commit("other test")
+    ctx.m.call("sync", {"repo": name, "root": r.path})
+    r.write("Target.java", "package p;\npublic class Target {\n  public void hot(){\n    int y = 2;\n  }\n}\n")
+    r.write("src/test/java/p/OtherTest.java", "package p;\npublic class OtherTest { void t(){ int x = 2; } }\n")
+    got = ctx.m.call("review_change", {"repo": name})
+    fs = [f for f in got.data.get("payload", got.data).get("findings", [])] if got.ok else []
+    hits = [f for f in fs if f.get("ruleId") == "dylext.untested_change" and "hot" in (f.get("symbolId") or "")]
+    c.expect(got.ok and hits, "untested hot() not reported: %s" % show(got))
+
+
 @case("CS01", "change_set maps a dirty edit and a commit to the touched symbols (S4.1)", "H",
       "a body edit is body_changed on the method only; the commit view lists the added caller")
 def cs01(ctx, c):

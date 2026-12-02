@@ -464,10 +464,11 @@ public class PgSnapshotStore implements SnapshotStore {
             return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(List.of());
         }
         return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query(
-                "SELECT x.dst_id, x.src_id, lower(f.file_path) LIKE '%test%', x.ambiguous, x.impact_certainty "
+                "SELECT x.dst_id, x.src_id, f.file_path, x.ambiguous, x.impact_certainty "
                         + "FROM snapshot_edge_files f JOIN edge_sets x ON x.set_hash = f.set_hash "
                         + "WHERE f.snapshot_id = ? AND x.dst_id = ANY (?) ORDER BY x.dst_id, x.src_id",
-                (rs, i) -> new Object[]{rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4),
+                (rs, i) -> new Object[]{rs.getString(1), rs.getString(2),
+                        io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(3)), rs.getBoolean(4),
                         rs.getString(5)}, snapshotId, symbolIds.toArray(String[]::new)));
     }
 
@@ -495,9 +496,11 @@ public class PgSnapshotStore implements SnapshotStore {
 
     @Override
     public List<String> testsFor(String snapshotId, String symbolId) {
-        return jdbc.queryForList("SELECT DISTINCT x.src_id FROM snapshot_edge_files f "
+        return jdbc.query("SELECT DISTINCT x.src_id, f.file_path FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
-                + "AND lower(f.file_path) LIKE '%test%' ORDER BY x.src_id", String.class, snapshotId, symbolId);
+                + "ORDER BY x.src_id", (rs, i) -> io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(2))
+                ? rs.getString(1) : null, snapshotId, symbolId).stream().filter(java.util.Objects::nonNull).distinct()
+                .toList();
     }
 
     @Override

@@ -68,7 +68,7 @@ Added before running (step 0, B2). Status flips to done-pass when the matching G
 | ID | Scenario | Gap | Status |
 |---|---|---|---|
 | GF01 | rename + commit, `verify_symbols` as the FIRST call sees the new HEAD | G1 | done-pass |
-| GF02 | code change + unrelated test change -> `untested_change` still reports the method | G3 | todo |
+| GF02 | code change + unrelated test change -> `untested_change` still reports the method | G3 | done-pass |
 | GF03 | interface users (`via_interface`) and the same status in analyze/explain/prepare | G4 | todo |
 | GF04 | PR review with a never-synced base finds an un-updated caller by name | G9 | todo |
 | GF05 | renamed symbol is never returned by semantic search | G11 | todo |
