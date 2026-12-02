@@ -101,6 +101,24 @@ public class ContextService implements RetrieveUseCase {
         return sb.toString();
     }
 
+    @Override
+    public int wholeFileTokens(String repo, java.util.Collection<String> filePaths) {
+        String root = store.repoRoot(repo).orElse(null);
+        if (root == null) {
+            return 0;
+        }
+        StringBuilder sb = new StringBuilder();
+        filePaths.stream().distinct().forEach(fp -> sb.append(readWhole(Path.of(root).resolve(fp))).append('\n'));
+        return ledgerTokenizer == null ? (sb.length() + 3) / 4 : ledgerTokenizer.count(sb.toString());
+    }
+
+    private io.github.vedmider.dylext.domain.port.out.Tokenizer ledgerTokenizer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTokenizer(io.github.vedmider.dylext.domain.port.out.Tokenizer tokenizer) {
+        this.ledgerTokenizer = tokenizer;
+    }
+
     /** Baseline an AI would pay without Dylext: reading each distinct hit file whole. */
     private String wholeFiles(String repo, List<Symbol> symbols) {
         String root = store.repoRoot(repo).orElse(null);

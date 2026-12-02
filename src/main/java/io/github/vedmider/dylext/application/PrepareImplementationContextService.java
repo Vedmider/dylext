@@ -47,6 +47,12 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
     private final MetricsRecorder metricsRecorder = new MetricsRecorder();
+    private final WorkflowLedger workflowLedger = new WorkflowLedger();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
+        workflowLedger.use(ledger, retrieve);
+    }
     private IndexActivity activity = new IndexActivity();
     private final Tokenizer tokenizer;
     private final EvidenceAssembler assembler;
@@ -166,6 +172,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
         metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
                 shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
+        workflowLedger.record("prepare_implementation_context", repo, result.tokensUsed(), shown);
         return result;
     }
 

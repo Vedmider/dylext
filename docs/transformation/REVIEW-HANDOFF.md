@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 379 unit + 176 IT green, ~2 min (iteration 40).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 379 unit + 177 IT green, ~2 min (iteration 41).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -475,4 +475,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Both mutants re-applied by hand: both now killed. 16 mutants is a small sample (WATCH, as for the T1 sweep).
 - Verified: 379 unit + 176 IT green.
 - Next in plan: T3 (SQLite local-first, S3.1-S3.3) - waiting for the user's go-ahead as agreed.
+
+### Iteration 41 - "fix": workflow ledger accounting (F-048) and the owed interface-truth bench (F-049 found)
+- F-048 FIXED: after F-046 workflow calls left only two misattributed `get_digest` ledger rows. Now one row per workflow call (response tokens vs whole files of the shown rows); internal target lookups unrecorded. LedgerCoverageIT red first.
+- Interface-truth bench re-run (owed since T2): zone tokens 57.6% / calls 86.2% PASS, full overhead 0.1985 PASS, sufficiency 0.60 FAIL -> gate FAIL under interface truth (class truth still PASS 0.85). New F-049: implementations miss files that use their interface as a type; needs IMPLEMENTS/EXTENDS edges + roll-up. Not started.
+- Verified: 379 unit + 177 IT green.
 

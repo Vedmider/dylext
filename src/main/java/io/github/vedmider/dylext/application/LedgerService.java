@@ -32,6 +32,11 @@ public class LedgerService implements LedgerUseCase {
     }
 
     @Override
+    public void recordTokens(String taskId, String tool, int servedTokens, int baselineTokens) {
+        store.record(new LedgerEntry(taskId == null ? "" : taskId, tool, servedTokens, baselineTokens));
+    }
+
+    @Override
     public void recordCost(String taskId, String tool, int costTokens) {
         store.record(new LedgerEntry(taskId == null ? "" : taskId, tool, costTokens, 0));
     }

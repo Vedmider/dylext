@@ -51,6 +51,11 @@ public interface RetrieveUseCase {
         return out;
     }
 
+    /** Tokens of reading these repo-relative files whole: the grep-and-read baseline of a workflow answer. */
+    default int wholeFileTokens(String repo, java.util.Collection<String> filePaths) {
+        return 0;
+    }
+
     record EvidenceStub(String symbolId, String filePath, int startLine, int endLine, int tokenCount) {
     }
 

@@ -17,5 +17,9 @@ public interface LedgerUseCase {
     /** Record a pure cost (e.g. summary build tokens): served=cost, baseline=0 → negative saving. */
     void recordCost(String taskId, String tool, int costTokens);
 
+    /** Record precomputed served vs baseline tokens (workflow tools measure their own response). */
+    default void recordTokens(String taskId, String tool, int servedTokens, int baselineTokens) {
+    }
+
     Totals totals();
 }

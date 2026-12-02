@@ -542,3 +542,18 @@ Fix: `PgSnapshotStore.markReady` runs `ANALYZE snapshot_edge_files, snapshot_sym
 Correction to F-046/S1.18: S1.18 did not improve latency because this plan, not content reads, was the remaining bottleneck;
 F-046's 603 ms included real per-row Java work (DB time was 205 ms of 543 ms then).
 
+## F-048 Workflow tools were absent from the ledger after F-046; their target lookups still logged `get_digest`   [status: FIXED] [sev: M] [app: dylext]
+After F-046 the only ledger rows of a workflow call were two `get_digest` rows (target lookup + hasDigest), i.e. wrong tool and
+no workflow accounting. Fix: `WorkflowLedger` records ONE row per analyze_impact / explain_symbol / prepare call: served = the
+response's measured tokens, baseline = reading the shown rows' files whole (`RetrieveUseCase.wholeFileTokens`); target lookups
+use the unrecorded `evidenceDigests`. Test `LedgerCoverageIT.eachWorkflowCallRecordsExactlyOneLedgerRowAgainstTheShownRowsFiles`
+(red first: only `get_digest`). Open: prepare's internal `searchSymbols` still records a `search_symbols` row.
+
+## F-049 Blast radius of an implementation misses files that only use its interface as a TYPE   [status: OPEN] [sev: M] [app: dylext]
+Bench with interface truth (files naming the class OR an interface it implements), 20 tasks: zone tokens 57.6%, calls 86.2%,
+but sufficiency 0.60 (gate FAIL); class truth is 0.85. Low: CmMediatorClient 0.20 (55 files), CipherSuitesProvider 0.33,
+RedisAnswerCache 0.55, RetrievalService 0.60, HttpRequestSender 0.61. S2.12 type references point at the interface
+(e.g. fields typed `RetrieveUseCase`), and the class roll-up (F-005) does not include its interfaces' incoming edges.
+Plan: emit IMPLEMENTS/EXTENDS edges in the Java extractor (class header), and roll a type's implemented interfaces' incoming
+REFERENCES_TYPE/CALLS into its blast radius as `potential`; re-measure both truths.
+

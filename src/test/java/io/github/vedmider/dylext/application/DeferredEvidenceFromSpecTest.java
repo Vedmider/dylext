@@ -88,7 +88,8 @@ class DeferredEvidenceFromSpecTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> read = ArgumentCaptor.forClass(List.class);
         verify(retrieve, atLeastOnce()).evidenceDigests(read.capture());
-        assertThat(read.getAllValues().stream().mapToInt(List::size).sum()).isLessThanOrEqualTo(20);
+        assertThat(read.getAllValues().stream().flatMap(List::stream).filter(id -> !id.equals(TARGET)).count())
+                .isLessThanOrEqualTo(20);
         ArgumentCaptor<AnalysisResult> saved = ArgumentCaptor.forClass(AnalysisResult.class);
         verify(store).save(saved.capture());
         List<Evidence> rows = saved.getValue().evidence();

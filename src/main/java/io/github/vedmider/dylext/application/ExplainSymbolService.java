@@ -53,6 +53,12 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
     private final MetricsRecorder metricsRecorder = new MetricsRecorder();
+    private final WorkflowLedger workflowLedger = new WorkflowLedger();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
+        workflowLedger.use(ledger, retrieve);
+    }
     private IndexActivity activity = new IndexActivity();
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
@@ -100,7 +106,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
 
     private boolean hasDigest(String symbolId) {
         try {
-            return retrieve.getDigest(symbolId) != null;
+            return retrieve.evidenceDigests(List.of(symbolId)).get(symbolId) != null;   // internal lookup: not a served digest
         } catch (RuntimeException e) {
             return false;
         }
@@ -208,6 +214,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
         metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
                 shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
+        workflowLedger.record("explain_symbol", repo, result.tokensUsed(), shown);
         return result;
     }
 
@@ -237,7 +244,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
 
     private Digest digestOrInvalidScope(String symbolId) {
         try {
-            return retrieve.getDigest(symbolId);
+            return retrieve.evidenceDigests(List.of(symbolId)).get(symbolId);
         } catch (NoSuchElementException e) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "symbol not found: " + symbolId);
         }
