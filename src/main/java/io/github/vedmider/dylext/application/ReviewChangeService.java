@@ -1,0 +1,436 @@
+package io.github.vedmider.dylext.application;
+
+import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
+import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
+import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
+import io.github.vedmider.dylext.domain.analysis.Evidence;
+import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
+import io.github.vedmider.dylext.domain.analysis.Finding;
+import io.github.vedmider.dylext.domain.analysis.Freshness;
+import io.github.vedmider.dylext.domain.analysis.Limitation;
+import io.github.vedmider.dylext.domain.analysis.ReviewChangePayload;
+import io.github.vedmider.dylext.domain.analysis.ReviewChangePayload.Rejected;
+import io.github.vedmider.dylext.domain.analysis.ReviewChangePayload.RuleCoverage;
+import io.github.vedmider.dylext.domain.analysis.SymbolUri;
+import io.github.vedmider.dylext.domain.analysis.UuidV7;
+import io.github.vedmider.dylext.domain.model.ChangeSet;
+import io.github.vedmider.dylext.domain.model.ChangeSet.ChangedFile;
+import io.github.vedmider.dylext.domain.model.ChangeSet.SymbolChange;
+import io.github.vedmider.dylext.domain.model.Digest;
+import io.github.vedmider.dylext.domain.model.EpochRef;
+import io.github.vedmider.dylext.domain.model.Snapshot;
+import io.github.vedmider.dylext.domain.model.SnapshotSymbol;
+import io.github.vedmider.dylext.domain.model.Symbol;
+import io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase;
+import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
+import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
+import io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase;
+import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.GraphReader;
+import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
+import io.github.vedmider.dylext.domain.port.out.Tokenizer;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/** Post-edit review: built-in graph rules + submitted findings, all validated against the ChangeSet (S4.2). */
+@Service
+public class ReviewChangeService implements ReviewChangeUseCase {
+
+    static final String WORKFLOW = "review_change";
+    static final String CALLERS_RULE = "dylext.callers_not_updated";
+    static final String UNTESTED_RULE = "dylext.untested_change";
+    private static final int DEFAULT_LIMIT = 20;
+    private static final int MAX_LIMIT = 100;
+    private static final int MAX_CALLER_ROWS = 20;
+    private static final Set<String> BREAKING = Set.of("signature_changed", "renamed", "removed");
+    private static final Set<String> CODE_CHANGES = Set.of("added", "signature_changed", "body_changed", "renamed");
+    private static final Set<String> TYPES = Set.of("CLASS", "INTERFACE", "ENUM", "RECORD");
+    private static final List<String> SEVERITIES = List.of("high", "medium", "low", "info");
+
+    private final ChangeSetUseCase changeSets;
+    private final DigestStore digests;
+    private final SnapshotStore snapshots;
+    private final RetrieveUseCase retrieve;
+    private final RepoCatalogUseCase catalog;
+    private final Tokenizer tokenizer;
+    private final AnalysisPersister persister;
+    private final Duration ttl;
+    private final WorkflowLedger workflowLedger = new WorkflowLedger();
+
+    public ReviewChangeService(ChangeSetUseCase changeSets, DigestStore digests, SnapshotStore snapshots,
+                               RetrieveUseCase retrieve, RepoCatalogUseCase catalog, Tokenizer tokenizer,
+                               AnalysisStore store,
+                               @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
+                               @Value("${dylext.analysis.ring-size:1000}") int ringSize) {
+        this.changeSets = changeSets;
+        this.digests = digests;
+        this.snapshots = snapshots;
+        this.retrieve = retrieve;
+        this.catalog = catalog;
+        this.tokenizer = tokenizer;
+        this.persister = new AnalysisPersister(store, ringSize);
+        this.ttl = ttl;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
+        workflowLedger.use(ledger, retrieve);
+    }
+
+    /** The call graph at a revision plus a way to describe its symbols as evidence. */
+    private record Base(GraphReader graph, Function<String, String> describe) {
+    }
+
+    @Override
+    public AnalysisEnvelope review(String repo, String mode, String commit, List<Finding> candidates, int limit) {
+        ChangeSet cs = changeSets.build(repo, mode, commit);
+        Optional<Base> base = baseGraph(repo, cs.baseRevision());
+        String revision = cs.headRevision() != null ? cs.headRevision()
+                : cs.baseRevision() != null ? cs.baseRevision() : EpochRef.UNINDEXED;
+        Set<String> touched = new LinkedHashSet<>();
+        cs.changedFiles().forEach(f -> f.symbols().forEach(s -> {
+            if (s.beforeId() != null) {
+                touched.add(s.beforeId());
+            }
+            if (s.afterId() != null) {
+                touched.add(s.afterId());
+            }
+        }));
+
+        List<Evidence> evidence = new ArrayList<>();
+        List<Finding> raw = new ArrayList<>();
+        List<RuleCoverage> coverage = new ArrayList<>();
+        coverage.add(callersRule(repo, cs, base, touched, revision, evidence, raw));
+        coverage.add(untestedRule(repo, cs, base, revision, evidence, raw));
+
+        Map<String, Integer> submittedRules = new LinkedHashMap<>();
+        for (Finding c : candidates == null ? List.<Finding>of() : candidates) {
+            if (c.ruleId() == null || c.ruleId().isBlank()) {
+                throw new IllegalArgumentException("each finding needs a ruleId");
+            }
+            submittedRules.putIfAbsent(c.ruleId(), 0);
+            raw.add(c);
+        }
+
+        List<Finding> verified = new ArrayList<>();
+        List<Rejected> rejected = new ArrayList<>();
+        for (Finding f : raw) {
+            String reason = rejection(f, cs, touched);
+            if (reason == null) {
+                verified.add(f);
+            } else {
+                rejected.add(new Rejected(f.ruleId(), f.path(), f.startLine(), reason));
+            }
+        }
+        List<Finding> merged = dedup(verified);
+        merged.sort(Comparator.comparingInt((Finding f) -> severityRank(f.severity()))
+                .thenComparing(f -> Objects.toString(f.path(), "")).thenComparingInt(Finding::startLine));
+
+        List<Finding> numbered = new ArrayList<>();
+        int n = 1;
+        for (Finding f : merged) {
+            List<String> ids = new ArrayList<>(f.evidenceIds());
+            if (ids.isEmpty()) {
+                String eid = "e" + (evidence.size() + 1);
+                evidence.add(diagnostic(eid, repo, f, revision));
+                ids.add(eid);
+            }
+            numbered.add(f.with("f" + n++, Finding.VERIFIED, ids));
+            if (submittedRules.containsKey(f.ruleId())) {
+                submittedRules.merge(f.ruleId(), 1, Integer::sum);
+            }
+        }
+        submittedRules.forEach((rule, count) -> coverage.add(
+                new RuleCoverage(rule, RuleCoverage.APPLIED, null, count)));
+
+        int cap = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+        List<Finding> shown = numbered.subList(0, Math.min(cap, numbered.size()));
+        Set<String> shownEvidence = new LinkedHashSet<>();
+        shown.forEach(f -> shownEvidence.addAll(f.evidenceIds()));
+        List<Evidence> persisted = evidence.stream()
+                .map(e -> EvidenceAssembler.withId(e, e.evidenceId(), shownEvidence.contains(e.evidenceId())))
+                .toList();
+
+        List<Limitation> limitations = new ArrayList<>();
+        boolean unreachable = cs.changedFiles().stream().anyMatch(f -> "parser_unreachable".equals(f.unmapped()));
+        if (unreachable) {
+            limitations.add(Limitation.PARSER_UNREACHABLE);
+        }
+        boolean unable = coverage.stream().anyMatch(c -> RuleCoverage.UNABLE.equals(c.status()));
+        List<io.github.vedmider.dylext.domain.analysis.OmittedEntry> omitted = numbered.size() > shown.size()
+                ? List.of(new io.github.vedmider.dylext.domain.analysis.OmittedEntry("finding",
+                        numbered.size() - shown.size(), List.of()))
+                : List.of();
+        ReviewChangePayload payload = new ReviewChangePayload(cs.changesetId(), cs.mode(), cs.baseRevision(),
+                cs.headRevision(), cs.changedFiles().size(), cs.affectedSymbolIds().size(), shown, rejected,
+                coverage);
+        AnalysisEnvelope draft = AnalysisEnvelope.builder().analysisId(UuidV7.generate().toString()).repoId(repo)
+                .repoRevision(revision)
+                .status(unable || unreachable || !omitted.isEmpty() ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE)
+                .payload(payload).omitted(omitted).limitations(limitations).build();
+        int used = EnvelopeFitter.measure(draft, tokenizer);
+        AnalysisEnvelope result = AnalysisEnvelope.builder().analysisId(draft.analysisId()).repoId(repo)
+                .repoRevision(revision).status(draft.status()).payload(payload).tokensUsed(used)
+                .omitted(omitted).limitations(limitations).build();
+        persister.persist(new AnalysisResult(result.analysisId(), repo, revision, WORKFLOW, 0, used, omitted,
+                limitations, Instant.now().plus(ttl), persisted));
+        workflowLedger.record(WORKFLOW, repo, used, persisted.stream()
+                .filter(e -> e.category() == EvidenceCategory.CALLER).toList());
+        return result;
+    }
+
+    private RuleCoverage callersRule(String repo, ChangeSet cs, Optional<Base> base, Set<String> touched,
+                                     String revision, List<Evidence> evidence, List<Finding> out) {
+        List<Map.Entry<ChangedFile, SymbolChange>> relevant = changes(cs, s -> BREAKING.contains(s.symbolChange()));
+        if (relevant.isEmpty()) {
+            return new RuleCoverage(CALLERS_RULE, RuleCoverage.NOT_APPLICABLE, "no signature change, rename or removal",
+                    0);
+        }
+        if (base.isEmpty()) {
+            return unable(CALLERS_RULE, cs);
+        }
+        GraphReader graph = base.get().graph();
+        int found = 0;
+        for (Map.Entry<ChangedFile, SymbolChange> e : relevant) {
+            SymbolChange s = e.getValue();
+            List<String> ids = new ArrayList<>(List.of(s.beforeId()));
+            if (TYPES.contains(s.kind()) && e.getKey().oldPath() != null) {
+                graph.symbolIdsInFile(repo, e.getKey().oldPath()).stream()
+                        .filter(id -> id.startsWith(s.beforeId() + "#")).forEach(ids::add);
+            }
+            GraphReader.Incoming in = graph.incoming(ids);
+            Set<String> callers = new LinkedHashSet<>();
+            ids.forEach(id -> callers.addAll(in.callersOf(id)));
+            callers.removeAll(ids);
+            callers.removeAll(touched);
+            if (callers.isEmpty()) {
+                continue;
+            }
+            found++;
+            boolean removed = "removed".equals(s.symbolChange());
+            String path = removed ? e.getKey().oldPath() : e.getKey().newPath();
+            List<String> evidenceIds = new ArrayList<>();
+            evidenceIds.add(addHunk(evidence, repo, path, s, revision));
+            for (String caller : callers.stream().limit(MAX_CALLER_ROWS).toList()) {
+                String eid = "e" + (evidence.size() + 1);
+                evidence.add(new Evidence(eid, EvidenceCategory.CALLER, SymbolUri.fromId(caller), pathOf(repo, caller),
+                        0, 0, cs.baseRevision(), "dylext_ast", Freshness.VERIFIED,
+                        base.get().describe().apply(caller), 0, false));
+                evidenceIds.add(eid);
+            }
+            out.add(new Finding(null, CALLERS_RULE, "high", path, s.startLine(), s.endLine(), removed ? "old" : "new",
+                    removed ? s.beforeId() : s.afterId(),
+                    callers.size() + " caller(s) of " + s.name() + " not updated by this change (" + s.symbolChange()
+                            + ")", evidenceIds, null, 0.9));
+        }
+        return new RuleCoverage(CALLERS_RULE, RuleCoverage.APPLIED, null, found);
+    }
+
+    private RuleCoverage untestedRule(String repo, ChangeSet cs, Optional<Base> base, String revision,
+                                      List<Evidence> evidence, List<Finding> out) {
+        List<Map.Entry<ChangedFile, SymbolChange>> relevant = changes(cs, s -> CODE_CHANGES.contains(s.symbolChange())
+                && ("METHOD".equals(s.kind()) || "CONSTRUCTOR".equals(s.kind())));
+        relevant.removeIf(e -> isTest(e.getKey().newPath()));
+        if (relevant.isEmpty()) {
+            return new RuleCoverage(UNTESTED_RULE, RuleCoverage.NOT_APPLICABLE, "no changed method outside test code",
+                    0);
+        }
+        boolean testChanged = cs.changedFiles().stream()
+                .anyMatch(f -> isTest(f.newPath()) || f.newPath() == null && isTest(f.oldPath()));
+        if (testChanged) {
+            return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, "a test file changed with it", 0);
+        }
+        boolean needsBase = relevant.stream().anyMatch(e -> e.getValue().beforeId() != null);
+        if (needsBase && base.isEmpty()) {
+            return unable(UNTESTED_RULE, cs);
+        }
+        int found = 0;
+        for (Map.Entry<ChangedFile, SymbolChange> e : relevant) {
+            SymbolChange s = e.getValue();
+            if (s.beforeId() != null && !base.get().graph().incoming(List.of(s.beforeId())).testsFor(s.beforeId())
+                    .isEmpty()) {
+                continue;
+            }
+            found++;
+            boolean added = "added".equals(s.symbolChange());
+            String path = e.getKey().newPath();
+            out.add(new Finding(null, UNTESTED_RULE, added ? "low" : "medium", path, s.startLine(), s.endLine(), "new",
+                    s.afterId(), s.name() + " changed (" + s.symbolChange() + ") and no test references it",
+                    List.of(addHunk(evidence, repo, path, s, revision)), null, added ? 0.5 : 0.7));
+        }
+        return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED, null, found);
+    }
+
+    private static RuleCoverage unable(String rule, ChangeSet cs) {
+        return new RuleCoverage(rule, RuleCoverage.UNABLE,
+                "no call graph of base revision " + abbrev(cs.baseRevision()), 0);
+    }
+
+    private static List<Map.Entry<ChangedFile, SymbolChange>> changes(ChangeSet cs,
+                                                                      java.util.function.Predicate<SymbolChange> p) {
+        List<Map.Entry<ChangedFile, SymbolChange>> out = new ArrayList<>();
+        for (ChangedFile f : cs.changedFiles()) {
+            for (SymbolChange s : f.symbols()) {
+                if (p.test(s)) {
+                    out.add(Map.entry(f, s));
+                }
+            }
+        }
+        return out;
+    }
+
+    private Optional<Base> baseGraph(String repo, String baseRevision) {
+        if (baseRevision == null) {
+            return Optional.empty();
+        }
+        try {
+            Optional<Snapshot> snap = snapshots.findByIdentity(repo, baseRevision, null)
+                    .filter(s -> s.status() == Snapshot.Status.READY && snapshots.isComplete(s.snapshotId()));
+            if (snap.isPresent()) {
+                String id = snap.get().snapshotId();
+                return Optional.of(new Base(GraphReaders.snapshot(snapshots, id), symbolId -> snapshots
+                        .symbol(id, symbolId).map(ReviewChangeService::describe).orElse(symbolId)));
+            }
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+        EpochRef epoch = catalog.epochFor(repo);
+        if (epoch != null && baseRevision.equals(epoch.commit()) && digests.worktreeFingerprint(repo).isEmpty()) {
+            return Optional.of(new Base(GraphReaders.global(digests), this::describeLive));
+        }
+        return Optional.empty();
+    }
+
+    private static String describe(SnapshotSymbol s) {
+        return s.skeletonText() != null && !s.skeletonText().isBlank() ? s.skeletonText()
+                : Objects.toString(s.signature(), s.id());
+    }
+
+    private String describeLive(String symbolId) {
+        try {
+            Digest d = retrieve.evidenceDigests(List.of(symbolId)).get(symbolId);
+            return d == null ? symbolId : d.skeleton().text();
+        } catch (RuntimeException e) {
+            return symbolId;
+        }
+    }
+
+    private static String addHunkContent(String path, SymbolChange s) {
+        return path + " " + s.symbolChange() + " " + s.kind().toLowerCase() + " " + s.name() + " lines "
+                + s.startLine() + "-" + s.endLine();
+    }
+
+    private static String addHunk(List<Evidence> evidence, String repo, String path, SymbolChange s, String revision) {
+        String eid = "e" + (evidence.size() + 1);
+        String id = s.afterId() != null ? s.afterId() : s.beforeId();
+        evidence.add(new Evidence(eid, EvidenceCategory.DIFF_HUNK, SymbolUri.fromId(id), path,
+                s.startLine() == null ? 0 : s.startLine(), s.endLine() == null ? 0 : s.endLine(), revision,
+                "git_diff", Freshness.VERIFIED, addHunkContent(path, s), 0, false));
+        return eid;
+    }
+
+    private static Evidence diagnostic(String eid, String repo, Finding f, String revision) {
+        String path = f.path() != null ? f.path() : pathOf(repo, f.symbolId());
+        String subject = f.symbolId() != null ? f.symbolId() : Symbol.idOf(repo, path, "<module>");
+        return new Evidence(eid, EvidenceCategory.DIAGNOSTIC, SymbolUri.fromId(subject), path, f.startLine(),
+                f.endLine() == 0 ? f.startLine() : f.endLine(), revision, "submitted", Freshness.VERIFIED,
+                f.ruleId() + ": " + Objects.toString(f.message(), ""), 0, false);
+    }
+
+    /** Null when the finding concerns the diff; otherwise why it is rejected. */
+    private static String rejection(Finding f, ChangeSet cs, Set<String> touched) {
+        if (f.symbolId() != null && touched.contains(f.symbolId())) {
+            return null;
+        }
+        if (f.path() == null || f.path().isBlank() || f.startLine() <= 0) {
+            return "no_location";
+        }
+        boolean old = "old".equals(f.side());
+        int end = Math.max(f.endLine(), f.startLine());
+        for (ChangedFile file : cs.changedFiles()) {
+            if (!f.path().equals(old ? file.oldPath() : file.newPath())) {
+                continue;
+            }
+            for (var h : file.hunks()) {
+                int start = old ? h.oldStart() : h.newStart();
+                int count = old ? h.oldCount() : h.newCount();
+                if (count > 0 && f.startLine() <= start + count - 1 && end >= start) {
+                    return null;
+                }
+            }
+        }
+        return "off_diff";
+    }
+
+    private static List<Finding> dedup(List<Finding> in) {
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : in) {
+            int match = -1;
+            for (int i = 0; i < out.size(); i++) {
+                Finding o = out.get(i);
+                if (o.ruleId().equals(f.ruleId()) && Objects.equals(o.path(), f.path())
+                        && Objects.equals(side(o), side(f)) && Objects.equals(o.symbolId(), f.symbolId())
+                        && f.startLine() <= Math.max(o.endLine(), o.startLine())
+                        && Math.max(f.endLine(), f.startLine()) >= o.startLine()) {
+                    match = i;
+                    break;
+                }
+            }
+            if (match < 0) {
+                out.add(normalized(f));
+                continue;
+            }
+            Finding o = out.get(match);
+            Set<String> ev = new LinkedHashSet<>(o.evidenceIds());
+            ev.addAll(f.evidenceIds());
+            Finding keep = severityRank(normalized(f).severity()) < severityRank(o.severity()) ? normalized(f) : o;
+            out.set(match, keep.with(null, null, List.copyOf(ev)));
+        }
+        return out;
+    }
+
+    private static Finding normalized(Finding f) {
+        String severity = f.severity() == null ? "medium" : f.severity().toLowerCase();
+        if (!SEVERITIES.contains(severity)) {
+            throw new IllegalArgumentException("severity must be one of " + SEVERITIES + ", was: " + f.severity());
+        }
+        return new Finding(null, f.ruleId(), severity, f.path(), f.startLine(), Math.max(f.endLine(), f.startLine()),
+                side(f), f.symbolId(), f.message(), f.evidenceIds(), null, f.confidence() > 0 ? f.confidence() : 0.5);
+    }
+
+    private static String side(Finding f) {
+        return "old".equals(f.side()) ? "old" : "new";
+    }
+
+    private static int severityRank(String s) {
+        int i = SEVERITIES.indexOf(s);
+        return i < 0 ? SEVERITIES.size() : i;
+    }
+
+    private static boolean isTest(String path) {
+        return path != null && path.toLowerCase().contains("test");
+    }
+
+    private static String pathOf(String repo, String symbolId) {
+        int from = repo.length() + 1;
+        int to = symbolId.indexOf(':', from);
+        return to < 0 ? symbolId : symbolId.substring(from, to);
+    }
+
+    private static String abbrev(String sha) {
+        return sha == null ? "(none)" : sha.substring(0, Math.min(8, sha.length()));
+    }
+}

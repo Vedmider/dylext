@@ -2069,6 +2069,28 @@ def cs01(ctx, c):
     c.expect(not bad.ok and bad.code == -32602, "bad commit not rejected as invalid params: %s" % show(bad))
 
 
+@case("RV01", "review_change flags an un-updated caller of a signature change and validates findings (S4.2)", "H",
+      "callers_not_updated is verified_on_diff with the caller as evidence; an off-diff finding is rejected")
+def rv01(ctx, c):
+    name, r = _callers_repo(ctx, "rv01", 1)
+    r.write("Target.java", "package p;\npublic class Target { public void hot(int x){} }\n")
+    got = ctx.m.call("review_change", {"repo": name, "findings": [
+        {"ruleId": "lint.on", "path": "Target.java", "startLine": 2},
+        {"ruleId": "lint.off", "path": "Caller1.java", "startLine": 1}]})
+    c.expect(got.ok, "call failed: %s" % show(got))
+    p = got.data.get("payload", {}) if got.ok else {}
+    found = {f["ruleId"]: f for f in p.get("findings", [])}
+    f = found.get("dylext.callers_not_updated")
+    c.expect(f is not None and f.get("validationStatus") == "verified_on_diff", "no verified callers finding: %s" % p)
+    if f:
+        ev = ctx.m.call("get_evidence", {"analysisId": got.data.get("analysisId"), "evidenceIds": f["evidenceIds"]})
+        rows = ev.data.get("payload", {}).get("evidence", []) if ev.ok else []
+        c.expect(any(e.get("category") == "caller" and "Caller1" in e.get("subjectUri", "") for e in rows),
+                 "caller evidence missing: %s" % show(ev))
+    c.expect("lint.on" in found, "on-diff submitted finding not verified: %s" % p.get("findings"))
+    c.expect([x["ruleId"] for x in p.get("rejected", [])] == ["lint.off"], "rejections: %s" % p.get("rejected"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

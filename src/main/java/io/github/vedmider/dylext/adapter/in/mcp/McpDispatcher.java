@@ -42,6 +42,7 @@ public class McpDispatcher {
     private final io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol;
     private final io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics;
     private final io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet;
+    private final io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase reviewChange;
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -74,7 +75,8 @@ public class McpDispatcher {
                          io.github.vedmider.dylext.application.RequestResolver resolver,
                          io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol,
                          io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics,
-                         io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet) {
+                         io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet,
+                         io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase reviewChange) {
         this.index = index;
         this.retrieve = retrieve;
         this.impact = impact;
@@ -95,6 +97,7 @@ public class McpDispatcher {
         this.explainSymbol = explainSymbol;
         this.analysisMetrics = analysisMetrics;
         this.changeSet = changeSet;
+        this.reviewChange = reviewChange;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
@@ -199,6 +202,14 @@ public class McpDispatcher {
                 + "symbols with symbolChange added|removed|signature_changed|body_changed|moved|renamed and "
                 + "before/after ids. mode: working_tree (default, vs HEAD) | commit (vs its first parent; commit "
                 + "defaults to HEAD). Binary/unparsed files are listed with unmapped.", "repo"));
+        tools.add(tool("review_change",
+                "Post-edit review of the working tree (default) or a commit: built-in rules "
+                + "dylext.callers_not_updated (signature change/rename/removal with callers at base the change does "
+                + "not touch) and dylext.untested_change, plus optional findings[]{ruleId,severity,path,startLine,"
+                + "endLine,side(new|old),message,symbolId} you submit. Every finding is validated against the diff: "
+                + "only verified_on_diff ones are returned, the rest listed under rejected (off_diff|no_location). "
+                + "ruleCoverage says applied|not_applicable|unable_to_evaluate per rule. Evidence via get_evidence. "
+                + "Give repo OR workspacePath; mode, commit, limit as change_set (limit = findings shown)."));
         tools.add(tool("index", "Index a repo's Java source into static context.", "repo", "root"));
         tools.add(tool("sync", "Refresh a repo's index.", "repo", "root"));
         tools.add(tool("verify_claims",
@@ -318,6 +329,9 @@ public class McpDispatcher {
                     args.path("path").asText(null));
             case "change_set" -> changeSet.build(req(args, "repo"), args.path("mode").asText(null),
                     args.path("commit").asText(null));
+            case "review_change" -> reviewChange.review(resolver.resolveRepo(args.path("repo").asText(null),
+                            args.path("workspacePath").asText(null)), args.path("mode").asText(null),
+                    args.path("commit").asText(null), parseFindings(args), args.path("limit").asInt(0));
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
@@ -355,6 +369,24 @@ public class McpDispatcher {
             case "analysis_metrics" -> analysisMetrics.summary();
             default -> throw new IllegalArgumentException("unknown tool: " + name);
         };
+    }
+
+    private static java.util.List<io.github.vedmider.dylext.domain.analysis.Finding> parseFindings(JsonNode args) {
+        JsonNode arr = args.path("findings");
+        if (arr.isMissingNode() || arr.isNull()) {
+            return java.util.List.of();
+        }
+        if (!arr.isArray()) {
+            throw new IllegalArgumentException("findings must be an array");
+        }
+        java.util.List<io.github.vedmider.dylext.domain.analysis.Finding> out = new java.util.ArrayList<>();
+        for (JsonNode f : arr) {
+            out.add(new io.github.vedmider.dylext.domain.analysis.Finding(null, f.path("ruleId").asText(null),
+                    f.path("severity").asText(null), f.path("path").asText(null), f.path("startLine").asInt(0),
+                    f.path("endLine").asInt(0), f.path("side").asText(null), f.path("symbolId").asText(null),
+                    f.path("message").asText(null), null, null, f.path("confidence").asDouble(0)));
+        }
+        return out;
     }
 
     private JsonNode readTree(String jsonText) {

@@ -156,7 +156,7 @@ Sources: plan section 7, `agents/tester/FINDINGS.md` "open" notes, `agents/teste
 
 Plan steps not done (in planned order)
 - [DONE in Iteration 28: S2.8; DONE in Iteration 29: S2.10; DONE in Iteration 30: S2.11 - T2 complete] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
-- [IN PROGRESS in Iteration 49: S4.1 ChangeSet builder done (`change_set` tool)] [DONE in Iteration 46: T3 (S3.1-S3.3)] [STILL OPEN: T4] T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
+- [IN PROGRESS in Iteration 50: S4.2 review_change done] [IN PROGRESS in Iteration 49: S4.1 ChangeSet builder done (`change_set` tool)] [DONE in Iteration 46: T3 (S3.1-S3.3)] [STILL OPEN: T4] T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
 
 Re-measurements owed after T2 (numbers in section 2 predate the snapshot work)
 - [CORRECTED in Iteration 47: the interface-truth bench WAS re-run in Iterations 41/42 (sufficiency 0.60 -> 0.80 after S2.13)] [DONE in Iterations 37-40: golden 1.00, latency script, bench class truth, snapshot mutation sweep 14/16 -> 2 survivors killed; interface-truth bench NOT re-run] - golden set (`e2e/golden.py`), latency p95 of the 3 workflow tools (also with `snapshots.read=on` and the overlay), benchmark (`e2e/bench.py` both truths), mutation sweep (`e2e/mutate.py`) over the NEW snapshot classes (`SnapshotRecorder`, `SnapshotResolver`, `SnapshotParityCheck`, `PgSnapshotStore`, `SyncService` overlay) - none of those are in the mutation target list yet.
@@ -549,4 +549,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Live: `change_set` on dylext commit 555f84a = 22 files (git --stat: 22), 57 affected symbols, 1.4 s.
 - Verification: full verify 417 unit + 187 IT; e2e strict PASS=109 + known GAP O18. SQLite IT not re-run (no store change).
 - Limits (OPEN): `snapshot_id` null; a container type is `body_changed` whenever one of its own lines changes (its text includes members); renamed detection needs identical text apart from the name; no persistence yet (S4.2).
+
+### Iteration 50 - S4.2 review_change
+- Spec `specs/S4.2-review-change.md`. `ReviewChangeService`: builds the ChangeSet once; base graph = READY complete snapshot of (repo, base, clean) or the clean live index at base; built-in rules `dylext.callers_not_updated` (high; signature change/rename/removal with callers at base not touched by the change, types roll up members) and `dylext.untested_change` (medium/low; no test reference at base and no test file in the change); submitted `findings[]` and built-ins all validated against hunks (side new/old) or structurally by affected symbol id; `rejected` (off_diff | no_location); dedup; rule coverage audit (applied | not_applicable | unable_to_evaluate); persisted evidence (`diff_hunk`, `caller`, `diagnostic`) drillable with get_evidence; one ledger row. New EvidenceCategory `diff_hunk`. MCP `review_change`.
+- Tests: `ReviewChangeFromSpecIT` (5, red first via a throwing stub; green on Postgres and SQLite), `McpDispatcherTest.reviewChangeIsAdvertisedAndPassesSubmittedFindings`, e2e RV01.
+- Live (dylext): commit 555f84a -> complete, callers rule not_applicable (no signature changes, matches change_set), untested applied (tests changed with it), 204 tokens; commit 8367fd6 -> partial, callers rule unable_to_evaluate (no snapshot of base 555f84a).
+- Verification: full verify 418 unit + 192 IT; e2e strict PASS=110 + known GAP O18.
+- OPEN (new): commit-mode review of an older commit is usually `unable_to_evaluate` because snapshots exist only for synced commits and are pruned; no name-based fallback for un-updated callers. Review workflow is not recorded in `analysis_metrics`. A test file anywhere in the change satisfies `untested_change` (coarse). Callers via interface (`via_interface`) are not considered.
 

@@ -12,7 +12,8 @@ public enum EvidenceCategory {
     RUNTIME_COVERAGE("runtime_coverage"),
     RULE("rule"),
     DOC("doc"),
-    DIAGNOSTIC("diagnostic");
+    DIAGNOSTIC("diagnostic"),
+    DIFF_HUNK("diff_hunk");
 
     private final String wire;
 

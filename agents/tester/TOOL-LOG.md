@@ -39,3 +39,4 @@ FALLBACK | find which store methods delete symbols/edges | search_symbols (delet
 FALLBACK | read source before editing (McpDispatcher, services, gateway McpAggregator, sestacon controller/store) | dx outline/expand tried first only for grounding at the start of each step | I then used read_file/sed -n on the same files for exact edit context: a process slip against the hard rule (edits need exact text, but outline+expand would have been cheaper) | built-in read_file / bash sed scoped to the file
 VERIFY | benchmark ground truth | analyze_impact/explain_symbol (app arm) | n/a | scoped bash grep -rnw per task as the stock arm and as truth (e2e/bench.py)
 VERIFY | change_set commit 555f84a file/symbol mapping | change_set | n/a (ground-truth check) | git show --stat + scoped diff grep
+VERIFY | review_change on dylext commits 555f84a/8367fd6 | review_change | n/a (ground truth: change_set counts, snapshot presence) | none beyond dx
