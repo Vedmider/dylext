@@ -11,7 +11,7 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `b27e8f6` | 26 commits since `293e3af`, 127 files, +8376/-13 |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `ae5d75a` | 28 commits since `293e3af`, 127 files, +8376/-13 |
 | dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `a80e665` | 1 code commit (+ a merge of the plan docs), 3 files, +432/-3 |
 | sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `ec815bc` | 1 commit, 8 files, +144 |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
@@ -42,10 +42,10 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 358 unit + 165 IT green (iteration 33).
-- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=106 (iteration 23; my cases WF01-WF16, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 368 unit + 170 IT green (iteration 34).
+- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
-- benchmark (S0.4b, iteration 33: 20 tasks/3 repos; zone tokens 54.8% calls 85.6% PASS, sufficiency 0.60 FAIL, full overhead 0.29 FAIL, compact cost ratio 0.163 PASS; iteration 32 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
+- benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
@@ -91,7 +91,7 @@ Decisions / measurement
 - [RESOLVED in Iteration 32 as a decision (S0.4b stratified gate); RESULT: gate FAILS on sufficiency 0.40 because of F-038] OPEN token gate S0.4 undecided: `class` truth +15.9% (CI -32.9..54.1, FAIL), `interface` truth +57.8% (PASS); emulated arms, no real-agent runs [3].
 - [RESOLVED in Iteration 32 as a decision (per-verbosity); RESULT: compact cost ratio 0.147 PASS, full 0.924 FAIL = F-039] OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
 - [CORRECTED in Iteration 33: root cause was stale unbound edges, not receiver handling; healed at startup; plus F-040 fixed] OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
-- OPEN F-041 (M): recall vs type references; graph has only CALLS edges, DTO/model classes reached via hot getters score low; sufficiency 0.60 [33].
+- [FIXED in Iteration 34: S2.12 REFERENCES_TYPE edges; sufficiency 0.85, gate PASS] OPEN F-041 (M): recall vs type references; graph has only CALLS edges, DTO/model classes reached via hot getters score low; sufficiency 0.60 [33].
 - [PARTLY FIXED in Iteration 33: lean full rows, 0.924 -> 0.29; still above 0.20] OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
 - OPEN merge/PR strategy for 3 repos (sestacon change is on `feat/get-document`) [baseline].
 - WATCH mutation score 40/40 is for ONE seeded 40-mutant sample and a few operator kinds, unit tests only [12].
@@ -112,7 +112,10 @@ Identity / API
 - [FIXED in Iteration 27: versioned output contract; `contractVersion: 2` makes every engine tool emit stored URIs; default 1 stays legacy] ACCEPTED engine tools still emit legacy ids; plan criterion "canonical ids everywhere" not met for engine outputs [23].
 - OPEN 62% of live edges are `resolved_concrete/potential` from ambiguous overload fan-out; it will dominate certainty statistics (resolver fan-out, F-024 family) [28].
 - OPEN `unresolved_external` uses a simple-name type match; a repo type named like an external one hides it [28].
-- ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
+- [PARTLY CORRECTED in Iteration 34: Java now also emits REFERENCES_TYPE] ACCEPTED only `CALLS` edges exist; IMPLEMENTS/EXTENDS/IMPORTS/TESTS/... are not emitted by any extractor [28].
+- OPEN type references: Java only (sidecars emit none); a type's certainty becomes `potential_impact` once used as a field/param type; fields appear as `caller` rows (no `type_ref` category); same-named types with on-demand imports stay unbound [34].
+- OPEN F-045 (L): ~330 Hikari WARNs per `mvn verify` from cached test contexts polling stopped containers; plan: singleton container [34].
+- WATCH bench Dylext arm retries an ambiguous name once (2 calls, error tokens not counted) [34].
 - OPEN deferred-reopen drain runs `resolvePendingEdges(repo)`, which scans ALL unbound edges of the repo (pre-existing cost; seconds on rw-sec-certm) [29].
 - OPEN a queued hot name blocks snapshot publication up to 2 min; pending is per NAME, so unrelated same-named symbols read `index_partial` meanwhile [29].
 - OPEN partial answers during a cold index usually carry no callers (edges resolve at the end of the walk); an intermediate resolve for the prioritized name is not built [30].
@@ -416,3 +419,14 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - F-039 (partly fixed): full rows are now `FullEvidenceRow` {id, cat, uri, lines, content} + revision/provider/freshness only when they differ from the envelope; drill-down (`get_evidence`) and `fullEvidence()` still return the persisted record. Test `LeanFullRowFromSpecTest`. S1.11 "compact >= 50% smaller than full" and e2e WF09 CORRECTED in place to "compact smaller than full"; WF01/WF14 harness reads `uri`/`id` of lean rows.
 - Re-measured S0.4b (class truth, 20 tasks/3 repos): zone tokens 54.8% (CI 42.5..66.2), calls 85.6% -> PASS; sufficiency 0.40 -> 0.60 (still FAIL); full overhead 0.924 -> 0.29 (still FAIL vs 0.20); compact cost ratio 0.163 -> PASS; gate overall FAIL. Remaining low-recall tasks are classes used as TYPES (DTO/model) whose methods are reached via hot getters: new F-041 (needs REFERENCES_TYPE edges).
 - Re-verified: `mvn verify` 358 unit + 165 IT; e2e strict PASS=105 + GAP O18 (162 files/s; the known WATCH noise).
+
+### Iteration 34 - F-041 fixed via S2.12 REFERENCES_TYPE edges; F-042..F-045 (dylext ae5d75a)
+- S2.12 (`specs/S2.12-references-type-edges.md`): the Java extractor emits type references (`^<package|*>.<Name>` call targets) from methods, constructors and FIELDS; stored as `REFERENCES_TYPE` edges (`kind=references_type`), bound only to CLASS/INTERFACE/ENUM/RECORD by import/own package (unique match or left unbound; never fanned out), `potential`/0.6; unbound = `unresolved_external`. Call resolution ignores them; `calleesOf` excludes them. IndexGeneration 7 -> 8 (every repo is rebuilt on its next read: rw-sec-certm took 345 s, which timed out the first gateway call).
+- Consequence a reviewer should judge: `analyze_impact` on any type that is used as a field/param type now reports `potential_impact` (was usually `confirmed`), and fields appear as "caller" rows (cat `caller`, e.g. `DeferredReopenWorker#cache`). There is no separate `type_ref` category.
+- Bench (class truth, 20 tasks/3 repos): sufficiency 0.60 -> 0.85 PASS, mean recall 0.92; zone tokens 54.8% -> 47.5% (CI 36.5..58.0) and calls 84.8% PASS; outside zone tokens -37.5%; GATE OVERALL PASS (first time). Full overhead 0.29 (FAIL vs 0.20), compact cost ratio 0.149 PASS. Still low: CipherSuitesProvider 0.33, EvalHarness 0.75, JobQueue 0.79.
+- BENCH CHANGE (scrutinize): the task set now hits an ambiguous name (rw-sec-certm HttpRequestSender: two classes, after the full rebuild the `test/` tree is indexed too, which it apparently was not in Iteration 32/33). The Dylext arm now retries once with the `src/` class id from the error and counts 2 calls; the error's tokens are not counted.
+- F-042 (M, FIXED) found by that retry: the ambiguity list showed 4 constructors + 1 class (the wanted class missing), and a listed id passed back as `symbol` failed "no symbol named". Types are listed first now; `symbol` that starts with `<repo>:`/`repo://` is taken as the id. S1.0b amended.
+- F-043 (L, FIXED), user report "I see failures in logs": two syncs sharing one BUILDING snapshot both published it; the second WARNed "is READY, not BUILDING" twice. Publish now skips non-BUILDING snapshots; delayed pending-retries no longer run after executor shutdown.
+- F-044 (L, FIXED): DeferredReopenWorker WARNed on every 2 s poll during a DB outage (165 lines per verify); now one WARN, DEBUG while failing, one INFO on recovery.
+- F-045 (L, OPEN): ~330 Hikari "Failed to validate connection" WARNs per verify come from cached test contexts whose per-class Postgres containers were stopped. Test-only; `spring.test.context.cache.maxSize=1` made the IT phase 4 -> 20 min without removing the noise and was reverted. Plan: singleton shared container. Remaining WARNs in the log are intentional fault-injection tests (`snap db`, `capture`, `symbols`, parity mismatch).
+- Re-verified: `mvn verify` 368 unit + 170 IT green; e2e strict PASS=107 (+WF17 type-only blast radius, +WF18 ambiguity retry) + GAP O18 (75-84 files/s in the full suite, 127-130 isolated; WATCH: type-ref extraction/resolution adds some cost, not isolated).
