@@ -1,0 +1,38 @@
+package io.github.vedmider.dylext.domain.model;
+
+import io.github.vedmider.dylext.domain.port.out.VcsClient.Hunk;
+
+import java.util.List;
+
+/** A change mapped to symbols once, so review, impact and rule checks see identical spans (S4.1). */
+public record ChangeSet(
+        String changesetId,
+        String repo,
+        String mode,
+        String baseRevision,
+        String headRevision,
+        boolean isDirty,
+        List<ChangedFile> changedFiles,
+        List<String> affectedSymbolIds) {
+
+    public static final String COMMIT = "commit";
+    public static final String WORKING_TREE = "working_tree";
+
+    public ChangeSet {
+        changedFiles = List.copyOf(changedFiles);
+        affectedSymbolIds = List.copyOf(affectedSymbolIds);
+    }
+
+    /** {@code unmapped} is null when the file was parsed, else binary | unsupported | parser_unreachable. */
+    public record ChangedFile(String changeType, String oldPath, String newPath, List<Hunk> hunks,
+                              List<SymbolChange> symbols, String unmapped) {
+        public ChangedFile {
+            hunks = List.copyOf(hunks);
+            symbols = List.copyOf(symbols);
+        }
+    }
+
+    public record SymbolChange(String symbolChange, String kind, String name, String beforeId, String afterId,
+                               Integer startLine, Integer endLine) {
+    }
+}

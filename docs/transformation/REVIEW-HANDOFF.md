@@ -156,7 +156,7 @@ Sources: plan section 7, `agents/tester/FINDINGS.md` "open" notes, `agents/teste
 
 Plan steps not done (in planned order)
 - [DONE in Iteration 28: S2.8; DONE in Iteration 29: S2.10; DONE in Iteration 30: S2.11 - T2 complete] S2.8 4-dimension relationship schema + 3-value projection; S2.10 hot-name edge-reopen bound; S2.11 partial-ready cold start (also answers the async BUILDING-window question from 5b).
-- [DONE in Iteration 46: T3 (S3.1-S3.3)] [STILL OPEN: T4] T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
+- [IN PROGRESS in Iteration 49: S4.1 ChangeSet builder done (`change_set` tool)] [DONE in Iteration 46: T3 (S3.1-S3.3)] [STILL OPEN: T4] T3 (SQLite local-first: S3.1-S3.3) and T4 (review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway: S4.1-S4.11).
 
 Re-measurements owed after T2 (numbers in section 2 predate the snapshot work)
 - [CORRECTED in Iteration 47: the interface-truth bench WAS re-run in Iterations 41/42 (sufficiency 0.60 -> 0.80 after S2.13)] [DONE in Iterations 37-40: golden 1.00, latency script, bench class truth, snapshot mutation sweep 14/16 -> 2 survivors killed; interface-truth bench NOT re-run] - golden set (`e2e/golden.py`), latency p95 of the 3 workflow tools (also with `snapshots.read=on` and the overlay), benchmark (`e2e/bench.py` both truths), mutation sweep (`e2e/mutate.py`) over the NEW snapshot classes (`SnapshotRecorder`, `SnapshotResolver`, `SnapshotParityCheck`, `PgSnapshotStore`, `SyncService` overlay) - none of those are in the mutation target list yet.
@@ -542,4 +542,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Committed F-050 (S1.20 bounded freshness wait + `staleness_unverified`, closes PT-05), F-051 (name-scoped reopen drain), F-052 (S1.19 `parser_unreachable` limitation, migrations Postgres V27 / SQLite V2) and e2e WF19.
 - Verification: `WorkflowLimitationsFromSpecTest` 2 green (first run); full Postgres verify 402 unit + 187 IT; SQLite IT 187 + 1 skip; e2e strict PASS=108, GAP=1 (O18 throughput, baseline WATCH); latency p95 analyze 145 ms, explain 100 ms, prepare 40 ms; golden 1.00.
 - Not re-run: bench (no change to blast-radius content). Gaps: F-050's 60 s case was not reproduced live; the bound is tested with unit fault injection only.
+
+### Iteration 49 - S4.1 ChangeSet builder (T4 started)
+- Spec `specs/S4.1-changeset-builder.md`. `VcsClient.diff/readFile/resolve/firstParent` (JGit, rename detection, 1-based hunks, binary flag, working tree without ignored files); `ChangeSetService` parses old and new texts with the language extractor (index-independent), maps each changed line to the innermost symbol, pairs sides by symbolPath then by an overload-free name, classifies added/removed/signature_changed/body_changed/moved/renamed; binary/unsupported/parser_unreachable files are `unmapped`; deterministic `changesetId`. New MCP tool `change_set` (not cached).
+- Tests: `GitDiffFromSpecTest` (7), `ChangeSetFromSpecTest` (7), `McpDispatcherTest.changeSetIsAdvertisedAndRoutesModeAndCommitUncached`, e2e CS01. The first 13 FromSpec tests were written before the code but passed on the first run (never seen red except by compilation); a seeded mutation (signature_changed -> body_changed) was caught. F-053 (pairing defect found by CS01) was red first.
+- Live: `change_set` on dylext commit 555f84a = 22 files (git --stat: 22), 57 affected symbols, 1.4 s.
+- Verification: full verify 417 unit + 187 IT; e2e strict PASS=109 + known GAP O18. SQLite IT not re-run (no store change).
+- Limits (OPEN): `snapshot_id` null; a container type is `body_changed` whenever one of its own lines changes (its text includes members); renamed detection needs identical text apart from the name; no persistence yet (S4.2).
 

@@ -41,6 +41,7 @@ public class McpDispatcher {
     private final io.github.vedmider.dylext.application.RequestResolver resolver;
     private final io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol;
     private final io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics;
+    private final io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet;
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -72,7 +73,8 @@ public class McpDispatcher {
                          io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact,
                          io.github.vedmider.dylext.application.RequestResolver resolver,
                          io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol,
-                         io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics) {
+                         io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics,
+                         io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet) {
         this.index = index;
         this.retrieve = retrieve;
         this.impact = impact;
@@ -92,6 +94,7 @@ public class McpDispatcher {
         this.resolver = resolver;
         this.explainSymbol = explainSymbol;
         this.analysisMetrics = analysisMetrics;
+        this.changeSet = changeSet;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
@@ -191,6 +194,11 @@ public class McpDispatcher {
                 + "(after signal ranking) and sets truncated + totalCallers for large blast radii.", "symbolId"));
         tools.add(tool("recent_changes", "Recent commits (optionally path-filtered).", "repo"));
         tools.add(tool("working_changes", "Your UNCOMMITTED changes vs HEAD. Use when actively editing.", "repo"));
+        tools.add(tool("change_set",
+                "What changed and which symbols it touches: diff hunks (old/new line ranges) per file mapped to "
+                + "symbols with symbolChange added|removed|signature_changed|body_changed|moved|renamed and "
+                + "before/after ids. mode: working_tree (default, vs HEAD) | commit (vs its first parent; commit "
+                + "defaults to HEAD). Binary/unparsed files are listed with unmapped.", "repo"));
         tools.add(tool("index", "Index a repo's Java source into static context.", "repo", "root"));
         tools.add(tool("sync", "Refresh a repo's index.", "repo", "root"));
         tools.add(tool("verify_claims",
@@ -308,6 +316,8 @@ public class McpDispatcher {
                     args.path("path").asText(null), clampLimit(args, 10));
             case "working_changes" -> dynamic.workingChanges(req(args, "repo"),
                     args.path("path").asText(null));
+            case "change_set" -> changeSet.build(req(args, "repo"), args.path("mode").asText(null),
+                    args.path("commit").asText(null));
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));

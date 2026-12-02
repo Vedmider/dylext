@@ -1,0 +1,10 @@
+package io.github.vedmider.dylext.domain.port.in;
+
+import io.github.vedmider.dylext.domain.model.ChangeSet;
+
+/** Builds the normalized ChangeSet of a commit or of the working tree (S4.1). */
+public interface ChangeSetUseCase {
+
+    /** {@code mode} commit | working_tree (null = working_tree); {@code commit} defaults to HEAD. */
+    ChangeSet build(String repo, String mode, String commit);
+}

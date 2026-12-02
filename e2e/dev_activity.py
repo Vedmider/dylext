@@ -2050,6 +2050,25 @@ def wf19(ctx, c):
     c.expect(not any("Dirty" in x for x in callers), "reverted edit still visible: %s" % callers)
 
 
+@case("CS01", "change_set maps a dirty edit and a commit to the touched symbols (S4.1)", "H",
+      "a body edit is body_changed on the method only; the commit view lists the added caller")
+def cs01(ctx, c):
+    name, r = _callers_repo(ctx, "cs01", 1)
+    r.write("Target.java", "package p;\npublic class Target {\n  public void hot(){\n    int x = 1;\n  }\n}\n")
+    got = ctx.m.call("change_set", {"repo": name})
+    syms = [s for f in got.data.get("changedFiles", []) for s in f.get("symbols", [])] if got.ok else []
+    c.expect(got.ok and got.data.get("isDirty") is True, "working tree not dirty: %s" % show(got))
+    pairs = sorted((s["name"], s["symbolChange"]) for s in syms)
+    c.expect(pairs == [("Target", "body_changed"), ("hot", "body_changed")], "unexpected mapping: %s" % syms)
+    r.write("Caller2.java", "package p;\npublic class Caller2 { public void c(){ new Target().hot(); } }\n")
+    r.commit("add caller")
+    got = ctx.m.call("change_set", {"repo": name, "mode": "commit"})
+    ids = got.data.get("affectedSymbolIds", []) if got.ok else []
+    c.expect(any("Caller2.java" in i for i in ids), "commit view misses Caller2: %s" % ids)
+    bad = ctx.m.call("change_set", {"repo": name, "mode": "commit", "commit": "deadbeef"})
+    c.expect(not bad.ok and bad.code == -32602, "bad commit not rejected as invalid params: %s" % show(bad))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

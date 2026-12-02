@@ -4,6 +4,10 @@ import io.github.vedmider.dylext.domain.port.out.VcsClient;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
+import org.eclipse.jgit.diff.Edit;
+import org.eclipse.jgit.patch.FileHeader;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.AbstractTreeIterator;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
@@ -304,6 +308,136 @@ public class JGitClient implements VcsClient {
             return Optional.of(out);
         } catch (Exception e) {
             throw new UncheckedIOException(new IOException("git ls on " + root, e));
+        }
+    }
+
+    @Override
+    public List<FileDiff> diff(String root, String base, String head) {
+        try (Located l = locate(root)) {
+            if (l == null) {
+                return List.of();
+            }
+            Repository repo = l.repo();
+            try (var reader = repo.newObjectReader();
+                 DiffFormatter fmt = new DiffFormatter(new ByteArrayOutputStream())) {
+                fmt.setRepository(repo);
+                fmt.setDetectRenames(true);
+                AbstractTreeIterator newSide;
+                if (head == null) {
+                    fmt.setPathFilter(AndTreeFilter.create(l.scope(), new NotIgnoredFilter(1)));
+                    newSide = new FileTreeIterator(repo);
+                } else {
+                    fmt.setPathFilter(l.scope());
+                    newSide = treeOf(repo, reader, head);
+                }
+                AbstractTreeIterator oldSide = base == null ? new EmptyTreeIterator() : treeOf(repo, reader, base);
+                List<FileDiff> out = new ArrayList<>();
+                for (DiffEntry e : fmt.scan(oldSide, newSide)) {
+                    String oldPath = e.getChangeType() == DiffEntry.ChangeType.ADD ? null : l.rel(e.getOldPath());
+                    String newPath = e.getChangeType() == DiffEntry.ChangeType.DELETE ? null : l.rel(e.getNewPath());
+                    if (oldPath == null && newPath == null) {
+                        continue;
+                    }
+                    FileHeader fh = fmt.toFileHeader(e);
+                    boolean binary = fh.getPatchType() == FileHeader.PatchType.BINARY;
+                    List<Hunk> hunks = new ArrayList<>();
+                    if (!binary) {
+                        for (Edit ed : fh.toEditList()) {
+                            int oc = ed.getEndA() - ed.getBeginA();
+                            int nc = ed.getEndB() - ed.getBeginB();
+                            hunks.add(new Hunk(ed.getBeginA() + (oc == 0 ? 0 : 1), oc,
+                                    ed.getBeginB() + (nc == 0 ? 0 : 1), nc));
+                        }
+                    }
+                    out.add(new FileDiff(changeTypeOf(e.getChangeType()), oldPath, newPath, binary, hunks));
+                }
+                return out;
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new UncheckedIOException(new IOException("git diff " + base + ".." + head + " on " + root, e));
+        }
+    }
+
+    private static AbstractTreeIterator treeOf(Repository repo, org.eclipse.jgit.lib.ObjectReader reader, String rev)
+            throws IOException {
+        ObjectId tree = repo.resolve(rev + "^{tree}");
+        if (tree == null) {
+            throw new IllegalArgumentException("revision does not resolve: " + rev);
+        }
+        CanonicalTreeParser p = new CanonicalTreeParser();
+        p.reset(reader, tree);
+        return p;
+    }
+
+    private static String changeTypeOf(DiffEntry.ChangeType t) {
+        return switch (t) {
+            case ADD -> "added";
+            case MODIFY -> "modified";
+            case DELETE -> "deleted";
+            case RENAME -> "renamed";
+            case COPY -> "copied";
+        };
+    }
+
+    @Override
+    public String readFile(String root, String revision, String path) {
+        if (path == null) {
+            return null;
+        }
+        try (Located l = locate(root)) {
+            if (l == null) {
+                return null;
+            }
+            if (revision == null) {
+                Path p = Path.of(root).resolve(path);
+                return java.nio.file.Files.isRegularFile(p)
+                        ? new String(java.nio.file.Files.readAllBytes(p), StandardCharsets.UTF_8) : null;
+            }
+            Repository repo = l.repo();
+            ObjectId commitTree = repo.resolve(revision + "^{tree}");
+            if (commitTree == null) {
+                return null;
+            }
+            try (TreeWalk tw = TreeWalk.forPath(repo, l.prefix() + path, commitTree)) {
+                return tw == null ? null
+                        : new String(repo.open(tw.getObjectId(0)).getBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            throw new UncheckedIOException(new IOException("git show " + revision + ":" + path + " on " + root, e));
+        }
+    }
+
+    @Override
+    public String resolve(String root, String revision) {
+        try (Located l = locate(root)) {
+            if (l == null || revision == null) {
+                return null;
+            }
+            ObjectId id = l.repo().resolve(revision + "^{commit}");
+            return id == null ? null : id.getName();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    public String firstParent(String root, String commit) {
+        try (Located l = locate(root); RevWalk rw = l == null ? null : new RevWalk(l.repo())) {
+            if (l == null) {
+                return null;
+            }
+            ObjectId id = l.repo().resolve(commit + "^{commit}");
+            if (id == null) {
+                throw new IllegalArgumentException("revision does not resolve: " + commit);
+            }
+            RevCommit c = rw.parseCommit(id);
+            return c.getParentCount() == 0 ? null : c.getParent(0).getName();
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new UncheckedIOException(new IOException("git parent of " + commit + " on " + root, e));
         }
     }
 

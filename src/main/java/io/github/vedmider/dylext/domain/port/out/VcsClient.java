@@ -39,7 +39,32 @@ public interface VcsClient {
      */
     Optional<List<String>> listWorkingFiles(String root);
 
+    /**
+     * File-level diff with hunks between two revisions. {@code base} null = empty tree; {@code head} null = the working
+     * tree (never ignored files). Renames are detected. Paths are relative to {@code root}.
+     */
+    List<FileDiff> diff(String root, String base, String head);
+
+    /** Text of {@code path} at {@code revision} (null = working tree), or null when absent. */
+    String readFile(String root, String revision, String path);
+
+    /** Full sha of a revision expression ({@code HEAD}, a sha, {@code X^}), or null when it does not resolve. */
+    String resolve(String root, String revision);
+
+    /** First-parent sha of a commit, or null for a root commit. */
+    String firstParent(String root, String commit);
+
     record Commit(String sha, String author, String when, String message, List<String> files) {
+    }
+
+    /** One hunk; 1-based starts, a count of 0 marks a pure insertion (old) or deletion (new). */
+    record Hunk(int oldStart, int oldCount, int newStart, int newCount) {
+    }
+
+    record FileDiff(String changeType, String oldPath, String newPath, boolean binary, List<Hunk> hunks) {
+        public FileDiff {
+            hunks = hunks == null ? List.of() : List.copyOf(hunks);
+        }
     }
 
     record WorkingChange(String path, String changeType, String diff) {

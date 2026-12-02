@@ -581,3 +581,11 @@ Fix: the drain scopes `resolvePendingEdges` to the reopened names (`PgDigestStor
 Fix (S1.19): the index records unreachable languages per repo (Postgres V27 / SQLite V2); analyze_impact, explain_symbol and
 prepare_implementation_context return a structured `parser_unreachable` limitation naming only languages present in the repo.
 Test `ParserUnreachableLimitationFromSpecIT`.
+
+## F-053 change_set reported an existing symbol as `added` when the edit touched only its other side   [status: FIXED] [sev: M] [app: dylext]
+Scenario: e2e CS01 (S4.1) — reformat `public class Target { public void hot(){} }` into a multi-line class with a body.
+Expected: `hot` and `Target` both `body_changed`.   Actual: `Target` body_changed + `hot` **added** (it existed before).
+Root cause: ChangeSetService paired only the touched symbols of each side, and a same-line tie picked the class over the
+member, so old `hot` was never touched and new `hot` had no partner. Fix: touched symbols pair against ALL symbols of the
+other side; span ties go to the deeper symbol. Test `ChangeSetFromSpecTest.reformattingAOneLineClassPairsBothSymbols...`
+(red first); e2e CS01.
