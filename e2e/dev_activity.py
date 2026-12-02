@@ -2091,6 +2091,28 @@ def rv01(ctx, c):
     c.expect([x["ruleId"] for x in p.get("rejected", [])] == ["lint.off"], "rejections: %s" % p.get("rejected"))
 
 
+@case("RV02", "review_change applies scoped Markdown rules: forbid checks, prose hand-off, audit (S4.3)", "H",
+      "a forbid rule finds the added line; the prose rule is handed off until checkedRules names it")
+def rv02(ctx, c):
+    name, r = _callers_repo(ctx, "rv02", 1)
+    r.write("REVIEW.md", "- [NO-PRINT] no prints. forbid: `System\\.out` severity: high\n- [DOC-2] document it\n")
+    r.write("ui/REVIEW.md", "- UI-1: escape\n")
+    r.commit("rules")
+    ctx.m.call("sync", {"repo": name, "root": r.path})
+    r.write("Target.java", "package p;\npublic class Target { public void hot(){\n System.out.println(1);\n} }\n")
+    got = ctx.m.call("review_change", {"repo": name})
+    p = got.data.get("payload", {}) if got.ok else {}
+    cov = {x["ruleId"]: x for x in p.get("ruleCoverage", [])}
+    hits = [f for f in p.get("findings", []) if f["ruleId"] == "NO-PRINT"]
+    c.expect(len(hits) == 1 and hits[0]["startLine"] == 3, "forbid finding: %s" % p.get("findings"))
+    c.expect([x["ruleId"] for x in p.get("rules", [])] == ["DOC-2"], "hand-off: %s" % p.get("rules"))
+    c.expect(cov.get("DOC-2", {}).get("reason") == "agent_evaluation_required", "DOC-2 coverage: %s" % cov.get("DOC-2"))
+    c.expect(cov.get("UI-1", {}).get("status") == "not_applicable", "UI-1 coverage: %s" % cov.get("UI-1"))
+    again = ctx.m.call("review_change", {"repo": name, "checkedRules": ["DOC-2"]})
+    cov2 = {x["ruleId"]: x for x in again.data.get("payload", {}).get("ruleCoverage", [])} if again.ok else {}
+    c.expect(cov2.get("DOC-2", {}).get("status") == "applied", "checkedRules ignored: %s" % cov2.get("DOC-2"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

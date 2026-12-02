@@ -191,7 +191,7 @@ class McpDispatcherTest {
     @Test
     void reviewChangeIsAdvertisedAndPassesSubmittedFindings() throws Exception {
         when(resolverUc.resolveRepo("r", null)).thenReturn("r");
-        when(reviewUc.review(eq("r"), eq("commit"), eq("abc"), any(), eq(5))).thenReturn(
+        when(reviewUc.review(eq("r"), eq("commit"), eq("abc"), any(), any(), eq(5))).thenReturn(
                 io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder().repoId("r").repoRevision("abc")
                         .status(io.github.vedmider.dylext.domain.analysis.AnalysisStatus.COMPLETE)
                         .payload(java.util.Map.of()).build());
@@ -207,7 +207,7 @@ class McpDispatcherTest {
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<List<io.github.vedmider.dylext.domain.analysis.Finding>> got =
                 org.mockito.ArgumentCaptor.forClass(List.class);
-        org.mockito.Mockito.verify(reviewUc).review(eq("r"), eq("commit"), eq("abc"), got.capture(), eq(5));
+        org.mockito.Mockito.verify(reviewUc).review(eq("r"), eq("commit"), eq("abc"), got.capture(), any(), eq(5));
         assertThat(got.getValue()).singleElement().satisfies(f -> {
             assertThat(f.ruleId()).isEqualTo("lint.x");
             assertThat(f.startLine()).isEqualTo(3);

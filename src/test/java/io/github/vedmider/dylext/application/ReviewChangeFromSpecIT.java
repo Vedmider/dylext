@@ -86,7 +86,7 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
         init("rv1");
         write("src/p/T.java", T.replace("hot()", "hot(int x)"));
 
-        AnalysisEnvelope e = review.review("rv1", null, null, List.of(), 0);
+        AnalysisEnvelope e = review.review("rv1", null, null, List.of(), List.of(), 0);
 
         Finding f = payload(e).findings().stream().filter(x -> x.ruleId().equals("dylext.callers_not_updated"))
                 .findFirst().orElseThrow(() -> new AssertionError("no callers finding: " + payload(e)));
@@ -103,14 +103,14 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
         assertThat(rows).anySatisfy(r -> assertThat(r.category()).isEqualTo(EvidenceCategory.DIFF_HUNK));
 
         write("src/p/C.java", C.replace("hot()", "hot(1)"));
-        assertThat(rules(review.review("rv1", null, null, List.of(), 0))).doesNotContain("dylext.callers_not_updated");
+        assertThat(rules(review.review("rv1", null, null, List.of(), List.of(), 0))).doesNotContain("dylext.callers_not_updated");
     }
 
     @Test
     void aBodyEditOfAnUntestedMethodIsFlaggedAndATestAtBaseClearsIt() throws Exception {
         init("rv2");
         write("src/p/T.java", T.replace("int a = 1;", "int a = 2;"));
-        AnalysisEnvelope untested = review.review("rv2", null, null, List.of(), 0);
+        AnalysisEnvelope untested = review.review("rv2", null, null, List.of(), List.of(), 0);
         assertThat(rules(untested)).containsExactly("dylext.untested_change");
         assertThat(payload(untested).findings().get(0).symbolId()).endsWith("T#hot()");
         assertThat(coverage(untested, "dylext.callers_not_updated").status()).isEqualTo(RuleCoverage.NOT_APPLICABLE);
@@ -120,7 +120,7 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
                 "package p;\npublic class TTest {\n    @org.junit.jupiter.api.Test\n    void t() {\n        new T().hot();\n    }\n}\n");
         commitAndSync("rv2", "add test");
         write("src/p/T.java", T.replace("int a = 1;", "int a = 3;"));
-        assertThat(rules(review.review("rv2", null, null, List.of(), 0))).doesNotContain("dylext.untested_change");
+        assertThat(rules(review.review("rv2", null, null, List.of(), List.of(), 0))).doesNotContain("dylext.untested_change");
     }
 
     @Test
@@ -133,7 +133,7 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
                 candidate("lint.on", "src/p/T.java", 4, 4),
                 candidate("lint.off", "src/p/T.java", 2, 2),
                 candidate("lint.other", "src/p/Other.java", 2, 2),
-                candidate("lint.nowhere", null, 0, 0)), 0);
+                candidate("lint.nowhere", null, 0, 0)), List.of(), 0);
 
         ReviewChangePayload p = payload(e);
         assertThat(p.findings()).filteredOn(f -> f.ruleId().startsWith("lint.")).singleElement()
@@ -153,7 +153,7 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
         init("rv4", "README.md", "a\n");
         write("README.md", "b\n");
 
-        AnalysisEnvelope e = review.review("rv4", null, null, List.of(), 0);
+        AnalysisEnvelope e = review.review("rv4", null, null, List.of(), List.of(), 0);
 
         assertThat(payload(e).findings()).isEmpty();
         assertThat(coverage(e, "dylext.callers_not_updated").status()).isEqualTo(RuleCoverage.NOT_APPLICABLE);
@@ -172,10 +172,63 @@ class ReviewChangeFromSpecIT extends SharedPostgresTestBase {
         write("src/p/T.java", T.replace("hot()", "hot(int x)"));
         String three = commitAndSync("rv5", "three");
 
-        AnalysisEnvelope e = review.review("rv5", "commit", three, List.of(), 0);
+        AnalysisEnvelope e = review.review("rv5", "commit", three, List.of(), List.of(), 0);
 
         assertThat(coverage(e, "dylext.callers_not_updated").status()).isEqualTo(RuleCoverage.UNABLE);
         assertThat(coverage(e, "dylext.untested_change").status()).isEqualTo(RuleCoverage.UNABLE);
         assertThat(e.status()).isEqualTo(AnalysisStatus.PARTIAL);
+    }
+
+    private static ReviewChangePayload.RuleView ruleView(AnalysisEnvelope e, String id) {
+        return payload(e).rules().stream().filter(r -> r.ruleId().equals(id)).findFirst()
+                .orElseThrow(() -> new AssertionError("rule not handed off: " + id + " in " + payload(e).rules()));
+    }
+
+    @Test
+    void scopedMarkdownRulesAreCheckedHandedOffAndAudited() throws Exception {
+        init("rv6", "REVIEW.md", "- [NO-SYSOUT] No System.out. forbid: `System\\.out\\.print` severity: high\n"
+                        + "- [DOC-1] Document public APIs\n",
+                "web/REVIEW.md", "- WEB-1: escape output\n",
+                "src/p/Old.java", "package p;\npublic class Old {\n    void o() {\n        System.out.println(1);\n    }\n}\n");
+        write("src/p/T.java", T.replace("int a = 1;", "int a = 1;\n        System.out.println(a);"));
+        write("src/p/Old.java", "package p;\npublic class Old {\n    void o() {\n        System.out.println(1);\n    }\n"
+                + "    void more() {\n    }\n}\n");
+
+        AnalysisEnvelope e = review.review("rv6", null, null, List.of(), List.of(), 0);
+
+        assertThat(payload(e).findings()).filteredOn(f -> f.ruleId().equals("NO-SYSOUT")).singleElement()
+                .satisfies(f -> {
+                    assertThat(f.path()).isEqualTo("src/p/T.java");
+                    assertThat(f.startLine()).isEqualTo(5);
+                    assertThat(f.severity()).isEqualTo("high");
+                    assertThat(f.validationStatus()).isEqualTo(Finding.VERIFIED);
+                });
+        assertThat(coverage(e, "NO-SYSOUT").status()).isEqualTo(RuleCoverage.APPLIED);
+        assertThat(ruleView(e, "DOC-1").text()).isEqualTo("Document public APIs");
+        assertThat(ruleView(e, "DOC-1").files()).contains("src/p/T.java");
+        assertThat(coverage(e, "DOC-1").status()).isEqualTo(RuleCoverage.UNABLE);
+        assertThat(coverage(e, "DOC-1").reason()).isEqualTo("agent_evaluation_required");
+        assertThat(coverage(e, "WEB-1").status()).isEqualTo(RuleCoverage.NOT_APPLICABLE);
+        assertThat(payload(e).rules()).extracting(ReviewChangePayload.RuleView::ruleId).doesNotContain("WEB-1");
+        assertThat(e.status()).isEqualTo(AnalysisStatus.COMPLETE);
+
+        AnalysisEnvelope checked = review.review("rv6", null, null, List.of(), List.of("DOC-1"), 0);
+        assertThat(coverage(checked, "DOC-1").status()).isEqualTo(RuleCoverage.APPLIED);
+    }
+
+    @Test
+    void aConflictingIdUsesTheDeeperRuleAndAMissingLinkIsReported() throws Exception {
+        init("rv7", "REVIEW.md", "- [X-1] outer text\n- [R-1] see [guide](docs/none.md)\n",
+                "src/REVIEW.md", "- [X-1] inner text\n");
+        write("src/p/T.java", T.replace("int a = 1;", "int a = 2;"));
+
+        AnalysisEnvelope e = review.review("rv7", null, null, List.of(), List.of(), 0);
+
+        assertThat(coverage(e, "X-1").status()).isEqualTo(RuleCoverage.CONFLICT);
+        assertThat(coverage(e, "X-1").reason()).contains("REVIEW.md");
+        assertThat(ruleView(e, "X-1").text()).isEqualTo("inner text");
+        assertThat(ruleView(e, "X-1").source()).isEqualTo("src/REVIEW.md");
+        assertThat(coverage(e, "R-1").status()).isEqualTo(RuleCoverage.MISSING_REFERENCE);
+        assertThat(coverage(e, "R-1").reason()).contains("docs/none.md");
     }
 }

@@ -40,3 +40,4 @@ FALLBACK | read source before editing (McpDispatcher, services, gateway McpAggre
 VERIFY | benchmark ground truth | analyze_impact/explain_symbol (app arm) | n/a | scoped bash grep -rnw per task as the stock arm and as truth (e2e/bench.py)
 VERIFY | change_set commit 555f84a file/symbol mapping | change_set | n/a (ground-truth check) | git show --stat + scoped diff grep
 VERIFY | review_change on dylext commits 555f84a/8367fd6 | review_change | n/a (ground truth: change_set counts, snapshot presence) | none beyond dx
+VERIFY | rule files in local repos | review_change (0 rules on dylext) | n/a | ls/grep -il scoped to /local/IdeaProjects/*/ top-level rule files

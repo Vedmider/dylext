@@ -69,10 +69,13 @@ public class ReviewChangeService implements ReviewChangeUseCase {
     private final AnalysisPersister persister;
     private final Duration ttl;
     private final WorkflowLedger workflowLedger = new WorkflowLedger();
+    private final ReviewRuleResolver rules;
+    private final io.github.vedmider.dylext.domain.port.out.VcsClient vcs;
 
     public ReviewChangeService(ChangeSetUseCase changeSets, DigestStore digests, SnapshotStore snapshots,
                                RetrieveUseCase retrieve, RepoCatalogUseCase catalog, Tokenizer tokenizer,
-                               AnalysisStore store,
+                               AnalysisStore store, ReviewRuleResolver rules,
+                               io.github.vedmider.dylext.domain.port.out.VcsClient vcs,
                                @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
                                @Value("${dylext.analysis.ring-size:1000}") int ringSize) {
         this.changeSets = changeSets;
@@ -83,6 +86,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         this.tokenizer = tokenizer;
         this.persister = new AnalysisPersister(store, ringSize);
         this.ttl = ttl;
+        this.rules = rules;
+        this.vcs = vcs;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -95,7 +100,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
     }
 
     @Override
-    public AnalysisEnvelope review(String repo, String mode, String commit, List<Finding> candidates, int limit) {
+    public AnalysisEnvelope review(String repo, String mode, String commit, List<Finding> candidates,
+                                   List<String> checkedRules, int limit) {
         ChangeSet cs = changeSets.build(repo, mode, commit);
         Optional<Base> base = baseGraph(repo, cs.baseRevision());
         String revision = cs.headRevision() != null ? cs.headRevision()
@@ -116,14 +122,23 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         coverage.add(callersRule(repo, cs, base, touched, revision, evidence, raw));
         coverage.add(untestedRule(repo, cs, base, revision, evidence, raw));
 
-        Map<String, Integer> submittedRules = new LinkedHashMap<>();
-        for (Finding c : candidates == null ? List.<Finding>of() : candidates) {
+        List<Finding> submitted = candidates == null ? List.of() : candidates;
+        for (Finding c : submitted) {
             if (c.ruleId() == null || c.ruleId().isBlank()) {
                 throw new IllegalArgumentException("each finding needs a ruleId");
             }
-            submittedRules.putIfAbsent(c.ruleId(), 0);
-            raw.add(c);
         }
+        Set<String> reported = new LinkedHashSet<>(checkedRules == null ? List.of() : checkedRules);
+        submitted.forEach(c -> reported.add(c.ruleId()));
+        List<ReviewChangePayload.RuleView> handOff = new ArrayList<>();
+        Map<String, RuleCoverage> repoRules = repoRules(repo, cs, reported, raw, handOff);
+        raw.addAll(submitted);
+        Map<String, Integer> submittedRules = new LinkedHashMap<>();
+        submitted.forEach(c -> {
+            if (!repoRules.containsKey(c.ruleId())) {
+                submittedRules.putIfAbsent(c.ruleId(), 0);
+            }
+        });
 
         List<Finding> verified = new ArrayList<>();
         List<Rejected> rejected = new ArrayList<>();
@@ -153,6 +168,10 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 submittedRules.merge(f.ruleId(), 1, Integer::sum);
             }
         }
+        Map<String, Long> perRule = numbered.stream().collect(java.util.stream.Collectors.groupingBy(Finding::ruleId,
+                java.util.stream.Collectors.counting()));
+        repoRules.forEach((id, c) -> coverage.add(new RuleCoverage(id, c.status(), c.reason(),
+                perRule.getOrDefault(id, 0L).intValue())));
         submittedRules.forEach((rule, count) -> coverage.add(
                 new RuleCoverage(rule, RuleCoverage.APPLIED, null, count)));
 
@@ -169,13 +188,14 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         if (unreachable) {
             limitations.add(Limitation.PARSER_UNREACHABLE);
         }
-        boolean unable = coverage.stream().anyMatch(c -> RuleCoverage.UNABLE.equals(c.status()));
+        boolean unable = coverage.stream().anyMatch(c -> RuleCoverage.UNABLE.equals(c.status())
+                && !RuleCoverage.AGENT_REQUIRED.equals(c.reason()));
         List<io.github.vedmider.dylext.domain.analysis.OmittedEntry> omitted = numbered.size() > shown.size()
                 ? List.of(new io.github.vedmider.dylext.domain.analysis.OmittedEntry("finding",
                         numbered.size() - shown.size(), List.of()))
                 : List.of();
         ReviewChangePayload payload = new ReviewChangePayload(cs.changesetId(), cs.mode(), cs.baseRevision(),
-                cs.headRevision(), cs.changedFiles().size(), cs.affectedSymbolIds().size(), shown, rejected,
+                cs.headRevision(), cs.changedFiles().size(), cs.affectedSymbolIds().size(), shown, rejected, handOff,
                 coverage);
         AnalysisEnvelope draft = AnalysisEnvelope.builder().analysisId(UuidV7.generate().toString()).repoId(repo)
                 .repoRevision(revision)
@@ -190,6 +210,87 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         workflowLedger.record(WORKFLOW, repo, used, persisted.stream()
                 .filter(e -> e.category() == EvidenceCategory.CALLER).toList());
         return result;
+    }
+
+    /** Coverage (counts filled later) per repo rule; checkable hits go to {@code raw}, prose to {@code handOff}. */
+    private Map<String, RuleCoverage> repoRules(String repo, ChangeSet cs, Set<String> reported, List<Finding> raw,
+                                                List<ReviewChangePayload.RuleView> handOff) {
+        String root = digests.repoRoot(repo).orElse(null);
+        List<io.github.vedmider.dylext.domain.model.ReviewRule> all = root == null ? List.of()
+                : rules.discover(root, cs.headRevision());
+        List<String> changed = cs.changedFiles().stream()
+                .map(f -> f.newPath() != null ? f.newPath() : f.oldPath()).toList();
+        Map<String, List<io.github.vedmider.dylext.domain.model.ReviewRule>> byId = new LinkedHashMap<>();
+        all.forEach(r -> byId.computeIfAbsent(r.ruleId(), k -> new ArrayList<>()).add(r));
+        Map<String, RuleCoverage> out = new LinkedHashMap<>();
+        for (Map.Entry<String, List<io.github.vedmider.dylext.domain.model.ReviewRule>> e : byId.entrySet()) {
+            List<io.github.vedmider.dylext.domain.model.ReviewRule> applicable = e.getValue().stream()
+                    .filter(r -> changed.stream().anyMatch(p -> ReviewRuleResolver.applies(r, p))).toList();
+            if (applicable.isEmpty()) {
+                out.put(e.getKey(), new RuleCoverage(e.getKey(), RuleCoverage.NOT_APPLICABLE, null, 0));
+                continue;
+            }
+            io.github.vedmider.dylext.domain.model.ReviewRule rule = applicable.stream()
+                    .max(Comparator.comparingInt(io.github.vedmider.dylext.domain.model.ReviewRule::specificity)
+                            .thenComparing(io.github.vedmider.dylext.domain.model.ReviewRule::source))
+                    .orElseThrow();
+            List<String> others = applicable.stream().filter(r -> r != rule && !r.text().equals(rule.text()))
+                    .map(io.github.vedmider.dylext.domain.model.ReviewRule::source).distinct().toList();
+            List<String> files = changed.stream().filter(p -> ReviewRuleResolver.applies(rule, p)).toList();
+            String status = RuleCoverage.APPLIED;
+            String reason = null;
+            if (rule.checkable()) {
+                java.util.regex.Pattern regex;
+                try {
+                    regex = java.util.regex.Pattern.compile(rule.forbid());
+                    raw.addAll(forbidden(root, cs, rule, regex, files));
+                } catch (java.util.regex.PatternSyntaxException bad) {
+                    status = RuleCoverage.UNABLE;
+                    reason = "invalid forbid regex";
+                }
+            } else {
+                handOff.add(new ReviewChangePayload.RuleView(rule.ruleId(), rule.source(), rule.text(),
+                        files.subList(0, Math.min(5, files.size()))));
+                if (!reported.contains(rule.ruleId())) {
+                    status = RuleCoverage.UNABLE;
+                    reason = RuleCoverage.AGENT_REQUIRED;
+                }
+            }
+            if (!rule.missingReferences().isEmpty()) {
+                status = RuleCoverage.MISSING_REFERENCE;
+                reason = "missing " + String.join(", ", rule.missingReferences());
+            }
+            if (!others.isEmpty()) {
+                status = RuleCoverage.CONFLICT;
+                reason = "using " + rule.source() + "; also defined in " + String.join(", ", others);
+            }
+            out.put(e.getKey(), new RuleCoverage(e.getKey(), status, reason, 0));
+        }
+        return out;
+    }
+
+    private List<Finding> forbidden(String root, ChangeSet cs, io.github.vedmider.dylext.domain.model.ReviewRule rule,
+                                    java.util.regex.Pattern regex, List<String> files) {
+        List<Finding> out = new ArrayList<>();
+        for (ChangedFile f : cs.changedFiles()) {
+            if (f.newPath() == null || !files.contains(f.newPath()) || "binary".equals(f.unmapped())) {
+                continue;
+            }
+            String text = vcs.readFile(root, cs.headRevision(), f.newPath());
+            if (text == null) {
+                continue;
+            }
+            List<String> lines = text.lines().toList();
+            for (var h : f.hunks()) {
+                for (int line = h.newStart(); line < h.newStart() + h.newCount() && line <= lines.size(); line++) {
+                    if (out.size() < 50 && regex.matcher(lines.get(line - 1)).find()) {
+                        out.add(new Finding(null, rule.ruleId(), rule.severity(), f.newPath(), line, line, "new", null,
+                                rule.ruleId() + ": " + rule.text(), null, null, 0.9));
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     private RuleCoverage callersRule(String repo, ChangeSet cs, Optional<Base> base, Set<String> touched,

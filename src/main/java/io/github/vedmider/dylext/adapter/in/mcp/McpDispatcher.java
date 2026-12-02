@@ -208,7 +208,12 @@ public class McpDispatcher {
                 + "not touch) and dylext.untested_change, plus optional findings[]{ruleId,severity,path,startLine,"
                 + "endLine,side(new|old),message,symbolId} you submit. Every finding is validated against the diff: "
                 + "only verified_on_diff ones are returned, the rest listed under rejected (off_diff|no_location). "
-                + "ruleCoverage says applied|not_applicable|unable_to_evaluate per rule. Evidence via get_evidence. "
+                + "Scoped Markdown rules (REVIEW.md per directory, .github/instructions/*.instructions.md applyTo, "
+                + ".dylext/rules/*.md, review sections of AGENTS.md/CLAUDE.md) apply to changed files in scope: "
+                + "`forbid: `regex`` rules are checked on added lines; prose rules come back under rules[] for you "
+                + "to evaluate - report them as findings with that ruleId or list them in checkedRules[]. "
+                + "ruleCoverage: applied|not_applicable|unable_to_evaluate|conflict|missing_reference per rule. "
+                + "Evidence via get_evidence. "
                 + "Give repo OR workspacePath; mode, commit, limit as change_set (limit = findings shown)."));
         tools.add(tool("index", "Index a repo's Java source into static context.", "repo", "root"));
         tools.add(tool("sync", "Refresh a repo's index.", "repo", "root"));
@@ -331,7 +336,8 @@ public class McpDispatcher {
                     args.path("commit").asText(null));
             case "review_change" -> reviewChange.review(resolver.resolveRepo(args.path("repo").asText(null),
                             args.path("workspacePath").asText(null)), args.path("mode").asText(null),
-                    args.path("commit").asText(null), parseFindings(args), args.path("limit").asInt(0));
+                    args.path("commit").asText(null), parseFindings(args), stringList(args, "checkedRules"),
+                    args.path("limit").asInt(0));
             case "index" -> index.index(req(args, "repo"), req(args, "root"));
             case "sync" -> sync.sync(req(args, "repo"), req(args, "root"));
             case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
@@ -369,6 +375,19 @@ public class McpDispatcher {
             case "analysis_metrics" -> analysisMetrics.summary();
             default -> throw new IllegalArgumentException("unknown tool: " + name);
         };
+    }
+
+    private static java.util.List<String> stringList(JsonNode args, String field) {
+        JsonNode arr = args.path(field);
+        if (arr.isMissingNode() || arr.isNull()) {
+            return java.util.List.of();
+        }
+        if (!arr.isArray()) {
+            throw new IllegalArgumentException(field + " must be an array of strings");
+        }
+        java.util.List<String> out = new java.util.ArrayList<>();
+        arr.forEach(n -> out.add(n.asText()));
+        return out;
     }
 
     private static java.util.List<io.github.vedmider.dylext.domain.analysis.Finding> parseFindings(JsonNode args) {

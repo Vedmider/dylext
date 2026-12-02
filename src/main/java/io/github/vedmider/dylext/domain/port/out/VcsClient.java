@@ -51,6 +51,9 @@ public interface VcsClient {
     /** Full sha of a revision expression ({@code HEAD}, a sha, {@code X^}), or null when it does not resolve. */
     String resolve(String root, String revision);
 
+    /** Files (relative to {@code root}) in the tree of {@code revision}; null = {@link #listWorkingFiles}. */
+    List<String> listFiles(String root, String revision);
+
     /** First-parent sha of a commit, or null for a root commit. */
     String firstParent(String root, String commit);
 

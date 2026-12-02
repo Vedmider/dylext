@@ -423,6 +423,39 @@ public class JGitClient implements VcsClient {
     }
 
     @Override
+    public List<String> listFiles(String root, String revision) {
+        if (revision == null) {
+            return listWorkingFiles(root).orElse(List.of());
+        }
+        try (Located l = locate(root)) {
+            if (l == null) {
+                return List.of();
+            }
+            ObjectId tree = l.repo().resolve(revision + "^{tree}");
+            if (tree == null) {
+                throw new IllegalArgumentException("revision does not resolve: " + revision);
+            }
+            List<String> out = new ArrayList<>();
+            try (TreeWalk tw = new TreeWalk(l.repo())) {
+                tw.addTree(tree);
+                tw.setRecursive(true);
+                tw.setFilter(l.scope());
+                while (tw.next()) {
+                    String rel = l.rel(tw.getPathString());
+                    if (rel != null) {
+                        out.add(rel);
+                    }
+                }
+            }
+            return out;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new UncheckedIOException(new IOException("git ls-tree " + revision + " on " + root, e));
+        }
+    }
+
+    @Override
     public String firstParent(String root, String commit) {
         try (Located l = locate(root); RevWalk rw = l == null ? null : new RevWalk(l.repo())) {
             if (l == null) {
