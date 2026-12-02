@@ -42,6 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
+- [UPDATED in Iteration 61 (T5 steps 1-7): dylext 454 unit + 215 IT Postgres, SQLite IT 215 + 1 skip; e2e strict PASS=117 + GAP O18; sestacon 216 unit + 69 IT; gateway 65; probe 31/31; golden 1.00; latency p95 analyze 174 / explain 121 / prepare 40 ms; bench class sufficiency 0.75 (gate FAIL) - identical for the pre-T5 jar on the same DB, i.e. truth drift on live repos (GAP-FIX-PLAN UC-G19.13), full overhead 0.18.]
 - [UPDATED in Iteration 59: 428 unit + 202 IT on Postgres; new T4 ITs also green on SQLite (full SQLite IT run last: 201 + 1 skip, Iteration 56)] dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 398 unit + 185 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 184 green + 1 skipped (iteration 46); e2e PASS=107 + GAP O18 (iteration 45).
 - [UPDATED in Iteration 59: PASS=114 + GAP O18 (cases added in T4: CS01, RV01-RV04, EV01, WF19)] e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - [UPDATED in Iteration 59: gateway 63 green; sestacon `mvn verify` 205 unit + 64 IT; probe `python3 e2e/sestacon_probe.py --base http://localhost:18070` 29/29 (SA27-SA29 new)] gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
@@ -680,3 +681,16 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   2bfb021). Sestacon was rebuilt twice for M5 (data wiped) and the 53 specs re-ingested.
 - Bookkeeping: CATALOG gap-fix rows + DX19 obsolete, IMPLEMENTATION-PLAN T5 row + stale rows marked, `agents/tester/fallback`
   helper (G33 part 1).
+
+### Iteration 61 - T5 steps 1-7 (GAP-FIX-PLAN G1-G7)
+- G1/S5.1 (F-054 FIXED) verify_symbols/code_corpus fresh-on-read + stalenessStatus - dylext d80c63f.
+- G2/S5.2 link matching by repo + qualified name - sestacon 7f12c72, dylext da92d02 (probe SA30, ingest-specs helper).
+- G3/S5.3 untested_change per symbol; `TestPaths` replaces substring test checks in review AND the graph
+  (PgDigestStore/PgSnapshotStore `LIKE '%test%'` -> Java) - dylext ae7231b.
+- G4/S5.4 one ImpactProjection: explain/prepare show via_interface and the same status/limitations as analyze; analyze
+  now lists trimmed via_interface rows under omitted - dylext 7ff814b.
+- G5/S5.5 prepare records one ledger row (unrecorded findSymbols) - dylext 664d27e (closes F-048 remainder).
+- G6/S5.6 (F-055 FIXED) complete MCP tool schemas: 0 tools with empty properties (was 11) - dylext 48cd3bf, gateway df23b79.
+- G7/S5.7 resolve_context truncates the best oversized section into the leftover budget - sestacon 3811caf, dylext 72d2fe9.
+- Checkpoint: full verifies, SQLite IT, e2e, probe, golden, latency green. Bench sufficiency 0.75: A/B with the pre-T5 jar
+  (reader instance on the same DB) identical -> truth drift; planned as UC-G19.13 (pin bench repos).

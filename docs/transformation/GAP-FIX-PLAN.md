@@ -578,6 +578,14 @@ Added from the iteration log (handoff section 9) and section 7:
 Tests: `EnvelopeFitterTest.budgetZeroAndNegativeBoundary`, `PrepareBudgetBoundaryTest`, `GetEvidenceBudgetBoundaryTest`;
 e2e `BRK01-BRK06`.
 
+Added in Iteration 61 (checkpoint after step 7):
+- UC-G19.13 Given the bench tasks on live repos (dylext, sestacon change with every commit), then the bench runs against
+  pinned revisions (a frozen worktree per repo) so the gate moves only when Dylext changes. Evidence: after steps 1-7 the
+  class-truth sufficiency read 0.75 (Iteration 42: 0.85); an A/B on one database (pre-T5 jar 33b9261 as a reader on
+  :18091 vs current jar) gave identical per-task recall (both 0.75, mean recall 0.88) - the drop is truth drift (e.g.
+  ResponseCache truth 4 -> 6 files from new tests), not a regression.
+Test: `e2e/bench.py --pinned` reproduces the same numbers on two consecutive commits that do not touch `src/main`.
+
 ### G20 Benchmark arms are emulated, not real agent sessions - S5.20 (dylext e2e; needs decision)
 Use cases:
 - UC-G20.1 Given 10 bench tasks, when a real LLM agent session solves each with only built-ins and again with the
