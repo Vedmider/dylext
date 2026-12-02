@@ -23,6 +23,13 @@ public interface DigestStore {
         return symbolIds.stream().map(this::findSymbol).flatMap(Optional::stream).toList();
     }
 
+    /** Stored skeleton token counts without the text (specs/S1.18); unknown ids are absent. */
+    default java.util.Map<String, Integer> skeletonTokenCounts(java.util.Collection<String> symbolIds) {
+        java.util.Map<String, Integer> out = new java.util.HashMap<>();
+        findSkeletons(symbolIds).forEach(k -> out.put(k.symbolId(), k.tokenCount()));
+        return out;
+    }
+
     /** Bulk {@link #findSkeleton}; unknown ids are absent, order unspecified. */
     default List<Skeleton> findSkeletons(java.util.Collection<String> symbolIds) {
         return symbolIds.stream().map(this::findSkeleton).flatMap(Optional::stream).toList();

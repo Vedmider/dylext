@@ -60,6 +60,14 @@ public class PgAnalysisStore implements AnalysisStore {
     }
 
     @Override
+    public void materialize(String analysisId, List<Evidence> rows) {
+        jdbc.batchUpdate("UPDATE evidence_items SET content = ?, token_cost = ?, freshness = ? "
+                        + "WHERE analysis_id = ? AND evidence_id = ? AND content = ''",
+                rows.stream().map(e -> new Object[]{e.content(), e.tokenCost(), e.freshness().wire(), analysisId,
+                        e.evidenceId()}).toList());
+    }
+
+    @Override
     public Optional<AnalysisResult> find(String analysisId, Instant now) {
         List<AnalysisResult> rows = jdbc.query("""
                 SELECT * FROM analysis_results WHERE analysis_id=? AND expires_at > ?

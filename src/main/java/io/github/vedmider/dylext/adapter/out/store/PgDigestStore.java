@@ -83,6 +83,16 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public java.util.Map<String, Integer> skeletonTokenCounts(java.util.Collection<String> symbolIds) {
+        java.util.Map<String, Integer> out = new java.util.HashMap<>();
+        if (!symbolIds.isEmpty()) {
+            jdbc.query("SELECT symbol_id, token_count FROM skeletons WHERE symbol_id = ANY (?)",
+                    rs -> { out.put(rs.getString(1), rs.getInt(2)); }, (Object) symbolIds.toArray(String[]::new));
+        }
+        return out;
+    }
+
+    @Override
     public List<Skeleton> findSkeletons(java.util.Collection<String> symbolIds) {
         return symbolIds.isEmpty() ? List.of() : jdbc.query("SELECT * FROM skeletons WHERE symbol_id = ANY (?)",
                 SKELETON, (Object) symbolIds.toArray(String[]::new));

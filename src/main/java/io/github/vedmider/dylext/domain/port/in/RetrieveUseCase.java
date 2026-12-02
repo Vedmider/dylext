@@ -36,6 +36,24 @@ public interface RetrieveUseCase {
         return eachDigest(this, symbolIds);
     }
 
+    /** Ranking metadata only (location + stored skeleton token count, no text), in order (specs/S1.18). */
+    default java.util.Map<String, EvidenceStub> evidenceStubs(List<String> symbolIds) {
+        return eachStub(this, symbolIds);
+    }
+
+    static java.util.Map<String, EvidenceStub> eachStub(RetrieveUseCase retrieve, List<String> symbolIds) {
+        java.util.Map<String, EvidenceStub> out = new java.util.LinkedHashMap<>();
+        symbolIds.forEach(id -> {
+            Digest d = retrieve.getDigest(id);
+            out.put(id, new EvidenceStub(id, d.symbol().filePath(), d.symbol().startLine(), d.symbol().endLine(),
+                    d.skeleton().tokenCount()));
+        });
+        return out;
+    }
+
+    record EvidenceStub(String symbolId, String filePath, int startLine, int endLine, int tokenCount) {
+    }
+
     static java.util.Map<String, Digest> eachDigest(RetrieveUseCase retrieve, List<String> symbolIds) {
         java.util.Map<String, Digest> out = new java.util.LinkedHashMap<>();
         symbolIds.forEach(id -> out.put(id, retrieve.getDigest(id)));

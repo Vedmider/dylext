@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 371 unit + 175 IT green, ~2 min (iteration 37).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 377 unit + 175 IT green, ~2 min (iteration 38).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -92,7 +92,7 @@ Decisions / measurement
 - [RESOLVED in Iteration 32 as a decision (per-verbosity); RESULT: compact cost ratio 0.147 PASS, full 0.924 FAIL = F-039] OPEN overhead criterion: median 0.78 vs <=0.20, from n=1 [baseline].
 - [CORRECTED in Iteration 33: root cause was stale unbound edges, not receiver handling; healed at startup; plus F-040 fixed] OPEN F-038 (H): variable/field-receiver calls unresolved -> injected classes show zero callers; recall 0.00 on 4/10 sec-certm tasks [32].
 - [FIXED in Iteration 34: S2.12 REFERENCES_TYPE edges; sufficiency 0.85, gate PASS] OPEN F-041 (M): recall vs type references; graph has only CALLS edges, DTO/model classes reached via hot getters score low; sufficiency 0.60 [33].
-- [PARTLY FIXED in Iteration 33: lean full rows, 0.924 -> 0.29; still above 0.20] OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
+- [FIXED in Iteration 38: columnar full rows (S1.11c), full overhead 0.199] [PARTLY FIXED in Iteration 33: lean full rows, 0.924 -> 0.29; still above 0.20] OPEN F-039 (M): full-verbosity rows ~92% metadata [32].
 - OPEN merge/PR strategy for 3 repos (sestacon change is on `feat/get-document`) [baseline].
 - WATCH mutation score 40/40 is for ONE seeded 40-mutant sample and a few operator kinds, unit tests only [12].
 - WATCH WF09 threshold was changed after measurement [baseline].
@@ -453,4 +453,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - Observed once, not reproduced: on the live dylext repo the first `analyze_impact` after 55 changed files took 112 s and a concurrent `sync` 71 s (a fresh clone with 39 changed files syncs in 6 s). Postgres slow-statement logging (300 ms) is now on in the tester DB to catch it next time.
 - `EvidenceDigestBatchingTest` was not seen red (the method did not exist before, so it could not compile against old code).
 - Verified: 371 unit + 175 IT green; e2e strict PASS=107 + GAP O18. Still owed: mutation sweep over the snapshot classes; F-039 full-overhead 0.28.
+
+### Iteration 38 - F-039 fixed (S1.11c columnar full rows) and S1.18 deferred evidence (dylext 2318e9d + this commit)
+- S1.11c: `verbosity=full` rows are positional arrays `[id, cat, uri, lines, content]` (+ a 6th deviations object only when a row differs from the envelope) under one payload `columns` header. Bench: full overhead median 0.28 -> 0.199 (PASS, barely); sufficiency 0.85; gate PASS. Wire change for full consumers; e2e harness and bench read via `columns`. `LeanFullRowFromSpecTest` CORRECTED in place to the positional form.
+- Side effect: on one-line skeletons the columnar full rows are now SMALLER than compact object rows, so e2e WF09's "compact must be smaller than full" was CORRECTED in place to a note (on real classes compact is still 16-20% smaller: ResponseCache 11.7k vs 14.0k chars). Candidate next step: make compact rows columnar too.
+- S1.18 (user asked for better patterns than "read everything at once"): top-k materialization + deferred drill-down. Ranking uses only metadata (symbol location + stored skeleton token count); skeleton text is read only for the shown rows; other rows are persisted with empty content and materialized by `get_evidence` (one bulk read, written back; superseded revision -> `potentially_stale`; gone symbol -> `missing`). Prepare is unchanged. Tests: `DeferredEvidenceFromSpecTest` (3; not seen red - new methods did not compile before).
+- Honest result: latency did not move (analyze p95 ~280, explain ~190): the remaining time is ranking metadata, persistence of ~300 rows and the per-member queries for pending reopen, not content reads. Remaining patterns not yet applied: an owner-class column on edges (one indexed roll-up query), COUNT-only totals with cursor-paged references instead of persisting ~300 rows.
+- Verified: 377 unit + 175 IT green; e2e strict PASS=107 + GAP O18 after the WF09 correction.
 

@@ -62,6 +62,8 @@ class CompactEvidenceAndBudgetFromSpecTest {
                         : impact.impactOf(i.getArgument(0), i.getArgument(1), i.getArgument(2)));
         org.mockito.Mockito.lenient().when(retrieve.evidenceDigests(org.mockito.ArgumentMatchers.anyList()))
                 .thenAnswer(i -> RetrieveUseCase.eachDigest(retrieve, i.getArgument(0)));
+        org.mockito.Mockito.lenient().when(retrieve.evidenceStubs(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(i -> RetrieveUseCase.eachStub(retrieve, i.getArgument(0)));
         when(catalog.epochFor("r")).thenReturn(EpochRef.committed("r", "0123456789abcdef0123456789abcdef01234567"));
         digestOf(TARGET, "void hit()");
     }

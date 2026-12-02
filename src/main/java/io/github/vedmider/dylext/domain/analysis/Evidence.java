@@ -21,4 +21,15 @@ public record Evidence(String evidenceId, EvidenceCategory category, String subj
         Objects.requireNonNull(freshness, "freshness");
         Objects.requireNonNull(content, "content");
     }
+
+    /** A persisted reference whose content is read on drill-down (specs/S1.18); real skeletons are never empty. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isDeferred() {
+        return content.isEmpty();
+    }
+
+    public Evidence withContent(String text, int cost, Freshness f) {
+        return new Evidence(evidenceId, category, subjectUri, repoPath, startLine, endLine, revision, sourceProvider,
+                f, text, cost, includedInInitialResponse);
+    }
 }

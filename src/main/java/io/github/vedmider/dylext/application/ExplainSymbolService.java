@@ -157,9 +157,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         List<String> callees = digests.calleesOf(symbolId);
 
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget, timeout,
-                List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit()),
-                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit()),
-                        batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit()))));
+                List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial),
+                        batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit(), null, initial))));
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
 
@@ -167,10 +167,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         int n = 1;
         for (String step : List.of("callers", "tests", "callees")) {
             @SuppressWarnings("unchecked")
-            List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());
-            if (step.equals("callers") || step.equals("tests")) {
-                drafts = EvidenceRanker.rankDrafts(drafts, im);
-            }
+            List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());   // ranked in batch()
             int idx = 0;
             for (Evidence d : drafts) {
                 evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
@@ -228,10 +225,13 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         return out;
     }
 
-    private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision) {
+    /** Ranks on metadata (callees keep call order), reads content only for the {@code shown} first rows (S1.18). */
+    private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision, Impact im,
+                               int shown) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
             List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
-            return assembler.drafts(capped, category, revision);
+            List<Evidence> stubs = assembler.stubs(capped, category, revision);
+            return assembler.materializeFirst(im == null ? stubs : EvidenceRanker.rankDrafts(stubs, im), shown);
         });
     }
 

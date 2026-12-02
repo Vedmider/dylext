@@ -157,8 +157,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         List<String> callers = im.callers().stream().filter(id -> !testIds.contains(id)).toList();
         List<String> tests = List.copyOf(testIds);
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
-                timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit()),
-                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit()))));
+                timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial))));
 
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
@@ -168,7 +168,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF)) {
             String step = cat == EvidenceCategory.CALLER ? "callers" : "tests";
             @SuppressWarnings("unchecked")
-            List<Evidence> drafts = EvidenceRanker.rankDrafts((List<Evidence>) byStep.getOrDefault(step, List.of()), im);
+            List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());   // ranked in batch()
             int idx = 0;
             for (Evidence d : drafts) {
                 evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
@@ -251,10 +251,13 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         return out;
     }
 
-    private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision) {
+    /** Ranks on metadata, reads content only for the {@code shown} first rows; the rest persist deferred (S1.18). */
+    private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision, Impact im,
+                               int shown) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
             List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
-            return assembler.drafts(capped, category, revision);
+            return assembler.materializeFirst(EvidenceRanker.rankDrafts(assembler.stubs(capped, category, revision),
+                    im), shown);
         });
     }
 

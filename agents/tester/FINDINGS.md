@@ -458,7 +458,7 @@ Root cause (inferred from the edge data): the Java extractor emits no receiver f
 Fix plan: in `JavaSkeletonExtractor`, map a NameExpr receiver to its declared type (local variable, parameter, field of the enclosing type, in that order) and emit `Type.` as the receiver; bump IndexGeneration (full re-extract). Measure recall again with `e2e/bench.py`.
 CORRECTION (Iteration 33): the inferred root cause above was WRONG. A minimal fixture (`private Q q; q.registerX(String.class)`) resolves correctly, and the resolver accepts a null receiver as "any candidate". The sec-certm edges were simply STALE-unbound: a re-index (`index`, files unchanged) bound all 18,704 unbound-with-candidate edges, and `impact_of(JobQueue)` went from 0 to 478 callers. Why they had stayed unbound is not proven (most likely an interrupted earlier index; nothing ever retried). Two real defects found while chasing it: (1) nothing heals edges left unbound by an interrupted resolve -> the startup backfill now runs `resolvePendingEdges` for every repo; (2) F-040 (below): snapshot reads kept serving the stale graph even after the global graph was repaired.
 
-## F-039 Full-verbosity envelopes are ~92% metadata   [status: PARTLY FIXED (0.924 -> 0.29)] [sev: M] [app: dylext]
+## F-039 Full-verbosity envelopes are ~92% metadata   [status: FIXED (0.924 -> 0.29 -> 0.199, S1.11c columnar rows)] [sev: M] [app: dylext]
 Scenario: S0.4b overhead criterion. Median metadata share of `analyze_impact` at `verbosity=full` over 20 tasks = 0.924 (ceiling 0.20). Each full row repeats a 40-char revision, the full `subjectUri`, `repoPath`, `sourceProvider`, `freshness` and `includedInInitialResponse`, while `content` is a short skeleton line.
 Fix plan: hoist per-envelope constants (revision, provider, freshness) out of rows, drop `repoPath` when it is inside `subjectUri`, and/or include the caller's call-site line as content. Re-measure.
 Fix (Iteration 33): full rows are `FullEvidenceRow` {id, cat, uri, lines, content} plus revision/provider/freshness ONLY when they differ from the envelope (revision, `dylext_ast`, `verified`); the persisted record stays available (`get_evidence`, `fullEvidence()`). Median metadata share 0.924 -> 0.29 (ceiling 0.20 still not met: the envelope itself - analysisId, 40-char revision, target URI - and row keys remain). Test `LeanFullRowFromSpecTest`; S1.11's "compact >= 50% smaller than full" marked CORRECTED (compact 2559 vs lean full 3477 chars).
@@ -526,4 +526,8 @@ Tests: `EvidenceDigestBatchingTest`, `ImpactServiceTest.workflowImpactIsNotRecor
 `IncomingEdgesBulkIT` (bulk == per-id, live and snapshot). Result (warm, gateway, n=30): analyze_impact p95 603 -> ~250 ms,
 explain_symbol 302 -> ~170 ms, prepare 44 -> ~40 ms. Statements per analyze 3722 -> 475 (310 are evidence rows).
 Open: analyze still above the 186 ms T1 number (now ~3x more rows); workflow tools are no longer in the ledger at all.
+Follow-up (S1.18, user: "one read of all is not good"): rows are ranked on metadata only (location + stored token count);
+skeleton text is read for the shown rows only; the rest are persisted deferred and materialized by `get_evidence` (one read,
+written back). `DeferredEvidenceFromSpecTest` (3). Latency unchanged within noise (analyze p95 ~280 ms): the remaining cost is
+not content reads. Bench: full overhead 0.199 PASS (F-039), sufficiency 0.85, gate PASS.
 

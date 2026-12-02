@@ -6,6 +6,7 @@ import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
 import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
 import io.github.vedmider.dylext.domain.analysis.Evidence;
+import io.github.vedmider.dylext.domain.analysis.Freshness;
 import io.github.vedmider.dylext.domain.analysis.GetEvidencePayload;
 import io.github.vedmider.dylext.domain.analysis.OmittedEntry;
 import io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase;
@@ -35,6 +36,14 @@ public class GetEvidenceService implements GetEvidenceUseCase {
         this.catalog = catalog;
     }
 
+    private EvidenceAssembler assembler;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRetrieve(io.github.vedmider.dylext.domain.port.in.RetrieveUseCase retrieve,
+                     io.github.vedmider.dylext.domain.port.out.Tokenizer tokenizer) {
+        this.assembler = new EvidenceAssembler(retrieve, tokenizer);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
         metricsRecorder.use(store);
@@ -47,7 +56,9 @@ public class GetEvidenceService implements GetEvidenceUseCase {
                 ErrorCode.ANALYSIS_EXPIRED, "analysis_id is unknown or expired: " + analysisId));
 
         metricsRecorder.followup(analysisId);
-        List<Evidence> found = store.findEvidence(analysisId, evidenceIds, now);
+        String newer = supersededBy(result);
+        List<Evidence> found = materialize(analysisId, store.findEvidence(analysisId, evidenceIds, now),
+                newer == null ? Freshness.VERIFIED : Freshness.POTENTIALLY_STALE);
         Set<String> foundIds = new HashSet<>();
         found.forEach(e -> foundIds.add(e.evidenceId()));
         List<String> missing = evidenceIds.stream().filter(id -> !foundIds.contains(id)).toList();
@@ -69,7 +80,6 @@ public class GetEvidenceService implements GetEvidenceUseCase {
         AnalysisStatus status = missing.isEmpty() && omittedIds.isEmpty()
                 ? AnalysisStatus.COMPLETE : AnalysisStatus.PARTIAL;
 
-        String newer = supersededBy(result);
         return AnalysisEnvelope.builder()
                 .analysisId(result.analysisId())
                 .repoId(result.repoId())
@@ -81,6 +91,33 @@ public class GetEvidenceService implements GetEvidenceUseCase {
                 .omitted(omitted)
                 .limitations(newer == null ? List.of() : List.of(io.github.vedmider.dylext.domain.analysis.Limitation.REVISION_SUPERSEDED))
                 .build();
+    }
+
+    /** Deferred rows get their content now (one read, written back); rows whose symbol is gone are dropped. */
+    private List<Evidence> materialize(String analysisId, List<Evidence> found, Freshness freshness) {
+        if (assembler == null || found.stream().noneMatch(Evidence::isDeferred)) {
+            return found.stream().filter(e -> !e.isDeferred()).toList();
+        }
+        List<Evidence> out;
+        try {
+            out = assembler.materialize(found, freshness);
+        } catch (java.util.NoSuchElementException gone) {
+            out = new ArrayList<>();
+            for (Evidence e : found) {
+                try {
+                    out.add(assembler.materialize(List.of(e), freshness).get(0));
+                } catch (java.util.NoSuchElementException missing) {
+                    // the symbol left the index: reported in `missing`
+                }
+            }
+        }
+        Set<String> deferred = new HashSet<>();
+        found.stream().filter(Evidence::isDeferred).forEach(e -> deferred.add(e.evidenceId()));
+        List<Evidence> filled = out.stream().filter(e -> deferred.contains(e.evidenceId())).toList();
+        if (!filled.isEmpty()) {
+            store.materialize(analysisId, filled);
+        }
+        return out;
     }
 
     /** The current commit when HEAD moved since the analysis; null when unchanged or not determinable. */

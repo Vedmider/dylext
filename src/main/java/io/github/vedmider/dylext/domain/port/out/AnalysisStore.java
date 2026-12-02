@@ -11,6 +11,10 @@ public interface AnalysisStore {
 
     void save(AnalysisResult result);
 
+    /** Writes drilled-down content into deferred rows so later drill-downs are stable (specs/S1.18). */
+    default void materialize(String analysisId, List<Evidence> rows) {
+    }
+
     /** The result with all its evidence, or empty when unknown or expired ({@code now >= expiresAt}). */
     Optional<AnalysisResult> find(String analysisId, Instant now);
 
