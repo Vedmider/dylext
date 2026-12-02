@@ -390,6 +390,26 @@ def sa27():
     return ok, "code=%s docs=%s fields=%s empty=%s" % (code, docs, fields, bad)
 
 
+@case("SA28", "H", "a working draft is hidden until promoted; promotion supersedes the old approved doc (S4.7)")
+def sa28():
+    word = uniq("lifecyc")
+    old, new = "%s-old.md" % word, "%s-new.md" % word
+    ingest(old, "# Old\nThe %s decision is redis.\n" % word)
+    js = {"Content-Type": "application/json"}
+    saved, _ = http("POST", "/api/documents/%s/working" % new, json.dumps(
+        {"content": "# New\nThe %s decision is caffeine.\n" % word, "supersedes": old}).encode(), js)
+    before = [h.get("source") for h in retrieve("%s decision" % word)[1] if word in h.get("source", "")]
+    pcode, pbody = http("POST", "/api/documents/%s/promote" % new, b"{}", js)
+    after = [h.get("source") for h in retrieve("%s decision" % word)[1] if word in h.get("source", "")]
+    again, _ = http("POST", "/api/documents/%s/promote" % old, json.dumps({"to": "approved"}).encode(), js)
+    for d in (old, new):
+        http("DELETE", "/api/documents/%s" % d)
+    sup = json.loads(pbody).get("superseded") if pcode == 200 else None
+    ok = saved == 200 and before == [old] and pcode == 200 and sup == old and after == [new] and again == 409
+    return ok, "save=%s before=%s promote=%s superseded=%s after=%s reapprove=%s" % (
+        saved, before, pcode, sup, after, again)
+
+
 def main():
     global BASE
     ap = argparse.ArgumentParser()

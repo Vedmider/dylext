@@ -43,3 +43,4 @@ VERIFY | review_change on dylext commits 555f84a/8367fd6 | review_change | n/a (
 VERIFY | rule files in local repos | review_change (0 rules on dylext) | n/a | ls/grep -il scoped to /local/IdeaProjects/*/ top-level rule files
 VERIFY | review_pull_request 293e3af..HEAD file count | review_pull_request | n/a | git diff --shortstat 293e3af HEAD
 VERIFY | resolve_context live via gateway | resolve_context | n/a | curl ingest of specs with symbols/paths
+VERIFY | draft lifecycle live via gateway tools | save_working_document/resolve_context/promote_document/search_knowledge | n/a | curl promote cleanup
