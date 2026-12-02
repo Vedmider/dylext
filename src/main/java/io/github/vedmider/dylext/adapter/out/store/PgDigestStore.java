@@ -423,11 +423,16 @@ public class PgDigestStore implements DigestStore {
     }
 
     private int resolveByMode(String repo) {
+        int types = resolveTypeReferences(repo);
+        return types + resolveCallsByMode(repo);
+    }
+
+    private int resolveCallsByMode(String repo) {
         if ("name".equalsIgnoreCase(resolveMode)) {
             return jdbc.update("""
                     UPDATE edges e SET dst_id = s.id
                     FROM symbols s
-                    WHERE e.dst_id IS NULL AND e.repo = ? AND s.repo = e.repo
+                    WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind <> 'references_type' AND s.repo = e.repo
                       AND s.name = e.dst_name AND s.symbol_path <> '<module>' AND s.kind <> 'FIELD'
                     """, repo);
         }
@@ -445,7 +450,7 @@ public class PgDigestStore implements DigestStore {
                              (e.dst_recv IS NOT NULL AND s.symbol_path LIKE e.dst_recv || '#%') DESC,
                              s.id
                     LIMIT 1)
-                WHERE e.dst_id IS NULL AND e.repo = ?
+                WHERE e.dst_id IS NULL AND e.repo = ? AND e.kind <> 'references_type'
                   AND EXISTS (SELECT 1 FROM symbols s2
                               WHERE s2.repo = e.repo AND s2.name = e.dst_name AND s2.symbol_path <> '<module>'
                                 AND s2.kind <> 'FIELD')
@@ -470,13 +475,19 @@ public class PgDigestStore implements DigestStore {
 
     private int classifyCount(String repo) {
         return jdbc.update("""
-                UPDATE edges e SET edge_type = 'CALLS', provider = 'dylext_ast', provider_version = ?,
+                UPDATE edges e SET provider = 'dylext_ast', provider_version = ?,
+                    edge_type = CASE WHEN e.kind = 'references_type' THEN 'REFERENCES_TYPE' ELSE 'CALLS' END,
                     resolution_status = k.status,
                     impact_certainty = CASE WHEN k.status LIKE 'unresolved%' THEN 'speculative'
-                        WHEN k.status = 'resolved_interface' OR e.ambiguous THEN 'potential' ELSE 'direct' END,
+                        WHEN k.status = 'resolved_interface' OR e.ambiguous OR e.kind = 'references_type'
+                            THEN 'potential' ELSE 'direct' END,
                     confidence = CASE WHEN k.status LIKE 'unresolved%' THEN 0.2
-                        WHEN k.status = 'resolved_interface' THEN 0.6 WHEN e.ambiguous THEN 0.5 ELSE 1.0 END
+                        WHEN k.status = 'resolved_interface' OR e.kind = 'references_type' THEN 0.6
+                        WHEN e.ambiguous THEN 0.5 ELSE 1.0 END
                 FROM (SELECT e2.id, CASE
+                        WHEN e2.kind = 'references_type' AND e2.dst_id IS NULL THEN 'unresolved_external'
+                        WHEN e2.kind = 'references_type' AND d.kind = 'INTERFACE' THEN 'resolved_interface'
+                        WHEN e2.kind = 'references_type' THEN 'resolved_concrete'
                         WHEN e2.dst_id IS NOT NULL AND (d.kind = 'INTERFACE' OR o.kind = 'INTERFACE'
                              OR EXISTS (SELECT 1 FROM symbols r WHERE r.repo = e2.repo AND r.kind = 'INTERFACE'
                                         AND r.name = regexp_replace(e2.dst_recv, '^.*[.]', '')))
@@ -502,6 +513,7 @@ public class PgDigestStore implements DigestStore {
                 "SELECT e.id, e.dst_name, e.dst_arity, e.dst_param_types, e.dst_recv, s.language, s.symbol_path "
                         + "FROM edges e "
                         + "JOIN symbols s ON s.id = e.src_id WHERE e.dst_id IS NULL AND e.repo = ? "
+                        + "AND e.kind <> 'references_type' "
                         + "AND EXISTS (SELECT 1 FROM symbols t WHERE t.repo = e.repo AND t.name = e.dst_name)",
                 (rs, i) -> new PendingEdge(rs.getLong("id"), rs.getString("dst_name"),
                         (Integer) rs.getObject("dst_arity"), rs.getString("dst_param_types"),
@@ -553,6 +565,23 @@ public class PgDigestStore implements DigestStore {
         }
         jdbc.batchUpdate("UPDATE edges SET dst_id = ? WHERE id = ?", resolved);
         return resolved.size() + fannedOut;
+    }
+
+    /** Binds a type reference to the single repo type its qualifier (package or "*") allows; else leaves it. */
+    private int resolveTypeReferences(String repo) {
+        return jdbc.update("""
+                UPDATE edges e SET dst_id = c.id
+                FROM (SELECT e2.id AS edge_id, min(t.id) AS id
+                      FROM edges e2
+                      JOIN symbols src ON src.id = e2.src_id
+                      JOIN symbols t ON t.repo = e2.repo AND t.name = e2.dst_name AND t.language = src.language
+                           AND t.kind IN ('CLASS','INTERFACE','ENUM','RECORD')
+                           AND (e2.dst_recv = '*' OR (left(t.symbol_path, length(e2.dst_recv) + 1) = e2.dst_recv || '.'
+                                AND substring(t.symbol_path FROM length(e2.dst_recv) + 2) ~ '^[A-Z]'))
+                      WHERE e2.repo = ? AND e2.kind = 'references_type' AND e2.dst_id IS NULL
+                      GROUP BY e2.id HAVING count(*) = 1) c
+                WHERE e.id = c.edge_id
+                """, repo);
     }
 
     /** Point the edge at the first candidate and clone an ambiguous edge for each remaining one. */
@@ -650,7 +679,8 @@ public class PgDigestStore implements DigestStore {
     @Override
     public List<String> calleesOf(String symbolId) {
         return jdbc.queryForList(
-                "SELECT DISTINCT dst_id FROM edges WHERE src_id=? AND dst_id IS NOT NULL AND dst_id<>? ORDER BY dst_id",
+                "SELECT DISTINCT dst_id FROM edges WHERE src_id=? AND dst_id IS NOT NULL AND dst_id<>? "
+                        + "AND kind <> 'references_type' ORDER BY dst_id",
                 String.class, symbolId, symbolId);
     }
 

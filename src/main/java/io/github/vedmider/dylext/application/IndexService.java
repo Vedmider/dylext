@@ -290,18 +290,24 @@ public class IndexService implements IndexUseCase {
 
     private static List<CodeEdge> callEdges(String repo, Symbol s) {
         boolean callable = s.kind() == SymbolKind.METHOD || s.kind() == SymbolKind.CONSTRUCTOR;
-        if (!callable) {
+        if (!callable && s.kind() != SymbolKind.FIELD) {
             return List.of();
         }
         return s.callTargets().stream()
+                .filter(t -> callable || t.startsWith("^"))
                 .map(t -> toEdge(repo, s.id(), t))   // "[recv.]name[/arity]" -> precise edge
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .toList();
     }
 
-    /** Parse a call target "[recv.]name[/arity][#T1,T2]" into an edge with name, arity, receiver, param types. */
+    /** Parse a call target "[recv.]name[/arity][#T1,T2]" (or a type reference "^qualifier.Name") into an edge. */
     static CodeEdge toEdge(String repo, String srcId, String rawTarget) {
+        if (rawTarget.startsWith("^")) {
+            int dot = rawTarget.lastIndexOf('.');
+            return dot <= 1 || dot == rawTarget.length() - 1 ? null
+                    : CodeEdge.typeReference(repo, srcId, rawTarget.substring(dot + 1), rawTarget.substring(1, dot));
+        }
         String target = rawTarget;
         String paramTypes = null;
         int hash = target.indexOf('#');

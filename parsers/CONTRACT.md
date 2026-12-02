@@ -41,6 +41,8 @@ symbol so indexing never fails.
 - New Tier-1 fields are additive; older sidecars that omit them stay valid (adapter is default-tolerant).
 - `callTargets` carry **qualified** names where the parser can resolve them intra-file; bare names
   otherwise. Dylext's `resolvePendingEdges` links them to defining symbols across files.
+- A `callTargets` entry starting with `^` is a type reference, `^<package|*>.<SimpleName>` (specs/S2.12), stored as a
+  `REFERENCES_TYPE` edge and bound only to a CLASS/INTERFACE/ENUM/RECORD. Optional; only the Java extractor emits it today.
 
 ## Per-language mapping
 | concept            | Java (in-proc)     | Go (sidecar)              | Python (sidecar)            | TS/JS (sidecar)                       |

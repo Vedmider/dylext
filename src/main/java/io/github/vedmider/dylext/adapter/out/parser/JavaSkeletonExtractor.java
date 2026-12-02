@@ -65,10 +65,21 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         String pkg = cu.getPackageDeclaration().map(p -> p.getNameAsString()).orElse("");
         List<String> imports = cu.getImports().stream().map(i -> i.getNameAsString()).toList();
 
+        java.util.Map<String, String> singleImports = new java.util.HashMap<>();
+        boolean onDemand = false;
+        for (var imp : cu.getImports()) {
+            if (imp.isAsterisk() && !imp.isStatic()) {
+                onDemand = true;
+            } else if (!imp.isAsterisk() && !imp.isStatic()) {
+                String q = imp.getNameAsString();
+                int dot = q.lastIndexOf('.');
+                singleImports.put(q.substring(dot + 1), dot > 0 ? q.substring(0, dot) : "*");
+            }
+        }
         List<String> typeLines = new ArrayList<>();
         for (TypeDeclaration<?> type : cu.getTypes()) {
             typeLines.add(typeHeader(type));
-            collectType(repo, filePath, pkg, type, out);
+            collectType(repo, filePath, pkg, type, out, new TypeScope(pkg, singleImports, onDemand));
         }
 
         String moduleSkeleton = moduleSkeletonText(pkg, imports, typeLines);
@@ -77,27 +88,74 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
     }
 
     private void collectType(String repo, String file, String pkg, TypeDeclaration<?> type,
-                             List<Symbol> out) {
+                             List<Symbol> out, TypeScope scope) {
         String typeName = type.getNameAsString();
         String typePath = pkg.isEmpty() ? typeName : pkg + "." + typeName;
-        out.add(symbol(repo, file, typePath, type, kindOf(type), typeName, typeHeader(type), null));
+        out.add(symbol(repo, file, typePath, type, kindOf(type), typeName, typeHeader(type), null, scope));
+        TypeScope inner = scope.declaring(typeName);
 
         type.getMembers().forEach(member -> {
             if (member instanceof MethodDeclaration m) {
                 out.add(symbol(repo, file, typePath + "#" + m.getNameAsString() + paramDescriptor(m), m,
-                        SymbolKind.METHOD, m.getNameAsString(), signatureOf(m), m));
+                        SymbolKind.METHOD, m.getNameAsString(), signatureOf(m), m, inner));
             } else if (member instanceof ConstructorDeclaration c) {
                 out.add(symbol(repo, file, typePath + "#" + c.getNameAsString() + paramDescriptor(c), c,
-                        SymbolKind.CONSTRUCTOR, c.getNameAsString(), signatureOf(c), c));
+                        SymbolKind.CONSTRUCTOR, c.getNameAsString(), signatureOf(c), c, inner));
             } else if (member instanceof FieldDeclaration f) {
                 for (VariableDeclarator v : f.getVariables()) {
                     out.add(symbol(repo, file, typePath + "#" + v.getNameAsString(), f,
-                            SymbolKind.FIELD, v.getNameAsString(), fieldSignature(f, v), f));
+                            SymbolKind.FIELD, v.getNameAsString(), fieldSignature(f, v), f, inner));
                 }
             } else if (member instanceof TypeDeclaration<?> nested) {
-                collectType(repo, file, typePath, nested, out);
+                collectType(repo, file, typePath, nested, out, inner);
             }
         });
+    }
+
+    private static final Set<String> JDK_NAMES = Set.of("String", "Object", "Integer", "Long", "Short", "Byte",
+            "Double", "Float", "Boolean", "Character", "Void", "Number", "List", "Map", "Set", "Collection",
+            "Optional", "Iterable", "Stream", "Exception", "RuntimeException", "Throwable", "Class");
+
+    /** The import/package context a type reference is qualified with (specs/S2.12). */
+    private record TypeScope(String pkg, java.util.Map<String, String> imports, boolean onDemand,
+                             Set<String> declaring) {
+        TypeScope(String pkg, java.util.Map<String, String> imports, boolean onDemand) {
+            this(pkg, imports, onDemand, Set.of());
+        }
+
+        TypeScope declaring(String typeName) {
+            Set<String> names = new java.util.HashSet<>(declaring);
+            names.add(typeName);
+            return new TypeScope(pkg, imports, onDemand, names);
+        }
+
+        String qualifier(com.github.javaparser.ast.type.ClassOrInterfaceType t) {
+            String name = t.getNameAsString();
+            if (t.getScope().isPresent()) {
+                return "*";
+            }
+            if (imports.containsKey(name)) {
+                return imports.get(name);
+            }
+            return onDemand ? "*" : (pkg.isEmpty() ? "*" : pkg);
+        }
+    }
+
+    private static List<String> typeReferences(com.github.javaparser.ast.Node node, TypeScope scope) {
+        Set<String> refs = new LinkedHashSet<>();
+        for (var t : node.findAll(com.github.javaparser.ast.type.ClassOrInterfaceType.class)) {
+            if (t.getParentNode().filter(p -> p instanceof com.github.javaparser.ast.type.ClassOrInterfaceType o
+                    && o.getScope().filter(s -> s == t).isPresent()).isPresent()) {
+                continue;   // "Outer" of Outer.Inner is a qualifier, not a separate use
+            }
+            String name = t.getNameAsString();
+            if (name.length() == 1 || JDK_NAMES.contains(name) || scope.declaring().contains(name)
+                    || !Character.isUpperCase(name.charAt(0))) {
+                continue;
+            }
+            refs.add("^" + scope.qualifier(t) + "." + name);
+        }
+        return new ArrayList<>(refs);
     }
 
     /** Parameter-type list, e.g. "(String,int)", so overloaded methods/constructors get a unique symbolPath. */
@@ -109,11 +167,15 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
 
     private Symbol symbol(String repo, String file, String symbolPath,
                           com.github.javaparser.ast.Node node, SymbolKind kind, String name,
-                          String signature, com.github.javaparser.ast.Node bodyNode) {
+                          String signature, com.github.javaparser.ast.Node bodyNode, TypeScope scope) {
         int start = node.getBegin().map(p -> p.line).orElse(1);
         int end = node.getEnd().map(p -> p.line).orElse(start);
         String doc = firstDocLine(node);
         List<String> calls = bodyNode == null ? List.of() : callTargets(bodyNode);
+        if (bodyNode != null) {
+            calls = new ArrayList<>(calls);
+            calls.addAll(typeReferences(bodyNode, scope));
+        }
         String hash = Hashing.sha256(signature + "|" + doc + "|" + String.join(",", calls));
         return new Symbol(Symbol.idOf(repo, file, symbolPath), repo, file, "java", kind, name,
                 symbolPath, signature, doc, start, end, calls, hash);

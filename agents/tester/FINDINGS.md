@@ -467,5 +467,37 @@ Fix (Iteration 33): full rows are `FullEvidenceRow` {id, cat, uri, lines, conten
 Scenario: chasing F-038. After re-indexing rw-sec-certm at the same HEAD/fingerprint, global `impact_of(JobQueue)` = 478 callers but `analyze_impact` (snapshot reads on) still answered 0 from the old snapshot: identity (base, fingerprint) was unchanged, so `begin` reused the READY snapshot and nothing recaptured it.
 Fix: `repo_state.graph_version` bumps whenever the live graph changes (resolve/classify with changes, reopen, file delete, clear) (V24); a snapshot records the version it captured; `SnapshotResolver` accepts it only at an equal version; `SnapshotRecorder.begin` retires a READY snapshot of the same identity whose version differs and recaptures. Migration correction: V24 set old snapshots to version 0 (which made already-stale ones look current); V25 tried `updated_at` (wrong: every `begin` touches it); V26 marks snapshots CREATED before V24 as unknown (null). Also fixed an NPE in `graphVersionOf` (Optional of a null column) that silently disabled recapture. Tests: `SnapshotGraphVersionFromSpecIT` (3). Live: rw-sec-certm answers from a fresh snapshot with callers.
 
-## F-041 `analyze_impact` recall is measured against type references, but the graph only has CALLS edges   [status: OPEN] [sev: M] [app: dylext]
+## F-041 `analyze_impact` recall is measured against type references, but the graph only has CALLS edges   [status: FIXED] [sev: M] [app: dylext]
 Evidence (S0.4b bench after F-038/F-040): remaining low-recall tasks are model/DTO classes used as parameter/field TYPES (e.g. AsymmetricKeyCertManager, recall 0.09: 11 files mention it, its methods are called through hot getters like `getName` that fan out). The class-truth grep counts every file naming the type; Dylext only has `CALLS` edges (no `REFERENCES_TYPE`, S2.8). Fix plan: emit `REFERENCES_TYPE` edges for field/parameter/local/return types and include them (as `potential`) in a type's blast radius; re-measure.
+Fix (S2.12, `specs/S2.12-references-type-edges.md`): the Java extractor emits `^<package|*>.<Name>` type references from
+methods, constructors and fields (params, return, throws, locals, casts, generics, `new`); stored as `REFERENCES_TYPE`
+edges, bound only to a CLASS/INTERFACE/ENUM/RECORD by import/package (unique or left unbound, never fanned out), labelled
+`potential` (0.6). `calleesOf` and the explain "other calls" count exclude them. IndexGeneration 8. Tests
+`TypeReferenceTargetsFromSpecTest` (4), `ReferencesTypeEdgesFromSpecIT` (5), e2e WF17. Bench: sufficiency 0.60 -> 0.85,
+gate PASS; zone tokens 54.8% -> 47.5% (rows got more numerous). Type refs are ~4% of edges on rw-sec-certm.
+
+## F-042 An id from the ambiguity list fails when passed back as `symbol`; the list can omit the types   [status: FIXED] [sev: M] [app: dylext]
+Scenario: bench retry on `analyze_impact {repo:rw-sec-certm, symbol:HttpRequestSender}` (two same-named classes).
+Actual: the 5 listed candidates were 4 constructors + 1 class (the src class missing); passing a listed id as `symbol` gave
+"no symbol named '<id>'". Root cause: `RequestResolver.resolveSymbol` listed hits in search order and matched `symbol`
+only by name. Fix: types listed first; a `symbol` starting with `<repo>:` or `repo://` is taken as the id (URI normalized).
+Tests: `RequestResolverFromSpecTest.twoSameNamedTypesAreListedBeforeTheirConstructors`,
+`aCandidateIdPassedBackAsSymbolIsAcceptedAsSymbolId`; e2e WF18. Spec S1.0b amended.
+
+## F-043 Two syncs sharing one BUILDING snapshot both publish it; the second WARNs "is READY, not BUILDING"   [status: FIXED] [sev: L] [app: dylext]
+Seen in `mvn verify` logs (FreshnessGateIT/SyncServiceIT). The end state was correct (READY) but the second publish redid
+the capture and logged two WARNs (publish failed + markFailed failed). Fix: `SnapshotRecorder.publish` skips a snapshot that
+is no longer BUILDING (debug log). Also: pending-retry tasks no longer run after executor shutdown. Test
+`SnapshotDuplicatePublishTest` (3; 2 red before).
+
+## F-044 DB outage floods the log: DeferredReopenWorker WARNs on every 2 s poll   [status: FIXED] [sev: L] [app: dylext]
+165 WARN lines in one `mvn verify` (cached test contexts whose Postgres was stopped); the same happens in production during a
+DB outage. Fix: one WARN when failures start, DEBUG while they continue, one INFO on recovery. Test
+`DeferredReopenWorkerOutageLogTest`.
+
+## F-045 IT log noise: cached Spring contexts keep polling stopped per-class Postgres containers   [status: OPEN] [sev: L] [app: agent]
+~330 Hikari "Failed to validate connection" WARNs per `mvn verify`, all from contexts of earlier IT classes (each IT starts its
+own container; Spring's context cache keeps the old context and its schedulers alive). Harmless to results, hides real
+warnings. Tried `spring.test.context.cache.maxSize=1`: IT phase 4 -> 20 min and the noise stayed, reverted. Plan: one
+shared singleton Postgres container for all ITs (also faster).
+

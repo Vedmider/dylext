@@ -136,6 +136,29 @@ class RequestResolverFromSpecTest {
     }
 
     @Test
+    void twoSameNamedTypesAreListedBeforeTheirConstructors() {
+        List<SymbolDigest> hits = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            hits.add(sym("outer:t:T#T(" + i + ")", "CONSTRUCTOR", "T"));
+        }
+        hits.add(sym("outer:a:a.T", "CLASS", "T"));
+        hits.add(sym("outer:b:b.T", "CLASS", "T"));
+        when(retrieve.searchSymbols("outer", "T", 10)).thenReturn(hits);
+        assertThatThrownBy(() -> resolver.resolveSymbol("outer", null, "T"))
+                .hasMessageContaining("outer:a:a.T").hasMessageContaining("outer:b:b.T");
+    }
+
+    @Test
+    void aCandidateIdPassedBackAsSymbolIsAcceptedAsSymbolId() {
+        assertThat(resolver.resolveSymbol("outer", null, "outer:a:A#run()")).isEqualTo("outer:a:A#run()");
+        var digests = org.mockito.Mockito.mock(io.github.vedmider.dylext.domain.port.out.DigestStore.class);
+        when(digests.idForUri("repo://outer/a#A.run()")).thenReturn(java.util.Optional.of("outer:a:A#run()"));
+        resolver.setDigests(digests);
+        assertThat(resolver.resolveSymbol("outer", null, "repo://outer/a#A.run()")).isEqualTo("outer:a:A#run()");
+        verify(retrieve, never()).searchSymbols(anyString(), anyString(), anyInt());
+    }
+
+    @Test
     void aTypeWinsOverItsOwnConstructor() {
         when(retrieve.searchSymbols("outer", "Svc", 10)).thenReturn(List.of(
                 sym("outer:s:Svc", "CLASS", "Svc"), sym("outer:s:Svc#Svc()", "CONSTRUCTOR", "Svc")));

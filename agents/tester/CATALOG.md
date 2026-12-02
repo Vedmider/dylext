@@ -31,6 +31,7 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 | DX22 | HTTP `/mcp`: notifications, batch arrays, wrong content type, huge body, concurrent calls | todo |
 | DX23 | `impact_of` for framework-wired classes (Spring beans, controllers) reports zero callers: is that signalled? | done-finding(F-005) |
 | DX25 | impact_of precision on real code (fields, ctors, external types, method refs, late implementations) | done-finding(F-024,F-026) |
+| DX26 | type-only uses (field/param/generic) of a class appear in its blast radius; ambiguous-name retry with a listed id | done-finding(F-041,F-042) |
 | DX24 | TS/JS idiomatic parsing: arrow-fn/function-expr consts, CommonJS `module.exports`/`exports.x`, `type` aliases, anonymous `export default`; call edges from arrow consts | done-finding(F-019) |
 
 ## Sestacon, uncovered or exploratory

@@ -1984,6 +1984,41 @@ def wf16(ctx, c):
     c.expect(not bad.ok and bad.code == -32001 and "unknown symbol_uri" in (bad.msg or ""), show(bad))
 
 
+@case("WF17", "a type used only as a parameter/field type is in its blast radius (S2.12, F-041)", "H",
+      "analyze_impact on the type lists the referencing declarations as potential_impact")
+def wf17(ctx, c):
+    name = ctx.rname("wf17")
+    r = Repo.create(name)
+    r.write("p/Model.java", "package p;\npublic class Model { public Model() {} }\n")
+    r.write("p/Svc.java", "package p;\npublic class Svc { private Model held;\n  void take(Model m) {} }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    res = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Model"})
+    c.expect(res.ok, show(res))
+    if res.ok:
+        syms = {e.get("sym") for e in res.data["payload"]["evidence"]}
+        c.expect({"Svc#held", "Svc#take(Model)"} <= syms, "type users missing: %s" % sorted(syms))
+        c.expect(res.data["payload"].get("certainty") == "potential_impact", show(res))
+
+
+@case("WF18", "an ambiguous name lists the types first and a listed id passed back as symbol works (F-042)", "M",
+      "two same-named classes with constructors: both class ids are listed; retrying with one of them succeeds")
+def wf18(ctx, c):
+    name = ctx.rname("wf18")
+    r = Repo.create(name)
+    for pkg in ("a", "b"):
+        ctors = "  public Dup() {}\n  public Dup(int a) {}\n  public Dup(int a, int b) {}\n"
+        r.write("%s/Dup.java" % pkg, "package %s;\npublic class Dup {\n%s}\n" % (pkg, ctors))
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    amb = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Dup"})
+    msg = amb.msg or ""
+    want = ["%s:%s/Dup.java:%s.Dup" % (name, p, p) for p in ("a", "b")]
+    c.expect(not amb.ok and all(w + "," in msg + "," for w in want), "types not listed: %s" % msg[:300])
+    retry = ctx.m.call("analyze_impact", {"repo": name, "symbol": want[0]})
+    c.expect(retry.ok, "retry with a listed id failed: %s" % show(retry))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma list of case ids or group letters, e.g. O,B05")

@@ -53,6 +53,9 @@ public class RequestResolver {
         if (symbol == null || symbol.isBlank()) {
             throw new IllegalArgumentException("missing required argument: symbolId or symbol");
         }
+        if (symbol.startsWith(repo + ":") || symbol.startsWith("repo://")) {
+            return normalizeSymbolId(symbol);   // a candidate id copied back from the ambiguity error (F-042)
+        }
         List<SymbolDigest> exact = retrieve.searchSymbols(repo, symbol, 10).stream()
                 .filter(s -> symbol.equals(s.name())).toList();
         if (exact.isEmpty()) {
@@ -66,7 +69,8 @@ public class RequestResolver {
             return types.get(0).id();
         }
         List<String> shown = new ArrayList<>();
-        exact.stream().limit(CANDIDATES_SHOWN).forEach(s -> shown.add(s.id()));
+        java.util.stream.Stream.concat(types.stream(), exact.stream().filter(s -> !TYPES.contains(s.kind())))
+                .limit(CANDIDATES_SHOWN).forEach(s -> shown.add(s.id()));
         throw invalid("ambiguous symbol name '" + symbol + "'; pass symbolId, one of: " + String.join(", ", shown));
     }
 

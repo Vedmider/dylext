@@ -126,20 +126,37 @@ def content_tokens(rows):
     return sum(tokens(str(r[k])) for r in rows for k in CONTENT_KEYS if r.get(k) is not None)
 
 
+def analyze(port, repo, cls, extra):
+    """analyze_impact by name; on an ambiguous name, retry once with the src/ type id (what an agent does)."""
+    args = dict({"repo": repo, "symbol": cls, "limit": 20}, **extra)
+    try:
+        return mcp(port, "analyze_impact", args) + (1,)
+    except RuntimeError as e:
+        msg = str(e)
+        if "ambiguous symbol name" not in msg:
+            raise
+        pick = ["%s:%s:%s" % (repo, f, t) for f, t in re.findall(re.escape(repo) + r":([^:,\s]+):([\w.$]+)(?![\w#.$])", msg)
+                if f.startswith("src/")]
+        if not pick:
+            raise
+        args["symbol"] = pick[0]
+        return mcp(port, "analyze_impact", args) + (2,)
+
+
 def dylext_full(port, repo, cls):
     """Same question at verbosity=full, for the full-verbosity overhead criterion."""
-    env, text = mcp(port, "analyze_impact", {"repo": repo, "symbol": cls, "limit": 20, "verbosity": "full"})
+    env, text, _ = analyze(port, repo, cls, {"verbosity": "full"})
     total = tokens(text)
     return {"tokens": total, "overhead": round(1 - content_tokens(env["payload"]["evidence"]) / float(total), 3)}
 
 
 def dylext(port, repo, cls):
     """One call: the agent already has the class name from the task, so it resolves + analyzes at once."""
-    env, text = mcp(port, "analyze_impact", {"repo": repo, "symbol": cls, "limit": 20})
+    env, text, calls = analyze(port, repo, cls, {})
     rows = env["payload"]["evidence"]
     files = {e["at"].rsplit(":", 1)[0] for e in rows}
     total = tokens(text)
-    return {"calls": 1, "tokens": total, "files": files, "rowFiles": [e["at"].rsplit(":", 1)[0] for e in rows],
+    return {"calls": calls, "tokens": total, "files": files, "rowFiles": [e["at"].rsplit(":", 1)[0] for e in rows],
             "overhead": round(1 - content_tokens(rows) / float(total), 3),
             "omitted": sum(o["count"] for o in env.get("omitted", [])), "status": env["status"]}
 

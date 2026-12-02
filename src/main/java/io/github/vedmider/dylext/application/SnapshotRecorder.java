@@ -5,7 +5,6 @@ import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -51,11 +50,17 @@ public class SnapshotRecorder {
                             @Value("${dylext.snapshots.async:false}") boolean async) {
         this.store = store;
         this.keep = keep;
-        this.async = async ? Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "dylext-snapshot-capture");
-            t.setDaemon(true);
-            return t;
-        }) : null;
+        if (async) {
+            var pool = new java.util.concurrent.ScheduledThreadPoolExecutor(1, r -> {
+                Thread t = new Thread(r, "dylext-snapshot-capture");
+                t.setDaemon(true);
+                return t;
+            });
+            pool.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);   // pending retries die with the context
+            this.async = pool;
+        } else {
+            this.async = null;
+        }
     }
 
     /** Snapshot id to finish later; empty when there is no revision, recording failed, or it is already finished. */
@@ -153,11 +158,16 @@ public class SnapshotRecorder {
     private void publish(String snapshotId, List<String> changedPaths, String parentSnapshotId,
                          BooleanSupplier stillCurrent) {
         try {
+            Optional<Snapshot> current = store.find(snapshotId);
+            if (current.isPresent() && current.get().status() != Snapshot.Status.BUILDING) {
+                LOG.debug("snapshot {} already {}; duplicate publish skipped", snapshotId, current.get().status());
+                return;   // F-043: another sync sharing this snapshot published it first
+            }
             if (!stillCurrent.getAsBoolean()) {
                 markFailed(snapshotId);
                 return;
             }
-            String repo = repoOf(snapshotId).orElse(null);
+            String repo = current.map(Snapshot::repo).orElse(null);
             long graphBefore = pendingGate == null || repo == null ? 0L : pendingGate.graphVersion(repo);
             if (changedPaths == null) {
                 store.captureFiles(snapshotId);

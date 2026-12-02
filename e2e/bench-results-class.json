@@ -14,18 +14,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 910
+    "tokens": 1743
    },
-   "dylextRecall": 0.8,
-   "dylextPrecision": 0.89,
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.91,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.281,
-   "overheadFull": 0.28,
-   "dylextUsefulRows": 12,
+   "overheadCompact": 0.236,
+   "overheadFull": 0.239,
+   "dylextUsefulRows": 26,
    "stockUsefulReads": 7,
-   "compactCostRatio": 0.172
+   "compactCostRatio": 0.152
   },
   {
    "repo": "dylext",
@@ -43,16 +43,16 @@
     "calls": 1,
     "tokens": 2348
    },
-   "dylextRecall": 0.75,
-   "dylextPrecision": 0.18,
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.25,
    "dylextStatus": "partial",
-   "dylextOmitted": 99,
+   "dylextOmitted": 108,
    "note": null,
-   "overheadCompact": 0.315,
-   "overheadFull": 0.295,
-   "dylextUsefulRows": 24,
+   "overheadCompact": 0.316,
+   "overheadFull": 0.299,
+   "dylextUsefulRows": 26,
    "stockUsefulReads": 4,
-   "compactCostRatio": 0.159
+   "compactCostRatio": 0.146
   },
   {
    "repo": "dylext",
@@ -95,18 +95,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1142
+    "tokens": 1144
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 0.25,
    "dylextStatus": "partial",
-   "dylextOmitted": 4,
+   "dylextOmitted": 5,
    "note": null,
-   "overheadCompact": 0.306,
-   "overheadFull": 0.29,
+   "overheadCompact": 0.308,
+   "overheadFull": 0.291,
    "dylextUsefulRows": 15,
    "stockUsefulReads": 1,
-   "compactCostRatio": 0.101
+   "compactCostRatio": 0.102
   },
   {
    "repo": "dylext",
@@ -114,7 +114,7 @@
    "truthFiles": 11,
    "stockFull": {
     "calls": 9,
-    "tokens": 21313
+    "tokens": 21329
    },
    "stockWindowed": {
     "calls": 9,
@@ -122,18 +122,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1444
+    "tokens": 2290
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 0.79,
    "dylextStatus": "partial",
-   "dylextOmitted": 0,
+   "dylextOmitted": 5,
    "note": null,
-   "overheadCompact": 0.255,
-   "overheadFull": 0.261,
-   "dylextUsefulRows": 21,
+   "overheadCompact": 0.219,
+   "overheadFull": 0.218,
+   "dylextUsefulRows": 30,
    "stockUsefulReads": 7,
-   "compactCostRatio": 0.143
+   "compactCostRatio": 0.159
   },
   {
    "repo": "dylext",
@@ -176,18 +176,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1286
+    "tokens": 1481
    },
-   "dylextRecall": 0.88,
-   "dylextPrecision": 0.64,
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.8,
    "dylextStatus": "partial",
-   "dylextOmitted": 2,
+   "dylextOmitted": 8,
    "note": null,
-   "overheadCompact": 0.29,
-   "overheadFull": 0.273,
-   "dylextUsefulRows": 19,
+   "overheadCompact": 0.294,
+   "overheadFull": 0.276,
+   "dylextUsefulRows": 25,
    "stockUsefulReads": 7,
-   "compactCostRatio": 0.135
+   "compactCostRatio": 0.118
   },
   {
    "repo": "sestacon",
@@ -203,18 +203,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 847
+    "tokens": 834
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 0.17,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.3,
-   "overheadFull": 0.293,
+   "overheadCompact": 0.289,
+   "overheadFull": 0.285,
    "dylextUsefulRows": 5,
    "stockUsefulReads": 1,
-   "compactCostRatio": 0.167
+   "compactCostRatio": 0.165
   },
   {
    "repo": "sestacon",
@@ -230,18 +230,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 868
+    "tokens": 855
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 0.33,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.275,
-   "overheadFull": 0.276,
+   "overheadCompact": 0.264,
+   "overheadFull": 0.268,
    "dylextUsefulRows": 9,
    "stockUsefulReads": 2,
-   "compactCostRatio": 0.113
+   "compactCostRatio": 0.112
   },
   {
    "repo": "sestacon",
@@ -257,15 +257,15 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1104
+    "tokens": 1099
    },
    "dylextRecall": 0.75,
    "dylextPrecision": 1.0,
    "dylextStatus": "complete",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.263,
-   "overheadFull": 0.256,
+   "overheadCompact": 0.259,
+   "overheadFull": 0.254,
    "dylextUsefulRows": 18,
    "stockUsefulReads": 4,
    "compactCostRatio": 0.112
@@ -284,18 +284,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 2458
+    "tokens": 2430
    },
-   "dylextRecall": 0.0,
-   "dylextPrecision": 0.0,
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.03,
    "dylextStatus": "partial",
-   "dylextOmitted": 764,
+   "dylextOmitted": 765,
    "note": null,
-   "overheadCompact": 0.359,
-   "overheadFull": 0.333,
-   "dylextUsefulRows": 0,
+   "overheadCompact": 0.358,
+   "overheadFull": 0.332,
+   "dylextUsefulRows": 1,
    "stockUsefulReads": 1,
-   "compactCostRatio": 2.123
+   "compactCostRatio": 2.098
   },
   {
    "repo": "rw-sec-certm",
@@ -311,18 +311,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 441
+    "tokens": 474
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 0.25,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.342,
-   "overheadFull": 0.376,
-   "dylextUsefulRows": 2,
+   "overheadCompact": 0.314,
+   "overheadFull": 0.351,
+   "dylextUsefulRows": 3,
    "stockUsefulReads": 1,
-   "compactCostRatio": 0.247
+   "compactCostRatio": 0.177
   },
   {
    "repo": "rw-sec-certm",
@@ -338,18 +338,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 738
+    "tokens": 1188
    },
-   "dylextRecall": 0.67,
-   "dylextPrecision": 0.67,
+   "dylextRecall": 1.0,
+   "dylextPrecision": 0.75,
    "dylextStatus": "partial",
-   "dylextOmitted": 0,
+   "dylextOmitted": 3,
    "note": null,
-   "overheadCompact": 0.314,
-   "overheadFull": 0.297,
-   "dylextUsefulRows": 7,
+   "overheadCompact": 0.274,
+   "overheadFull": 0.255,
+   "dylextUsefulRows": 15,
    "stockUsefulReads": 3,
-   "compactCostRatio": 0.108
+   "compactCostRatio": 0.081
   },
   {
    "repo": "rw-sec-certm",
@@ -365,18 +365,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1007
+    "tokens": 1165
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 0.6,
    "dylextStatus": "partial",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.275,
-   "overheadFull": 0.265,
-   "dylextUsefulRows": 8,
+   "overheadCompact": 0.256,
+   "overheadFull": 0.248,
+   "dylextUsefulRows": 11,
    "stockUsefulReads": 3,
-   "compactCostRatio": 0.273
+   "compactCostRatio": 0.23
   },
   {
    "repo": "rw-sec-certm",
@@ -392,16 +392,16 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1294
+    "tokens": 1471
    },
    "dylextRecall": 1.0,
    "dylextPrecision": 1.0,
-   "dylextStatus": "complete",
-   "dylextOmitted": 0,
+   "dylextStatus": "partial",
+   "dylextOmitted": 1,
    "note": null,
-   "overheadCompact": 0.222,
-   "overheadFull": 0.22,
-   "dylextUsefulRows": 20,
+   "overheadCompact": 0.226,
+   "overheadFull": 0.219,
+   "dylextUsefulRows": 23,
    "stockUsefulReads": 3,
    "compactCostRatio": 0.081
   },
@@ -418,19 +418,19 @@
     "tokens": 4749
    },
    "dylext": {
-    "calls": 1,
-    "tokens": 2308
+    "calls": 2,
+    "tokens": 2267
    },
-   "dylextRecall": 0.57,
-   "dylextPrecision": 0.22,
+   "dylextRecall": 0.93,
+   "dylextPrecision": 0.34,
    "dylextStatus": "partial",
-   "dylextOmitted": 400,
+   "dylextOmitted": 438,
    "note": null,
-   "overheadCompact": 0.333,
-   "overheadFull": 0.313,
-   "dylextUsefulRows": 9,
+   "overheadCompact": 0.347,
+   "overheadFull": 0.318,
+   "dylextUsefulRows": 13,
    "stockUsefulReads": 7,
-   "compactCostRatio": 0.378
+   "compactCostRatio": 0.257
   },
   {
    "repo": "rw-sec-certm",
@@ -446,18 +446,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 2530
+    "tokens": 2361
    },
-   "dylextRecall": 0.57,
-   "dylextPrecision": 0.33,
+   "dylextRecall": 0.79,
+   "dylextPrecision": 0.48,
    "dylextStatus": "partial",
-   "dylextOmitted": 438,
+   "dylextOmitted": 460,
    "note": null,
-   "overheadCompact": 0.338,
-   "overheadFull": 0.305,
-   "dylextUsefulRows": 18,
+   "overheadCompact": 0.36,
+   "overheadFull": 0.32,
+   "dylextUsefulRows": 27,
    "stockUsefulReads": 8,
-   "compactCostRatio": 0.303
+   "compactCostRatio": 0.189
   },
   {
    "repo": "rw-sec-certm",
@@ -473,18 +473,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 1422
+    "tokens": 1409
    },
    "dylextRecall": 0.86,
    "dylextPrecision": 1.0,
    "dylextStatus": "partial",
    "dylextOmitted": 13,
    "note": null,
-   "overheadCompact": 0.246,
-   "overheadFull": 0.256,
+   "overheadCompact": 0.239,
+   "overheadFull": 0.25,
    "dylextUsefulRows": 20,
    "stockUsefulReads": 8,
-   "compactCostRatio": 0.101
+   "compactCostRatio": 0.1
   },
   {
    "repo": "rw-sec-certm",
@@ -500,18 +500,18 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 117
+    "tokens": 917
    },
-   "dylextRecall": 0.09,
+   "dylextRecall": 0.82,
    "dylextPrecision": 1.0,
    "dylextStatus": "complete",
    "dylextOmitted": 0,
    "note": null,
-   "overheadCompact": 0.701,
-   "overheadFull": 0.707,
-   "dylextUsefulRows": 1,
+   "overheadCompact": 0.212,
+   "overheadFull": 0.211,
+   "dylextUsefulRows": 11,
    "stockUsefulReads": 7,
-   "compactCostRatio": 0.173
+   "compactCostRatio": 0.124
   },
   {
    "repo": "rw-sec-certm",
@@ -527,15 +527,15 @@
    },
    "dylext": {
     "calls": 1,
-    "tokens": 2057
+    "tokens": 2059
    },
    "dylextRecall": 0.33,
    "dylextPrecision": 0.21,
    "dylextStatus": "partial",
-   "dylextOmitted": 84,
+   "dylextOmitted": 85,
    "note": null,
-   "overheadCompact": 0.346,
-   "overheadFull": 0.321,
+   "overheadCompact": 0.34,
+   "overheadFull": 0.316,
    "dylextUsefulRows": 17,
    "stockUsefulReads": 7,
    "compactCostRatio": 0.201
@@ -543,31 +543,31 @@
  ],
  "summary": {
   "stockWindowed": {
-   "tokenReductionPct": 27.1,
+   "tokenReductionPct": 22.0,
    "tokenCI95": [
-    -3.7,
-    52.8
+    -7.8,
+    46.1
    ],
-   "callReductionPct": 79.5,
+   "callReductionPct": 78.9,
    "callCI95": [
-    74.6,
-    83.9
+    74.2,
+    83.2
    ]
   },
   "stockFull": {
-   "tokenReductionPct": 77.8,
+   "tokenReductionPct": 76.9,
    "tokenCI95": [
-    57.2,
-    90.7
+    56.3,
+    89.6
    ],
-   "callReductionPct": 79.5,
+   "callReductionPct": 78.9,
    "callCI95": [
-    74.6,
-    83.9
+    74.2,
+    83.2
    ]
   },
-  "sufficiencyRate": 0.6,
-  "meanRecall": 0.76,
+  "sufficiencyRate": 0.85,
+  "meanRecall": 0.92,
   "legacyGate": {
    "rule": "SUPERSEDED (S0.4b): >=20% tokens AND >=30% calls, mean over all tasks",
    "pass": true
@@ -582,28 +582,28 @@
    ],
    "zone": {
     "n": 14,
-    "tokenReductionPct": 54.8,
+    "tokenReductionPct": 47.5,
     "tokenCI95": [
-     42.5,
-     66.2
+     36.5,
+     58.0
     ],
-    "callReductionPct": 85.6,
+    "callReductionPct": 84.8,
     "callCI95": [
-     83.4,
-     87.6
+     82.5,
+     86.9
     ],
     "pass": true
    },
    "sufficiency": {
-    "rate": 0.6,
-    "pass": false
+    "rate": 0.85,
+    "pass": true
    },
    "outsideZone": {
     "n": 6,
     "tokenReductionPct": -37.5,
     "tokenCI95": [
-     -107.0,
-     23.5
+     -106.1,
+     22.7
     ],
     "callReductionPct": 65.3,
     "callCI95": [
@@ -613,23 +613,23 @@
     "note": "reported, not gated; routing sends these to grep"
    },
    "provisional": "emulated deterministic arms; confirm with real agent runs",
-   "pass": false
+   "pass": true
   },
   "overhead": {
    "full": {
     "n": 20,
-    "medianMetadataShare": 0.2915,
+    "medianMetadataShare": 0.28049999999999997,
     "ceiling": 0.2,
     "pass": false
    },
    "compactCostRatio": {
     "n": 20,
-    "median": 0.163,
+    "median": 0.149,
     "ceiling": 1.0,
     "pass": true,
     "rule": "dylext tokens per useful row / windowed tokens per useful read"
    },
-   "compactMetadataShareMedian": 0.303,
+   "compactMetadataShareMedian": 0.2845,
    "legacy": "SUPERSEDED (S0.4b): one 0.20 ceiling for every analysis, measured on n=1"
   }
  }

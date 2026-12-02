@@ -24,12 +24,23 @@ public class DeferredReopenWorker {
         this.batch = batch;
     }
 
+    private volatile boolean failing;
+
     @Scheduled(fixedDelayString = "${dylext.edges.reopen-interval-ms:2000}")
     void scheduled() {
         try {
             drainOnce();
+            if (failing) {
+                failing = false;
+                LOG.info("deferred edge reopen recovered");
+            }
         } catch (RuntimeException e) {
-            LOG.warn("deferred edge reopen failed: {}", e.toString());
+            if (!failing) {
+                failing = true;
+                LOG.warn("deferred edge reopen failed (silenced until it recovers): {}", e.toString());
+            } else {
+                LOG.debug("deferred edge reopen still failing: {}", e.toString());
+            }
         }
     }
 
