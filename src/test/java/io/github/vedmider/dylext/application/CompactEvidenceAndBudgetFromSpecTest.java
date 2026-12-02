@@ -220,7 +220,7 @@ class CompactEvidenceAndBudgetFromSpecTest {
 
     @Test
     void prepareImplementationContextHonoursCompactAndFull() throws Exception {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(
                 List.of(new SymbolDigest(TARGET, "METHOD", "hit", "void hit()", "", 1, 5)));
         List<String> cs = callers(1);
         when(impact.impactOf(eq(TARGET), anyInt())).thenReturn(new Impact(TARGET, cs, List.of()));

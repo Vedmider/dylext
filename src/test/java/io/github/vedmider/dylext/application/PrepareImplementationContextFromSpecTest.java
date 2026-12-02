@@ -91,7 +91,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void twoTargetsYieldSequentialEvidenceWithCallerAndTestCategories() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(
                 List.of(target("r:a.java:A#t1()", "t1"), target("r:b.java:B#t2()", "t2")));
         when(impact.impactOf(eq("r:a.java:A#t1()"), anyInt())).thenReturn(
                 new Impact("r:a.java:A#t1()", List.of("r:c.java:C#c1()"), List.of("r:t.java:T#x()")));
@@ -120,7 +120,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void persistedAnalysisHoldsExactlyTheReturnedEvidence() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
         when(impact.impactOf(eq("r:a.java:A#t1()"), anyInt())).thenReturn(
                 new Impact("r:a.java:A#t1()", List.of("r:c.java:C#c1()"), List.of()));
         digestOf("r:c.java:C#c1()");
@@ -136,7 +136,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void sharedCallerAcrossTargetsIsOneEvidenceRow() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(
                 List.of(target("r:a.java:A#t1()", "t1"), target("r:b.java:B#t2()", "t2")));
         when(impact.impactOf(anyString(), anyInt())).thenReturn(
                 new Impact("x", List.of("r:c.java:C#shared()"), List.of()));
@@ -147,7 +147,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void failingImpactLookupIsPartialWithIndexPartialAndOtherTargetsSurvive() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(
                 List.of(target("r:a.java:A#t1()", "t1"), target("r:b.java:B#t2()", "t2")));
         when(impact.impactOf(eq("r:a.java:A#t1()"), anyInt())).thenThrow(new IllegalStateException("db"));
         when(impact.impactOf(eq("r:b.java:B#t2()"), anyInt())).thenReturn(
@@ -163,7 +163,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void noMatchingSymbolsIsCompleteEmptyAndStillPersisted() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of());
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of());
 
         AnalysisEnvelope e = service.prepare("r", "q", 5, 0);
 
@@ -190,16 +190,16 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void topKIsClampedToOneThroughTwenty() {
-        when(retrieve.searchSymbols(eq("r"), eq("q"), anyInt())).thenReturn(List.of());
+        when(retrieve.findSymbols(eq("r"), eq("q"), anyInt())).thenReturn(List.of());
         service.prepare("r", "q", 500, 0);
         service.prepare("r", "q", 0, 0);
-        verify(retrieve).searchSymbols("r", "q", 20);
-        verify(retrieve).searchSymbols("r", "q", 5);
+        verify(retrieve).findSymbols("r", "q", 20);
+        verify(retrieve).findSymbols("r", "q", 5);
     }
 
     @Test
     void omittedEntriesListOnlyTheDroppedIdsOfTheirOwnCategory() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
         List<String> callers = new ArrayList<>();
         List<String> tests = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
@@ -227,7 +227,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void theEnvelopeEchoesAPositiveBudgetAndReportsANegativeOneAsZero() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of());
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of());
 
         assertThat(service.prepare("r", "q", 5, 500).tokenBudget()).isEqualTo(500);
         assertThat(service.prepare("r", "q", 5, -3).tokenBudget()).isZero();
@@ -235,7 +235,7 @@ class PrepareImplementationContextFromSpecTest {
 
     @Test
     void callersBeyondTenPerTargetAreNotReturned() {
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of(target("r:a.java:A#t1()", "t1")));
         List<String> callers = new ArrayList<>();
         for (int i = 0; i < 15; i++) {
             String id = "r:c" + i + ".java:C#m()";

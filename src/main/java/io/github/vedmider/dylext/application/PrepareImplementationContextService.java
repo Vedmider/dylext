@@ -130,7 +130,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         }
         int k = topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);
         int budget = Math.max(tokenBudget, 0);
-        List<SymbolDigest> targets = retrieve.searchSymbols(repo, query, k);
+        List<SymbolDigest> targets = retrieve.findSymbols(repo, query, k);
 
         io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();

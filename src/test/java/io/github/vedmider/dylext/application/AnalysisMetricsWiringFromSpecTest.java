@@ -65,7 +65,7 @@ class AnalysisMetricsWiringFromSpecTest {
         digestOf("r:c.java:p.C#m()");
         when(impact.impactOf(anyString(), anyInt())).thenReturn(new Impact(TARGET, List.of("r:c.java:p.C#m()"), List.of()));
         when(digests.calleesOf(anyString())).thenReturn(List.of());
-        when(retrieve.searchSymbols("r", "q", 5)).thenReturn(List.of(new SymbolDigest(TARGET, "METHOD", "hit", "void hit()", "", 1, 5)));
+        when(retrieve.findSymbols("r", "q", 5)).thenReturn(List.of(new SymbolDigest(TARGET, "METHOD", "hit", "void hit()", "", 1, 5)));
     }
 
     @AfterEach

@@ -17,6 +17,11 @@ public interface RetrieveUseCase {
     /** Lexical symbol search over name/signature/doc; cheapest entry when the file is unknown. */
     List<SymbolDigest> searchSymbols(String repo, String query, int topK);
 
+    /** Same search for a workflow tool's own target lookup: fresh, not recorded to the ledger (S5.5). */
+    default List<SymbolDigest> findSymbols(String repo, String query, int topK) {
+        return searchSymbols(repo, query, topK);
+    }
+
     /** Search restricted to files whose repo-relative path starts with {@code pathPrefix} (e.g. a module folder). */
     default List<SymbolDigest> searchSymbols(String repo, String query, int topK, String pathPrefix) {
         if (pathPrefix == null || pathPrefix.isBlank()) {

@@ -127,7 +127,7 @@ class IndexNotReadyFromSpecTest {
 
         analyze.setPartialWaitMs(0);
         explain.setPartialWaitMs(0);
-        when(retrieve.searchSymbols(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(java.util.List.of());
+        when(retrieve.findSymbols(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(java.util.List.of());
         activity.begin("r");
         assertThat(prepare.prepare("r", "q", 5, 0, Verbosity.COMPACT).status())
                 .isEqualTo(io.github.vedmider.dylext.domain.analysis.AnalysisStatus.PARTIAL);

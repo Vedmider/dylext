@@ -55,6 +55,17 @@ public class ContextService implements RetrieveUseCase {
 
     @Override
     public List<SymbolDigest> searchSymbols(String repo, String query, int topK, String pathPrefix) {
+        List<Symbol> symbols = search(repo, query, topK, pathPrefix);
+        ledger.recordServed(null, "search_symbols", servedText(symbols), wholeFiles(repo, symbols));
+        return symbols.stream().map(ContextService::toDigest).toList();
+    }
+
+    @Override
+    public List<SymbolDigest> findSymbols(String repo, String query, int topK) {
+        return search(repo, query, topK, null).stream().map(ContextService::toDigest).toList();
+    }
+
+    private List<Symbol> search(String repo, String query, int topK, String pathPrefix) {
         requireIndexed(repo);
         freshness.ensureFresh(repo);
         List<Symbol> symbols = store.searchSymbols(repo, query, topK, pathPrefix);
@@ -66,8 +77,7 @@ public class ContextService implements RetrieveUseCase {
                 }
             }
         }
-        ledger.recordServed(null, "search_symbols", servedText(symbols), wholeFiles(repo, symbols));
-        return symbols.stream().map(ContextService::toDigest).toList();
+        return symbols;
     }
 
     /** Identifier-ish tokens from a query (word + camelCase-hump splits), longest-first, for a relaxed retry. */

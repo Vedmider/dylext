@@ -62,6 +62,7 @@ class LedgerCoverageIT extends SharedPostgresTestBase {
 
     @Autowired private io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyze;
     @Autowired private io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explain;
+    @Autowired private io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepare;
 
     @Test
     void eachWorkflowCallRecordsExactlyOneLedgerRowAgainstTheShownRowsFiles(@TempDir Path dir) throws IOException {
@@ -87,5 +88,28 @@ class LedgerCoverageIT extends SharedPostgresTestBase {
         assertThat(after.baselineTokens() - before.baselineTokens()).isPositive();
         assertThat(after.byTool()).extracting(io.github.vedmider.dylext.domain.port.out.LedgerStore.ToolTotal::tool)
                 .contains("analyze_impact", "explain_symbol").doesNotContain("get_digest");
+    }
+
+    @Test
+    void prepareRecordsExactlyOneLedgerRow(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        Files.writeString(dir.resolve("demo/Greeter.java"), GREETER);
+        Files.writeString(dir.resolve("demo/Caller.java"), CALLER);
+        String repo = "ledgerprep";
+        try (org.eclipse.jgit.api.Git git = org.eclipse.jgit.api.Git.init().setDirectory(dir.toFile()).call()) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("one").setAuthor("T", "t@e.com").setSign(false).call();
+        } catch (org.eclipse.jgit.api.errors.GitAPIException e) {
+            throw new IllegalStateException(e);
+        }
+        index.index(repo, dir.toString());
+
+        Totals before = ledger.totals();
+        prepare.prepare(repo, "greet", 2, 0, io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT);
+        Totals after = ledger.totals();
+
+        assertThat(after.calls() - before.calls()).as("one row for prepare, none for its target search").isEqualTo(1);
+        assertThat(after.byTool()).extracting(io.github.vedmider.dylext.domain.port.out.LedgerStore.ToolTotal::tool)
+                .contains("prepare_implementation_context");
     }
 }

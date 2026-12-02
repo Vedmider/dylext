@@ -547,7 +547,7 @@ After F-046 the only ledger rows of a workflow call were two `get_digest` rows (
 no workflow accounting. Fix: `WorkflowLedger` records ONE row per analyze_impact / explain_symbol / prepare call: served = the
 response's measured tokens, baseline = reading the shown rows' files whole (`RetrieveUseCase.wholeFileTokens`); target lookups
 use the unrecorded `evidenceDigests`. Test `LedgerCoverageIT.eachWorkflowCallRecordsExactlyOneLedgerRowAgainstTheShownRowsFiles`
-(red first: only `get_digest`). Open: prepare's internal `searchSymbols` still records a `search_symbols` row.
+(red first: only `get_digest`). Open: prepare's internal `searchSymbols` still records a `search_symbols` row. [FIXED in Iteration 61 (S5.5): prepare uses the unrecorded `findSymbols`; `LedgerCoverageIT.prepareRecordsExactlyOneLedgerRow`.]
 
 ## F-049 Blast radius of an implementation misses files that only use its interface as a TYPE   [status: FIXED] [sev: M] [app: dylext]
 Bench with interface truth (files naming the class OR an interface it implements), 20 tasks: zone tokens 57.6%, calls 86.2%,
