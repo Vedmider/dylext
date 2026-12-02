@@ -19,7 +19,7 @@ TARGETS = ["RequestResolver", "AnalysisOrchestrator", "EnvelopeFitter", "Evidenc
 RULES = [(r"==", "!="), (r"!=", "=="), (r">=", ">"), (r"<=", "<"), (r"&&", "||"), (r"\|\|", "&&"),
          (r"return true;", "return false;"), (r"return false;", "return true;"),
          (r"\.isEmpty\(\)", ".isEmpty() == false"), (r"\bmin\(", "max("), (r"\bmax\(", "min(")]
-TIMEOUT_S = 240
+TIMEOUT_S = 600
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -35,9 +35,12 @@ def mutants(path):
     return out
 
 
-def run_tests():
+def run_tests(its=None):
+    cmd = ["mvn", "-B", "-o", "-q", "test", "-Dtest=*FromSpecTest"] if not its else [
+        "mvn", "-B", "-o", "-q", "verify", "-Dtest=*Test", "-Dit.test=" + its, "-Dsurefire.failIfNoSpecifiedTests=false"]
+    env = dict(os.environ, DOCKER_HOST="unix:///var/run/docker.sock", DOCKER_API_VERSION="1.43")
     try:
-        p = subprocess.run(["mvn", "-B", "-o", "-q", "test", "-Dtest=*FromSpecTest"], cwd=ROOT,
+        p = subprocess.run(cmd, cwd=ROOT, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
                            timeout=TIMEOUT_S)
     except subprocess.TimeoutExpired:
@@ -50,13 +53,15 @@ def main():
     ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--targets", default="", help="comma list of application classes (default: TARGETS)")
+    ap.add_argument("--its", default="", help="also run these ITs per mutant (failsafe -Dit.test pattern)")
     a = ap.parse_args()
     pool = []
-    for t in TARGETS:
+    for t in (a.targets.split(",") if a.targets else TARGETS):
         f = APP + t + ".java"
         pool += [(f,) + m for m in mutants(os.path.join(ROOT, f))]
     random.Random(a.seed).shuffle(pool)
-    ok, _ = run_tests()
+    ok, _ = run_tests(a.its)
     if not ok:
         raise SystemExit("baseline FromSpec suite is not green; refusing to mutate")
     rows = []
@@ -67,7 +72,7 @@ def main():
         lines[no] = lines[no][:c0] + rep + lines[no][c1:]
         try:
             open(path, "w", encoding="utf-8").write("\n".join(lines))
-            passed, out = run_tests()
+            passed, out = run_tests(a.its)
         finally:
             open(path, "w", encoding="utf-8").write(orig)
         compiled = "COMPILATION ERROR" not in out

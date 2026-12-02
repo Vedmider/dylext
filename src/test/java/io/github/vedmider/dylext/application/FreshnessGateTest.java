@@ -17,6 +17,19 @@ import static org.mockito.Mockito.when;
 class FreshnessGateTest {
 
     @Test
+    void aRepoThatWasNeverIndexedIsSkippedWithoutTouchingGit() {
+        DigestStore store = mock(DigestStore.class);
+        VcsClient vcs = mock(VcsClient.class);
+        SyncUseCase sync = mock(SyncUseCase.class);
+        org.mockito.Mockito.when(store.repoRoot("unknown")).thenReturn(java.util.Optional.empty());
+
+        new FreshnessGate(store, vcs, sync, true, new io.micrometer.core.instrument.simple.SimpleMeterRegistry())
+                .ensureFresh("unknown");
+
+        org.mockito.Mockito.verifyNoInteractions(vcs, sync);
+    }
+
+    @Test
     void aFailedSyncDoesNotFailTheReadButIsCountedPerRepo() {
         DigestStore store = mock(DigestStore.class);
         VcsClient vcs = mock(VcsClient.class);

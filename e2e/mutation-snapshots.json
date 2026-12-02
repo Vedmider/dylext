@@ -1,0 +1,117 @@
+{
+ "score": 0.875,
+ "rows": [
+  {
+   "file": "SnapshotParityCheck.java",
+   "line": 109,
+   "to": "||",
+   "src": "if (!b.contains(x) && out.size() < SAMPLE_IDS) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 66,
+   "to": "!=",
+   "src": "if (head == null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 138,
+   "to": ">",
+   "src": "} else if (attempt >= PENDING_MAX_RETRIES || !stillCurrent.getAsBoolean()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 182,
+   "to": "||",
+   "src": "if (stillCurrent.getAsBoolean() && graphStable) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 58,
+   "to": "||",
+   "src": "if (!onRead || repo == null || repo.isBlank() || (activity != null && activity.isBuilding(repo))) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 135,
+   "to": "==",
+   "src": "boolean pending = pendingGate != null && repoOf(snapshotId).map(pendingGate::hasPendingReopen).orElse(false);",
+   "status": "KILLED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 71,
+   "to": "&&",
+   "src": "|| worktreeDrifted(repo, root.get())) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 62,
+   "to": ".isEmpty() == false",
+   "src": "if (root.isEmpty() || !vcs.isRepo(root.get())) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotParityCheck.java",
+   "line": 75,
+   "to": "!=",
+   "src": "if (!shadow || sample == 0 || ThreadLocalRandom.current().nextDouble() >= sample) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 110,
+   "to": "==",
+   "src": "if (drainer != null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 62,
+   "to": "&&",
+   "src": "if (root.isEmpty() || !vcs.isRepo(root.get())) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 176,
+   "to": "==",
+   "src": "} else if (parentSnapshotId != null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotResolver.java",
+   "line": 60,
+   "to": "&&",
+   "src": "if (captured == null || captured != digests.graphVersion(repo)) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotResolver.java",
+   "line": 47,
+   "to": ".isEmpty() == false",
+   "src": "if (ready.isEmpty() || !ready.get().baseRevision().equals(epochCommit)) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 181,
+   "to": "!=",
+   "src": "boolean graphStable = pendingGate == null || repo == null || pendingGate.graphVersion(repo) == graphBefore;",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotResolver.java",
+   "line": 47,
+   "to": "&&",
+   "src": "if (ready.isEmpty() || !ready.get().baseRevision().equals(epochCommit)) {",
+   "status": "KILLED"
+  }
+ ]
+}

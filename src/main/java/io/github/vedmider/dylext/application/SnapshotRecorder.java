@@ -29,10 +29,16 @@ public class SnapshotRecorder {
     private final SnapshotStore store;
     private final int keep;
     private final ScheduledExecutorService async;
-    private static final int PENDING_RETRY_MS = 1000;
-    private static final int PENDING_MAX_RETRIES = 120;
+    private int pendingRetryMs = 1000;
+    private int pendingMaxRetries = 120;
     private io.github.vedmider.dylext.domain.port.out.DigestStore pendingGate;
     private DeferredReopenWorker drainer;
+
+    /** Retry cadence while a deferred reopen is queued (specs/S2.10); default 120 x 1 s. */
+    void setPendingRetry(int retryMs, int maxRetries) {
+        this.pendingRetryMs = retryMs;
+        this.pendingMaxRetries = maxRetries;
+    }
 
     /** Snapshots must not freeze bindings that a deferred reopen is about to change (specs/S2.10). */
     @Autowired(required = false)
@@ -135,11 +141,11 @@ public class SnapshotRecorder {
         boolean pending = pendingGate != null && repoOf(snapshotId).map(pendingGate::hasPendingReopen).orElse(false);
         if (!pending) {
             publish(snapshotId, changedPaths, parentSnapshotId, stillCurrent);
-        } else if (attempt >= PENDING_MAX_RETRIES || !stillCurrent.getAsBoolean()) {
+        } else if (attempt >= pendingMaxRetries || !stillCurrent.getAsBoolean()) {
             markFailed(snapshotId);
         } else {
             async.schedule(Mdc.wrap(() -> publishWhenSettled(snapshotId, changedPaths, parentSnapshotId, stillCurrent,
-                    attempt + 1)), PENDING_RETRY_MS, TimeUnit.MILLISECONDS);
+                    attempt + 1)), pendingRetryMs, TimeUnit.MILLISECONDS);
         }
     }
 
