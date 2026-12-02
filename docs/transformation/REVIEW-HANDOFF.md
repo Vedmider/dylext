@@ -11,9 +11,9 @@ Findings log: `agents/tester/FINDINGS.md` (F-035, F-036 are mine), `agents/teste
 
 | Repo (path) | Branch | HEAD | My delta |
 |---|---|---|---|
-| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `45c8029` (+ this handoff commit) | 112 commits since `293e3af`, 315 files, +24895/-287 |
-| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | see git log | 6 code commits (+ plan-docs merge); latest: S4.11 code recall |
-| sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | see git log | 5 commits: get_document, S4.6, S4.7, S4.8, S4.11 code corpus |
+| dylext `/local/IdeaProjects/dylext` | `feat/transform-s0.0-spec-scaffolding` | `a373acf` (+ this handoff commit) | 121 commits since `293e3af`, 334 files, +26068/-288 |
+| dylext-gateway `/local/IdeaProjects/dylext-gateway` | same name | `7826f0a` | 6 code commits (+ plan-docs merge); latest: S4.11 code recall |
+| sestacon `/local/IdeaProjects/sestacon` | `feat/get-document` (main untouched) | `c3026a3` | 5 commits: get_document, S4.6, S4.7, S4.8, S4.11 code corpus |
 Nothing is pushed. Review with: `git log --reverse --format='%h %s' 293e3af..HEAD` in dylext, `git show <hash>` per step.
 
 ## 1. What I claim was built (verify each against its commit)
@@ -42,15 +42,15 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 398 unit + 185 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 184 green + 1 skipped (iteration 46); e2e PASS=107 + GAP O18 (iteration 45).
-- e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
-- gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
-- benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
+- [UPDATED in Iteration 59: 428 unit + 202 IT on Postgres; new T4 ITs also green on SQLite (full SQLite IT run last: 201 + 1 skip, Iteration 56)] dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 398 unit + 185 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 184 green + 1 skipped (iteration 46); e2e PASS=107 + GAP O18 (iteration 45).
+- [UPDATED in Iteration 59: PASS=114 + GAP O18 (cases added in T4: CS01, RV01-RV04, EV01, WF19)] e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
+- [UPDATED in Iteration 59: gateway 63 green; sestacon `mvn verify` 205 unit + 64 IT; probe `python3 e2e/sestacon_probe.py --base http://localhost:18070` 29/29 (SA27-SA29 new)] gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
+- [STILL VALID as of Iteration 59: bench not re-run during T4 (blast-radius content unchanged); last full run Iterations 41/42: class truth sufficiency 0.85, interface 0.80, full overhead 0.18] benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
   Final: vs a grep+windowed-read agent, 10 tasks: tokens +15.9% fewer (bootstrap CI95 -32.9..54.1), calls +76.5% fewer (CI 68.5..83.1),
   sufficiency 0.80, mean recall 0.95. Strata: >=3 referencing files +51.0% (n=6), <3 files -36.8% (n=4). Gate (>=20% tokens AND >=30% calls) NOT met on tokens.
   First run (before S1.10/S1.11): tokens -288%. The improvement came from compact rows + one-call name resolution.
-- golden set (NOT re-run after T1): `python3 e2e/golden.py` -> P=R=1.00 for Java/Python/Go/TS (`e2e/golden-baseline.json`).
-- [CORRECTED in Iteration 37: re-run with `python3 e2e/latency.py`; after S2.12 analyze was 603 ms, after F-046 ~250 ms, explain ~170 ms, prepare ~40 ms] - latency (30 warm calls, via gateway, 6-core dev box; measured in T1, NOT re-run after T2): p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms.
+- [CORRECTED: golden re-run in Iterations 37-40 and 48: 1.00] golden set (NOT re-run after T1): `python3 e2e/golden.py` -> P=R=1.00 for Java/Python/Go/TS (`e2e/golden-baseline.json`).
+- [UPDATED in Iteration 48: analyze p95 145 ms, explain 100 ms, prepare 40 ms; not re-run in T4] [CORRECTED in Iteration 37: re-run with `python3 e2e/latency.py`; after S2.12 analyze was 603 ms, after F-046 ~250 ms, explain ~170 ms, prepare ~40 ms] - latency (30 warm calls, via gateway, 6-core dev box; measured in T1, NOT re-run after T2): p95 analyze_impact 186 ms, explain_symbol 279 ms, prepare 239 ms.
 - Overhead KPI: `analysis_metrics` showed median 0.78 vs the 0.20 target, **from a single analysis (n=1)**. Not a robust estimate.
 
 ## 3. Findings I made while working (check the fixes are real)
