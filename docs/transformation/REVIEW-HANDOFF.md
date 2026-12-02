@@ -42,7 +42,7 @@ Pattern per step: spec -> `*FromSpec*Test` -> implementation -> unit/IT -> live 
 Dispatcher wiring (all tools): `adapter/in/mcp/McpDispatcher.java` (constructor now has 19 params - itself a smell worth a refactor).
 
 ## 2. Evidence I can show (re-run these; do not rely on my numbers)
-- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 391 unit + 184 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 183 green + 1 skipped (iteration 45); e2e PASS=107 + GAP O18 (iteration 45).
+- dylext: `source env.sh; DOCKER_HOST=unix:///var/run/docker.sock DOCKER_API_VERSION=1.43 mvn -B -o verify` -> latest: 398 unit + 185 IT green on Postgres; IT suite on SQLite (`-Ddylext.it.store=sqlite`) 184 green + 1 skipped (iteration 46); e2e PASS=107 + GAP O18 (iteration 45).
 - e2e (spins its own Postgres): `bash e2e/run.sh --strict` -> latest: PASS=107 + GAP O18 (iteration 34; my cases WF01-WF18, SEC01). Also run with `DYLEXT_E2E_EXTRA="--dylext.snapshots.read=on --dylext.sync.worktree-overlay=true --dylext.snapshots.async=false"` -> PASS=105 (iteration 22, before WF16).
 - gateway: `mvn -B -o verify` -> 50 green (iteration 17). sestacon: `mvn -B -o test` 203 green; `HybridPgDocumentStoreIT` 17 green (3 new).
 - benchmark (S0.4b, iteration 34: 20 tasks/3 repos; zone tokens 47.5% calls 84.8% PASS, sufficiency 0.85 PASS, gate PASS, full overhead 0.28 FAIL, compact cost ratio 0.149 PASS; iterations 32/33 values superseded) (needs the apps up: `bash agents/tester/{dylext,gateway,sestacon}.sh up`): `python3 e2e/bench.py [--truth class|interface]` -> stored (e2e/bench-results-class.json and -interface.json, both kept) in `e2e/bench-results.json`.
@@ -504,4 +504,11 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - rw-sec-certm on SQLite: index 135 s (Postgres measured 345-373 s on other days), 564 MB file, analyze_impact p95 149/84 ms vs Postgres 219/120 ms. Not a controlled A/B.
 - Verified: Postgres 391 unit + 184 IT, SQLite IT 183 + 1 skip, e2e PASS=107 + GAP O18.
 - Next: S3.3 (config switch, forward-only migrations, corruption quarantine + rebuild from Git).
+
+### Iteration 46 - S3.3: forward-only migration guard, SQLite quarantine + rebuild from Git (T3 complete)
+- `MigrationSetsFromSpecTest`: Postgres migrations after V26 and SQLite migrations after V1 must match one to one (none yet).
+- `SqliteGuard` runs before the DataSource opens the file (BeanFactoryPostProcessor): not-a-database, `PRAGMA quick_check` != ok, a failed Flyway row, or a schema version newer than this build -> file (+ -wal/-shm) renamed `<file>.corrupt-<millis>`, fresh DB migrated. Repos to rebuild: `repo_state` read from the quarantined file, else the `<file>.repos` registry that a running instance rewrites at start and every 60 s. A background thread re-indexes those whose root is still a Git work tree. Never applied to Postgres.
+- Tests: `SqliteGuardFromSpecTest` (6; written together with the code, not seen red), `SqliteRecoveryFromSpecIT` (garbage file -> quarantined -> registered repo searchable again). Postgres 398 unit + 185 IT, SQLite IT 184 + 1 skip.
+- Doubts: the registry can lag a just-indexed repo by up to 60 s; corruption DURING runtime (not at open) is not detected (only at the next start); rebuild runs one repo at a time on a single thread; quarantined files are never cleaned up.
+- T3 complete per plan. Next: T4 (S4.1-S4.11: review_change, review_pull_request, Sestacon resolveContext/lifecycle/outbox, remote gateway).
 
