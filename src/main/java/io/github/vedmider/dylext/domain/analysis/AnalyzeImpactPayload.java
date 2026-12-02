@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /** Payload of {@code analyze_impact}: target, ranked evidence rows and the (uniform) certainty label. */
+@com.fasterxml.jackson.annotation.JsonPropertyOrder({"target", "columns", "evidence"})
 public record AnalyzeImpactPayload(@JsonInclude(JsonInclude.Include.NON_NULL) String target, List<?> evidence,
                                    @JsonInclude(JsonInclude.Include.NON_NULL) ImpactCertainty certainty,
                                    @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean ambiguousOverload,
@@ -11,6 +12,13 @@ public record AnalyzeImpactPayload(@JsonInclude(JsonInclude.Include.NON_NULL) St
 
     public AnalyzeImpactPayload {
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
+    }
+
+    /** S1.11c: header of the positional full rows; absent for compact rows. */
+    @com.fasterxml.jackson.annotation.JsonProperty("columns")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public List<String> columns() {
+        return FullEvidenceRow.columnsFor(evidence);
     }
 
     /** Absent {@code certainty} means {@code confirmed} (the default is not repeated on the wire). */

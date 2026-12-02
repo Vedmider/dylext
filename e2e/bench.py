@@ -147,7 +147,11 @@ def dylext_full(port, repo, cls):
     """Same question at verbosity=full, for the full-verbosity overhead criterion."""
     env, text, _ = analyze(port, repo, cls, {"verbosity": "full"})
     total = tokens(text)
-    return {"tokens": total, "overhead": round(1 - content_tokens(env["payload"]["evidence"]) / float(total), 3)}
+    rows = env["payload"]["evidence"]
+    cols = env["payload"].get("columns")
+    if cols:   # S1.11c positional rows
+        rows = [dict(zip(cols[:5], r[:5])) for r in rows]
+    return {"tokens": total, "overhead": round(1 - content_tokens(rows) / float(total), 3)}
 
 
 def dylext(port, repo, cls):

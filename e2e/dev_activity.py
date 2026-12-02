@@ -1620,8 +1620,22 @@ def pt07(ctx, c):
 
 
 # ================================================================ WF: workflow tools (T1) driven as an agent would
+def _rows(payload):
+    """Evidence rows as dicts; full rows are positional under `columns` (S1.11c)."""
+    cols = payload.get("columns")
+    rows = payload.get("evidence", [])
+    if not cols:
+        return rows
+    out = []
+    for r in rows:
+        d = dict(zip(cols[:5], r[:5]))
+        d.update(r[5] if len(r) > 5 else {})
+        out.append(d)
+    return out
+
+
 def _payload_ids(env):
-    return [_rid(e) for e in env["payload"].get("evidence", [])]
+    return [_rid(e) for e in _rows(env["payload"])]
 
 
 def _callers_repo(ctx, cid, n, server=None):
@@ -1650,7 +1664,7 @@ def wf01(ctx, c):
     if not res.ok:
         return
     env = res.data
-    ev = env["payload"]["evidence"]
+    ev = _rows(env["payload"])
     c.expect(env["status"] == "complete", "status %s limitations %s" % (env["status"], env["limitations"]))
     c.expect(env["payload"]["targets"] and len(ev) >= 2, "targets/evidence missing: %s" % env["payload"])
     c.expect(all(e["content"] for e in ev), "evidence must be self-contained (non-empty content)")
@@ -1861,7 +1875,7 @@ def wf14(ctx, c):
     r.write("Later.java", "package p;\npublic class Later { public void m(){ new Target().hot(); } }\n")
     r.commit("later caller")
     pr = ctx.m.call("prepare_implementation_context", {"repo": name, "query": "hot", "verbosity": "full"})
-    uris = [_uri(e) for e in pr.data["payload"]["evidence"]] if pr.ok else []
+    uris = [_uri(e) for e in _rows(pr.data["payload"])] if pr.ok else []
     c.expect(any("Later" in u for u in uris), "prepare stale: %s" % uris)
 
 

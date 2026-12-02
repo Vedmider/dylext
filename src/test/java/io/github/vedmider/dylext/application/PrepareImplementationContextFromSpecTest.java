@@ -210,10 +210,11 @@ class PrepareImplementationContextFromSpecTest {
                 new Impact("r:a.java:A#t1()", callers, tests));
         int full = service.prepare("r", "q", 5, 0).tokensUsed();
 
-        AnalysisEnvelope e = service.prepare("r", "q", 5, full / 2);
+        AnalysisEnvelope e = service.prepare("r", "q", 5, full * 3 / 4);
 
         List<Evidence> ev = payload(e).fullEvidence();
         assertThat(e.omitted()).isNotEmpty();
+        assertThat(ev).as("budget must leave some rows shown").isNotEmpty();
         List<String> shownIds = ev.stream().map(Evidence::evidenceId).toList();
         for (var entry : e.omitted()) {
             long shownOfCategory = ev.stream().filter(x -> x.category().wire().equals(entry.category())).count();

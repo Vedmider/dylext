@@ -8,8 +8,6 @@ import io.github.vedmider.dylext.domain.analysis.Evidence;
 import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
 import io.github.vedmider.dylext.domain.analysis.Freshness;
 import io.github.vedmider.dylext.domain.analysis.Verbosity;
-import java.util.ArrayList;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** F-039: a full-verbosity row carries what and where, and repeats nothing the envelope already says. */
@@ -23,19 +21,15 @@ class LeanFullRowFromSpecTest {
                 revision, provider, freshness, "void m() { b(); }", 7, true);
     }
 
-    private static List<String> keys(JsonNode n) {
-        List<String> out = new ArrayList<>();
-        n.fieldNames().forEachRemaining(out::add);
-        return out;
-    }
-
     @Test
     void aRowAtTheEnvelopesRevisionHasOnlyIdCategoryUriLinesAndContent() throws Exception {
         JsonNode row = JSON.valueToTree(EvidenceView.row(ev(REV, "dylext_ast", Freshness.VERIFIED), Verbosity.FULL, REV));
 
-        assertThat(keys(row)).containsExactly("id", "cat", "uri", "lines", "content");
-        assertThat(row.get("lines").asText()).isEqualTo("3-9");
-        assertThat(row.get("content").asText()).isEqualTo("void m() { b(); }");
+        // CORRECTED by S1.11c: the lean row is now positional [id, cat, uri, lines, content]
+        assertThat(row.isArray()).isTrue();
+        assertThat(row).hasSize(5);
+        assertThat(row.get(3).asText()).isEqualTo("3-9");
+        assertThat(row.get(4).asText()).isEqualTo("void m() { b(); }");
     }
 
     @Test
@@ -44,9 +38,10 @@ class LeanFullRowFromSpecTest {
         Object row = EvidenceView.row(e, Verbosity.FULL, REV);
         JsonNode json = JSON.valueToTree(row);
 
-        assertThat(json.get("revision").asText()).isEqualTo("other");
-        assertThat(json.get("provider").asText()).isEqualTo("lsp");
-        assertThat(json.get("freshness").asText()).isEqualTo(JSON.valueToTree(Freshness.POTENTIALLY_STALE).asText());
+        JsonNode deviations = json.get(5);
+        assertThat(deviations.get("revision").asText()).isEqualTo("other");
+        assertThat(deviations.get("provider").asText()).isEqualTo("lsp");
+        assertThat(deviations.get("freshness").asText()).isEqualTo(JSON.valueToTree(Freshness.POTENTIALLY_STALE).asText());
         assertThat(EvidenceView.unwrap(row)).isEqualTo(e);
     }
 }
