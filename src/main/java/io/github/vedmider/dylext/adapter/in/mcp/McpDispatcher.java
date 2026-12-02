@@ -340,7 +340,7 @@ public class McpDispatcher {
         return result;
     }
 
-    private Object computePayload(String name, JsonNode args) {
+    Object computePayload(String name, JsonNode args) {
         return switch (name) {
             case "outline" -> retrieve.outline(req(args, "repo"), req(args, "path"));
             case "list_repos" -> catalog.listRepos();
@@ -546,6 +546,54 @@ public class McpDispatcher {
         return o;
     }
 
+    private static final String WS = "workspacePath";
+    private static final java.util.List<String> TARGET = java.util.List.of("symbolId", "repo", WS, "symbol", "revision");
+    private static final java.util.List<String> FINDINGS_ARGS = java.util.List.of("repo", WS, "findings", "checkedRules",
+            "sarif", "executionMode", "limit");
+
+    /** Optional arguments per tool (S5.6); required ones come from the {@code tool(...)} call. */
+    private static final java.util.Map<String, java.util.List<String>> OPTIONAL = java.util.Map.ofEntries(
+            java.util.Map.entry("search_symbols", java.util.List.of("topK", "pathPrefix")),
+            java.util.Map.entry("impact_of", java.util.List.of("limit")),
+            java.util.Map.entry("recent_changes", java.util.List.of("path", "limit")),
+            java.util.Map.entry("working_changes", java.util.List.of("path")),
+            java.util.Map.entry("change_set", java.util.List.of("mode", "commit")),
+            java.util.Map.entry("review_change", concat(FINDINGS_ARGS, java.util.List.of("mode", "commit"))),
+            java.util.Map.entry("review_pull_request", concat(FINDINGS_ARGS, java.util.List.of("headRef"))),
+            java.util.Map.entry("code_corpus", java.util.List.of("offset", "limit")),
+            java.util.Map.entry("index_events", java.util.List.of("after", "limit")),
+            java.util.Map.entry("prepare_implementation_context",
+                    java.util.List.of("repo", WS, "revision", "topK", "tokenBudget", "verbosity")),
+            java.util.Map.entry("analyze_impact", concat(TARGET, java.util.List.of("limit", "tokenBudget", "verbosity"))),
+            java.util.Map.entry("explain_symbol", concat(TARGET, java.util.List.of("limit", "tokenBudget", "verbosity"))),
+            java.util.Map.entry("get_evidence", java.util.List.of("maxTokens")),
+            java.util.Map.entry("session_fact", java.util.List.of("repo", "file", "symbol", "branch")),
+            java.util.Map.entry("session_recall", java.util.List.of("full", "sections")),
+            java.util.Map.entry("session_list", java.util.List.of("repo", "status", "text", "topK")));
+
+    private static final java.util.Map<String, String> TYPES = java.util.Map.ofEntries(
+            java.util.Map.entry("limit", "integer"), java.util.Map.entry("topK", "integer"),
+            java.util.Map.entry("tokenBudget", "integer"), java.util.Map.entry("offset", "integer"),
+            java.util.Map.entry("maxTokens", "integer"), java.util.Map.entry("after", "integer"),
+            java.util.Map.entry("contractVersion", "integer"), java.util.Map.entry("full", "boolean"),
+            java.util.Map.entry("ids", "array"), java.util.Map.entry("evidenceIds", "array"),
+            java.util.Map.entry("checkedRules", "array"), java.util.Map.entry("findings", "array"),
+            java.util.Map.entry("signals", "array"), java.util.Map.entry("entries", "array"),
+            java.util.Map.entry("sections", "array"));
+
+    private static final java.util.Map<String, java.util.List<String>> ENUMS = java.util.Map.of(
+            "verbosity", java.util.List.of("compact", "full"),
+            "executionMode", java.util.List.of("fast", "extended"),
+            "mode", java.util.List.of("working_tree", "commit"),
+            "status", java.util.List.of("active", "done"),
+            "contractVersion", java.util.List.of("1", "2"));
+
+    private static java.util.List<String> concat(java.util.List<String> a, java.util.List<String> b) {
+        java.util.List<String> out = new java.util.ArrayList<>(a);
+        out.addAll(b);
+        return out;
+    }
+
     private ObjectNode tool(String name, String description, String... requiredArgs) {
         ObjectNode t = json.createObjectNode();
         t.put("name", name);
@@ -555,10 +603,37 @@ public class McpDispatcher {
         ObjectNode props = schema.putObject("properties");
         ArrayNode required = schema.putArray("required");
         for (String arg : requiredArgs) {
-            props.putObject(arg).put("type", "string");
+            declare(props, arg);
             required.add(arg);
         }
+        for (String arg : OPTIONAL.getOrDefault(name, java.util.List.of())) {
+            declare(props, arg);
+        }
+        declare(props, "contractVersion");
         return t;
+    }
+
+    private static void declare(ObjectNode props, String arg) {
+        if (props.has(arg)) {
+            return;
+        }
+        String type = TYPES.getOrDefault(arg, "string");
+        ObjectNode p = props.putObject(arg).put("type", type);
+        if (type.equals("array")) {
+            p.putObject("items").put("type", arg.equals("findings") || arg.equals("signals") || arg.equals("entries")
+                    ? "object" : "string");
+        }
+        java.util.List<String> values = ENUMS.get(arg);
+        if (values != null) {
+            ArrayNode e = p.putArray("enum");
+            values.forEach(v -> {
+                if (type.equals("integer")) {
+                    e.add(Integer.parseInt(v));
+                } else {
+                    e.add(v);
+                }
+            });
+        }
     }
 
     private static final int MAX_FANOUT = 50;

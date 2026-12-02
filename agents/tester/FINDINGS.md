@@ -598,8 +598,9 @@ Fix: `CodeCorpusService` injects `FreshnessGate`: `ensureFresh` once per distinc
 `stalenessStatus` (fresh|staleness_unverified). Tests `CodeCorpusFreshnessFromSpecIT` (2, red first: old id exists=true),
 `CodeCorpusServiceTest` (2, red first); e2e GF01. Spec S5.1.
 
-## F-055 MCP tool schemas omit optional arguments and types   [status: OPEN] [sev: M] [app: dylext]
+## F-055 MCP tool schemas omit optional arguments and types   [status: FIXED] [sev: M] [app: dylext]
 Scenario: live MCP pass (GAP-FIX-PLAN G6). `tools/list`: 11 tools publish `properties: {}` (analyze_impact, explain_symbol,
 review_change, ...); prepare lacks `repo`, change_set lacks `mode`/`commit`; every declared arg is `string`. MCP clients build
 calls from `inputSchema`. Root cause: `McpDispatcher.tool(name, desc, requiredArgs...)` declares required args only.
-Fix plan: GAP-FIX-PLAN G6 / spec S5.6.
+Fix: per-tool optional args, JSON types and enums in `McpDispatcher.tool`; `ToolSchemaCoverageFromSpecTest` (4, red first)
+tracks every argument key the dispatcher reads. Live: 0 tools with empty properties (was 11). Spec S5.6.
