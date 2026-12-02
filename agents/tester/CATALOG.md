@@ -73,7 +73,7 @@ Added before running (step 0, B2). Status flips to done-pass when the matching G
 | GF04 | PR review with a never-synced base finds an un-updated caller by name | G9 | todo |
 | GF05 | renamed symbol is never returned by semantic search | G11 | todo |
 | SA30 | a doc linked to another repo's same-named type is not returned by resolve_context | G2 | done-pass |
-| SA31 | an oversized first section is truncated, not dropped | G7 | todo |
+| SA31 | an oversized first section is truncated, not dropped | G7 | done-pass |
 | XS05 | prepare/explain through the gateway carry linkedKnowledge; Sestacon down -> knowledge_unavailable | G16 | todo |
 | BRK01-06 | handoff section-7 break attempts as asserted cases | G19 | todo |
 | SN01-04 | snapshot: restart with queued capture, DB outage during capture, prune under a reader, two instances | G35 | todo |

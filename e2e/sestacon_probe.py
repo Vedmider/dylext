@@ -438,6 +438,23 @@ def sa29():
     return ok, "first=%s repeat=%s noauth=%s sections=%s" % (c1, (json.loads(b2) if c2 == 200 else c2), noauth, st)
 
 
+@case("SA31", "M", "resolve_context truncates an oversized best section instead of returning nothing (S5.7)")
+def sa31():
+    word = uniq("trunc")
+    repo = "probe-%s" % word
+    sym = "%s:src/A.java:p.%s" % (repo, word.capitalize())
+    doc = "%s.md" % word
+    text = "# Rule\n" + "".join("Line %d: %s must be keyed by epoch.\n" % (i, word) for i in range(60))
+    ingest(doc, text, extra=[("symbols", sym)])
+    q = {"Content-Type": "application/json"}
+    code, rb = http("POST", "/api/context/resolve",
+                    json.dumps({"repoId": repo, "targetSymbols": [sym], "tokenBudget": 50}).encode(), q)
+    secs = json.loads(rb).get("sections", []) if code == 200 else []
+    http("DELETE", "/api/documents/%s" % doc)
+    ok = code == 200 and len(secs) == 1 and secs[0].get("truncated") is True and secs[0].get("text", "").endswith(".")
+    return ok, "code=%s sections=%s" % (code, [(s.get("docId"), s.get("truncated"), len(s.get("text", ""))) for s in secs])
+
+
 @case("SA30", "H", "a doc linked to another repo's same-named type is not returned by resolve_context (S5.2)")
 def sa30():
     word = uniq("xrepo")
