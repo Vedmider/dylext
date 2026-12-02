@@ -438,6 +438,26 @@ def sa29():
     return ok, "first=%s repeat=%s noauth=%s sections=%s" % (c1, (json.loads(b2) if c2 == 200 else c2), noauth, st)
 
 
+@case("XS05", "M", "prepare through the gateway carries linkedKnowledge for a linked doc (S5.16)")
+def xs05():
+    word = uniq("xs05")
+    sym = "dylext:src/main/java/io/github/vedmider/dylext/application/FreshnessGate.java:" \
+          "io.github.vedmider.dylext.application.FreshnessGate"
+    doc = "%s.md" % word
+    ingest(doc, "# %s\nEvery read tool calls ensureFresh first.\n" % word, extra=[("symbols", sym)])
+    rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "prepare_implementation_context",
+        "arguments": {"repo": "dylext", "query": "FreshnessGate", "topK": 3}}}
+    code, rb = http("POST", "/mcp", json.dumps(rpc).encode(), {"Content-Type": "application/json"})
+    http("DELETE", "/api/documents/%s" % doc)
+    try:
+        env = json.loads(rb)["result"]["content"][0]["json"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return False, "code=%s body=%s" % (code, rb[:200])
+    docs = [s.get("docId") for s in env.get("linkedKnowledge", {}).get("sections", [])]
+    return doc in docs, "linked=%s limitations=%s" % (docs, env.get("limitations"))
+
+
 @case("SA31", "M", "resolve_context truncates an oversized best section instead of returning nothing (S5.7)")
 def sa31():
     word = uniq("trunc")
