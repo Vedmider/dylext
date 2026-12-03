@@ -720,3 +720,10 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   F-057 DB outage -> `STORE_UNAVAILABLE` (no SQL text, recovery hint); F-058 varargs ids (IndexGeneration 10);
   F-059 a deleted file inside the 2 s worktree-check window bypasses the throttle on search/outline. XS02/XS04 pass
   (probe XS02; self-docs 7/8 top-1). e2e PASS=123 (O18 passed too), probe 34/34, dylext 459 unit + 231 IT, SQLite 231 + 1 skip.
+- G26/S5.26 declared types decide variable receivers and named-argument overload hints (Java); `Type~` receivers bind to
+  the type and its subtypes, else supertypes, else stay external; receiver-less fan-outs over 16 candidates stay
+  unresolved; evidence certainty per row (fan-out rows rank last). rw-sec-certm fan-out rows 442k -> 38k, ambiguous sites
+  49.3% -> 31.8%; dylext 35.2% -> 31.1%. Found and fixed F-060 (concurrent resolves duplicated fan-outs); F-061 open (one
+  test file fills the page). Golden 1.00, bench class/interface 0.80/0.80 PASS, e2e PASS=122 + O18 (environmental:
+  the pre-change jar projects the same time today), probe 34/34, dylext 462 unit + 237 IT, SQLite 237 + 1 skip.
+  `e2e/edge_stats.sh` reports the fan-out share.

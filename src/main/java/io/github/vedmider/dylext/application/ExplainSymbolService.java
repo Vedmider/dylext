@@ -181,18 +181,20 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         String snapshotId = graph == null ? null : graph.snapshotId();
         Impact im = impactVia(graph, symbolId, 0);
         ImpactProjection proj = ImpactProjection.of(im, impact.pendingReopen(symbolId), building);
+        List<String> fanOut = im.ambiguousOverload() ? impact.ambiguousCallers(symbolId, graph) : List.of();
+        java.util.Set<String> fanOutIds = java.util.Set.copyOf(fanOut);
         java.util.Map<String, Object> detail = im.ambiguousOverload()
-                ? ImpactProjection.ambiguityDetail(impact.ambiguousCallers(symbolId, graph)) : java.util.Map.of();
+                ? ImpactProjection.ambiguityDetail(fanOut) : java.util.Map.of();
         List<String> callers = proj.callers();
         List<String> tests = proj.tests();
         List<String> via = proj.viaInterface();
         List<String> callees = digests.calleesOf(symbolId);
 
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget, timeout,
-                List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
-                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial),
-                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, initial),
-                        batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit(), null, initial))));
+                List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds, initial),
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial),
+                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, null, initial),
+                        batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit(), null, null, initial))));
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
 
@@ -262,11 +264,11 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
 
     /** Ranks on metadata (callees keep call order), reads content only for the {@code shown} first rows (S1.18). */
     private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision, Impact im,
-                               int shown) {
+                               java.util.Set<String> fanOut, int shown) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
             List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
             List<Evidence> stubs = assembler.stubs(capped, category, revision);
-            return assembler.materializeFirst(im == null ? stubs : EvidenceRanker.rankDrafts(stubs, im), shown);
+            return assembler.materializeFirst(im == null ? stubs : EvidenceRanker.rankDrafts(stubs, im, fanOut), shown);
         });
     }
 

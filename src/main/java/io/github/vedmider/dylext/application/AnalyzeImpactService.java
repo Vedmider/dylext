@@ -164,10 +164,12 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         List<String> callers = proj.callers();
         List<String> tests = proj.tests();
         List<String> via = proj.viaInterface();
+        List<String> fanOut = im.ambiguousOverload() ? impact.ambiguousCallers(symbolId, graph) : List.of();
+        Set<String> fanOutIds = Set.copyOf(fanOut);
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
-                timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, initial),
-                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, initial),
-                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, initial))));
+                timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds, initial),
+                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial),
+                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, null, initial))));
 
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
@@ -198,7 +200,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                 catalog, repo));
         base.addAll(proj.limitations());
         java.util.Map<String, Object> detail = im.ambiguousOverload()
-                ? ImpactProjection.ambiguityDetail(impact.ambiguousCallers(symbolId, graph)) : java.util.Map.of();
+                ? ImpactProjection.ambiguityDetail(fanOut) : java.util.Map.of();
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
@@ -259,11 +261,11 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
     /** Ranks on metadata, reads content only for the {@code shown} first rows; the rest persist deferred (S1.18). */
     private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision, Impact im,
-                               int shown) {
+                               Set<String> fanOut, int shown) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
             List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
             return assembler.materializeFirst(EvidenceRanker.rankDrafts(assembler.stubs(capped, category, revision),
-                    im), shown);
+                    im, fanOut), shown);
         });
     }
 

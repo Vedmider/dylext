@@ -633,3 +633,17 @@ Root cause: `FreshnessGate.worktreeDrifted` is rate-limited per repo; inside the
 Fix: `FreshnessGate.recheckIfFilesMissing` - when a search/outline hit's file is missing on disk, the throttle is bypassed,
 the repo re-syncs and the query re-runs once. Evidence rows are not re-checked (bounded by the 2 s window).
 Test `DeletedFileWithinCheckIntervalFromSpecIT` (red first), e2e DX03.
+
+## F-060 Two concurrent resolves of one repo duplicated every fan-out row   [status: FIXED] [sev: M] [app: dylext]
+Scenario: G26 R0 - a freshness rebuild and an explicit `sync` of rw-sec-certm ran together; 25,021 (src, dst) groups had
+duplicate rows (24,641 of them ambiguous fan-outs), doubling `toString` rows.
+Root cause: `PgDigestStore.resolveTypeAware` reads the pending edges, then `fanOutAmbiguous` updated + inserted without a
+condition, so both resolvers inserted the copies. Fix: the bind is `... WHERE id = ? AND dst_id IS NULL`; a lost race
+inserts nothing (no lock: resolves can run inside a file transaction, a lock there could deadlock). IndexGeneration 13
+rebuilds polluted indexes. Test `ConcurrentResolveFromSpecIT` (red first).
+
+## F-061 One test file can fill the whole evidence page   [status: OPEN] [sev: L] [app: dylext]
+Scenario: bench `analyze_impact(AnalysisOrchestrator)`: 12 of 20 shown test rows are methods of
+`AnalysisOrchestratorFromSpecTest`; 4 other test files that use the class are in `omitted` (file recall 0.67).
+Plan: within equal distance and certainty, rank each file's first row before any file's second row (S1.10), then
+re-measure the bench.

@@ -187,7 +187,7 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         int start = node.getBegin().map(p -> p.line).orElse(1);
         int end = node.getEnd().map(p -> p.line).orElse(start);
         String doc = firstDocLine(node);
-        List<String> calls = bodyNode == null ? List.of() : callTargets(bodyNode);
+        List<String> calls = bodyNode == null ? List.of() : callTargets(bodyNode, scope);
         if (bodyNode != null) {
             calls = new ArrayList<>(calls);
             calls.addAll(typeReferences(bodyNode, scope));
@@ -311,10 +311,10 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         return (typeLike ? simple + "." : "") + ref.getIdentifier();
     }
 
-    private static List<String> callTargets(com.github.javaparser.ast.Node node) {
+    private static List<String> callTargets(com.github.javaparser.ast.Node node, TypeScope scope) {
         Set<String> targets = new LinkedHashSet<>();
         node.findAll(MethodCallExpr.class).forEach(call ->
-                targets.add(typeReceiver(call) + call.getNameAsString() + "/" + call.getArguments().size()
+                targets.add(receiver(call, scope) + call.getNameAsString() + "/" + call.getArguments().size()
                         + inferredParamTypes(call.getArguments())));
         node.findAll(com.github.javaparser.ast.expr.MethodReferenceExpr.class).forEach(ref ->
                 targets.add(methodReferenceTarget(ref)));
@@ -322,6 +322,138 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
                 targets.add(call.getType().getNameAsString() + "/" + call.getArguments().size()
                         + inferredParamTypes(call.getArguments())));
         return new ArrayList<>(targets);
+    }
+
+    // S5.26: "Type~." when the scope is a variable with a declared type; else the lexical receiver.
+    private static String receiver(MethodCallExpr call, TypeScope scope) {
+        com.github.javaparser.ast.expr.Expression s = call.getScope().orElse(null);
+        String var = s instanceof com.github.javaparser.ast.expr.NameExpr n ? n.getNameAsString()
+                : s instanceof com.github.javaparser.ast.expr.FieldAccessExpr f
+                        && f.getScope() instanceof com.github.javaparser.ast.expr.ThisExpr ? f.getNameAsString() : null;
+        if (var != null) {
+            com.github.javaparser.ast.type.Type t = declaredType(call, var, !(s instanceof com.github.javaparser.ast.expr.NameExpr));
+            String rendered = t == null ? null : renderReceiver(t, call, scope);
+            if (rendered != null) {
+                return rendered + "~.";
+            }
+            if (t != null) {
+                return "";
+            }
+        }
+        return typeReceiver(call);
+    }
+
+    private static String renderReceiver(com.github.javaparser.ast.type.Type t, com.github.javaparser.ast.Node at,
+                                         TypeScope scope) {
+        if (t.isArrayType()) {
+            return "Object";
+        }
+        if (!t.isClassOrInterfaceType()) {
+            return null;
+        }
+        String name = t.asClassOrInterfaceType().getNameAsString();
+        if (typeParameters(at).contains(name)) {
+            return null;
+        }
+        String q = scope.imports().get(name);
+        return q != null && !q.equals("*") && t.asClassOrInterfaceType().getScope().isEmpty() ? q + "." + name : name;
+    }
+
+    private static Set<String> typeParameters(com.github.javaparser.ast.Node at) {
+        Set<String> names = new java.util.HashSet<>();
+        for (com.github.javaparser.ast.Node n = at; n != null; n = n.getParentNode().orElse(null)) {
+            if (n instanceof com.github.javaparser.ast.nodeTypes.NodeWithTypeParameters<?> g) {
+                g.getTypeParameters().forEach(tp -> names.add(tp.getNameAsString()));
+            }
+        }
+        return names;
+    }
+
+    // Innermost first: locals declared before the use, then parameters, per enclosing callable; then fields.
+    private static com.github.javaparser.ast.type.Type declaredType(com.github.javaparser.ast.Node use, String name,
+                                                                     boolean fieldOnly) {
+        int useLine = use.getBegin().map(p -> p.line).orElse(Integer.MAX_VALUE);
+        int useCol = use.getBegin().map(p -> p.column).orElse(Integer.MAX_VALUE);
+        for (com.github.javaparser.ast.Node n = use.getParentNode().orElse(null); n != null;
+             n = n.getParentNode().orElse(null)) {
+            if (!fieldOnly) {
+                if (n instanceof com.github.javaparser.ast.stmt.BlockStmt
+                        || n instanceof com.github.javaparser.ast.stmt.ForStmt
+                        || n instanceof com.github.javaparser.ast.stmt.ForEachStmt
+                        || n instanceof com.github.javaparser.ast.stmt.TryStmt) {
+                    VariableDeclarator best = null;
+                    for (com.github.javaparser.ast.Node child : n.getChildNodes()) {
+                        for (VariableDeclarator v : child.findAll(VariableDeclarator.class)) {
+                            if (!v.getNameAsString().equals(name) || insideNestedType(v, n)
+                                    || !(v.getParentNode().orElse(null) instanceof com.github.javaparser.ast.expr.VariableDeclarationExpr)) {
+                                continue;
+                            }
+                            var b = v.getBegin().orElse(null);
+                            if (b != null && (b.line < useLine || (b.line == useLine && b.column < useCol))
+                                    && enclosesUse(v, n, use)) {
+                                best = v;
+                            }
+                        }
+                    }
+                    if (best != null) {
+                        return best.getType();
+                    }
+                }
+                if (n instanceof com.github.javaparser.ast.stmt.CatchClause c
+                        && c.getParameter().getNameAsString().equals(name)) {
+                    return c.getParameter().getType().isUnionType() ? null : c.getParameter().getType();
+                }
+                if (n instanceof com.github.javaparser.ast.nodeTypes.NodeWithParameters<?> p) {
+                    for (com.github.javaparser.ast.body.Parameter param : p.getParameters()) {
+                        if (param.getNameAsString().equals(name)) {
+                            return param.getType().isUnknownType() ? new com.github.javaparser.ast.type.VarType()
+                                    : param.isVarArgs() ? new com.github.javaparser.ast.type.ArrayType(param.getType())
+                                    : param.getType();
+                        }
+                    }
+                }
+            }
+            if (n instanceof TypeDeclaration<?> type) {
+                var f = type.getFieldByName(name);
+                if (f.isPresent()) {
+                    return f.get().getVariables().stream().filter(v -> v.getNameAsString().equals(name))
+                            .findFirst().map(VariableDeclarator::getType).orElse(null);
+                }
+            }
+            if (n instanceof ObjectCreationExpr anon && anon.getAnonymousClassBody().isPresent()) {
+                return null;   // inherited fields of an anonymous class are unknown here
+            }
+        }
+        return null;
+    }
+
+    // A declaration in a sibling block does not reach the use; one in the same or an enclosing child does.
+    private static boolean enclosesUse(com.github.javaparser.ast.Node decl, com.github.javaparser.ast.Node container,
+                                       com.github.javaparser.ast.Node use) {
+        com.github.javaparser.ast.Node scope = decl.getParentNode().orElse(null);
+        while (scope != null && scope != container && !(scope instanceof com.github.javaparser.ast.stmt.BlockStmt)) {
+            scope = scope.getParentNode().orElse(null);
+        }
+        if (scope == null || scope == container) {
+            return true;
+        }
+        for (com.github.javaparser.ast.Node u = use; u != null; u = u.getParentNode().orElse(null)) {
+            if (u == scope) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean insideNestedType(com.github.javaparser.ast.Node v, com.github.javaparser.ast.Node container) {
+        for (com.github.javaparser.ast.Node n = v.getParentNode().orElse(null); n != null && n != container;
+             n = n.getParentNode().orElse(null)) {
+            if (n instanceof TypeDeclaration<?> || n instanceof com.github.javaparser.ast.expr.LambdaExpr
+                    || (n instanceof ObjectCreationExpr o && o.getAnonymousClassBody().isPresent())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -336,6 +468,11 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         List<String> types = new ArrayList<>();
         for (com.github.javaparser.ast.expr.Expression arg : args) {
             String t = literalType(arg);
+            if (t == null && arg.isNameExpr()) {
+                com.github.javaparser.ast.type.Type d = declaredType(arg, arg.asNameExpr().getNameAsString(), false);
+                t = d == null || d.isVarType() || d.isUnknownType() || typeParameters(arg).contains(d.asString())
+                        ? null : d.asString();
+            }
             if (t == null) {
                 return "";   // one un-inferable arg -> no type hint at all
             }

@@ -88,6 +88,58 @@ class JavaSkeletonExtractorTest {
     }
 
     @Test
+    void aCallOnAVariableCarriesItsDeclaredType() {
+        String src = """
+                package d;
+                import java.util.List;
+                public class C<G> {
+                    private Repo field;
+                    <T> void run(Svc p, T t, G g) {
+                        Repo r = new Repo();
+                        r.save(1);
+                        p.go();
+                        field.stop();
+                        this.field.halt();
+                        String s = "";
+                        s.trim();
+                        var v = r;
+                        v.save(2);
+                        t.go();
+                        g.go();
+                        List<String> xs = null;
+                        xs.add("a");
+                        java.util.function.Consumer<Svc> k = (Svc q) -> q.go();
+                        try { r.save(3); } catch (IllegalStateException e) { e.getMessage(); }
+                    }
+                }
+                """;
+        Symbol run = extractor.extract("demo", "d/C.java", src).stream()
+                .filter(s -> s.name().equals("run")).findFirst().orElseThrow();
+        assertThat(run.callTargets()).contains("Repo~.save/1#int", "Svc~.go/0", "Repo~.stop/0", "Repo~.halt/0",
+                "String~.trim/0", "save/1#int", "go/0", "java.util.List~.add/1#String",
+                "IllegalStateException~.getMessage/0");
+        assertThat(run.callTargets()).as("var, type parameters and unknown names keep a receiver-less target")
+                .doesNotContain("T~.go/0", "G~.go/0");
+    }
+
+    @Test
+    void namedArgumentsContributeTheirDeclaredTypesToTheOverloadHint() {
+        String src = """
+                package d;
+                public class A {
+                    void run(String s, Order o, int n) {
+                        put(s, o);
+                        put(s, n);
+                        put(s, compute());
+                    }
+                }
+                """;
+        Symbol run = extractor.extract("demo", "d/A.java", src).stream()
+                .filter(s -> s.name().equals("run")).findFirst().orElseThrow();
+        assertThat(run.callTargets()).contains("this.put/2#String,Order", "this.put/2#String,int", "this.put/2");
+    }
+
+    @Test
     void inferredParamTypesTagCallTargetsWithAllLiteralOrNewArgs() {
         String src = """
                 package d;
@@ -148,7 +200,8 @@ class JavaSkeletonExtractorTest {
         Symbol total = extract().stream()
                 .filter(s -> s.name().equals("total")).findFirst().orElseThrow();
         assertThat(total.docFirstLine()).isEqualTo("Returns the grand total including tax.");
-        assertThat(total.callTargets()).contains("stream/0", "reduce/2", "add/1", "multiply/1");
+        assertThat(total.callTargets()).contains("java.util.List~.stream/0", "reduce/2", "java.math.BigDecimal~.add/1",
+                "java.math.BigDecimal~.multiply/1#BigDecimal");
     }
 
     @Test

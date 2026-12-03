@@ -73,4 +73,23 @@ class EvidenceRankerFromSpecTest {
                 item("c", 2, ImpactCertainty.POTENTIAL_IMPACT, 1, 5));
         assertThat(ids(EvidenceRanker.rank(in))).containsExactlyInAnyOrder("a", "b", "c");
     }
+
+    @Test
+    void aPreciselyBoundRowRanksBeforeACheaperRowReachedOnlyThroughAFanOut() {
+        var cheapFanOut = new io.github.vedmider.dylext.domain.analysis.Evidence("e1",
+                io.github.vedmider.dylext.domain.analysis.EvidenceCategory.TEST_REF, "repo://r/T.java#T#cheap()", "T.java",
+                1, 2, "rev", "dylext_ast", io.github.vedmider.dylext.domain.analysis.Freshness.VERIFIED, "void cheap()", 3, true);
+        var exactTest = new io.github.vedmider.dylext.domain.analysis.Evidence("e2",
+                io.github.vedmider.dylext.domain.analysis.EvidenceCategory.TEST_REF, "repo://r/CacheTest.java#CacheTest#hit()",
+                "CacheTest.java", 1, 30, "rev", "dylext_ast", io.github.vedmider.dylext.domain.analysis.Freshness.VERIFIED,
+                "void hit()", 90, true);
+        var im = new io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact("r:Cache.java:Cache", List.of(),
+                List.of("r:T.java:T#cheap()", "r:CacheTest.java:CacheTest#hit()"), true);
+
+        var ranked = EvidenceRanker.rankDrafts(List.of(cheapFanOut, exactTest), im,
+                java.util.Set.of("r:T.java:T#cheap()"));
+
+        assertThat(ranked).extracting(io.github.vedmider.dylext.domain.analysis.Evidence::evidenceId)
+                .containsExactly("e2", "e1");
+    }
 }

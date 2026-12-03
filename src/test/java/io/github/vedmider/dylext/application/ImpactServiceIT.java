@@ -201,7 +201,8 @@ class ImpactServiceIT extends SharedPostgresTestBase {
         Files.writeString(dir.resolve("demo/Caller.java"), """
                 package demo;
                 public class Caller {
-                    public String via(String who) { return new Greeter().greet(who); }
+                    public String via(String who) { return new Greeter().greet(pick(who)); }
+                    private static String pick(String w) { return w; }
                 }
                 """);
         index.index("ovl-amb", dir.toString());
@@ -415,5 +416,111 @@ class ImpactServiceIT extends SharedPostgresTestBase {
 
         assertThat(impact.impactOf("mref:demo/Fmt.java:demo.Fmt#shout(String)").callers())
                 .contains("mref:demo/Caller.java:demo.Caller#all(java.util.List<String>)");
+    }
+
+    @Test
+    void aVariableOfARepoTypeBindsOnlyToThatType(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        Files.writeString(dir.resolve("demo/A.java"), "package demo;\npublic class A { public void save() {} }\n");
+        Files.writeString(dir.resolve("demo/B.java"), "package demo;\npublic class B { public void save() {} }\n");
+        Files.writeString(dir.resolve("demo/Caller.java"), """
+                package demo;
+                public class Caller {
+                    void run(A a) { a.save(); }
+                }
+                """);
+        index.index("vrt", dir.toString());
+
+        var onA = impact.impactOf("vrt:demo/A.java:demo.A#save()");
+        assertThat(onA.callers()).containsExactly("vrt:demo/Caller.java:demo.Caller#run(A)");
+        assertThat(onA.ambiguousOverload()).isFalse();
+        assertThat(impact.impactOf("vrt:demo/B.java:demo.B#save()").callers()).isEmpty();
+    }
+
+    @Test
+    void anInheritedMethodOnADeclaredSubtypeBindsToTheSupertype(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        Files.writeString(dir.resolve("demo/Base.java"), "package demo;\npublic class Base { public void run() {} }\n");
+        Files.writeString(dir.resolve("demo/Sub.java"), "package demo;\npublic class Sub extends Base { }\n");
+        Files.writeString(dir.resolve("demo/Other.java"), "package demo;\npublic class Other { public void run() {} }\n");
+        Files.writeString(dir.resolve("demo/Caller.java"), """
+                package demo;
+                public class Caller {
+                    void go(Sub s) { s.run(); }
+                }
+                """);
+        index.index("inh", dir.toString());
+
+        assertThat(impact.impactOf("inh:demo/Base.java:demo.Base#run()").callers())
+                .containsExactly("inh:demo/Caller.java:demo.Caller#go(Sub)");
+        assertThat(impact.impactOf("inh:demo/Other.java:demo.Other#run()").callers()).isEmpty();
+    }
+
+    @Test
+    void importedExternalTypeWinsOverSameNamedRepoType(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        Files.writeString(dir.resolve("demo/List.java"), "package demo;\npublic class List { public void add(Object o) {} }\n");
+        Files.writeString(dir.resolve("demo/Caller.java"), """
+                package demo;
+                import java.util.List;
+                public class Caller {
+                    void fill(List<String> xs, String s) { xs.add(s); }
+                }
+                """);
+        Files.writeString(dir.resolve("demo/Local.java"), """
+                package demo;
+                public class Local {
+                    void fill(List xs, Object o) { xs.add(o); }
+                }
+                """);
+        index.index("imp", dir.toString());
+
+        assertThat(impact.impactOf("imp:demo/List.java:demo.List#add(Object)").callers())
+                .containsExactly("imp:demo/Local.java:demo.Local#fill(List,Object)");
+    }
+
+    @Test
+    void aReceiverlessCallWithMoreCandidatesThanTheFanOutCapStaysUnresolved(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        for (int i = 0; i < 17; i++) {
+            Files.writeString(dir.resolve("demo/K" + i + ".java"),
+                    "package demo;\npublic class K" + i + " { public String describe() { return \"\"; } }\n");
+        }
+        Files.writeString(dir.resolve("demo/Caller.java"), """
+                package demo;
+                public class Caller {
+                    Object pick() { return null; }
+                    String show() { return ((K0) pick()).describe(); }
+                }
+                """);
+        index.index("cap", dir.toString());
+
+        assertThat(impact.impactOf("cap:demo/K3.java:demo.K3#describe()").callers())
+                .as("a 17-way fan-out on an unknown receiver carries no information").isEmpty();
+    }
+
+    @Test
+    void argumentTypesPickTheOverload(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("demo"));
+        Files.writeString(dir.resolve("demo/Store.java"), """
+                package demo;
+                public class Store {
+                    public void put(String k, Order o) {}
+                    public void put(String k, Integer n) {}
+                }
+                """);
+        Files.writeString(dir.resolve("demo/Order.java"), "package demo;\npublic class Order { }\n");
+        Files.writeString(dir.resolve("demo/Caller.java"), """
+                package demo;
+                public class Caller {
+                    void run(Store store, String key, Order order) { store.put(key, order); }
+                }
+                """);
+        index.index("ovl", dir.toString());
+
+        var order = impact.impactOf("ovl:demo/Store.java:demo.Store#put(String,Order)");
+        assertThat(order.callers()).containsExactly("ovl:demo/Caller.java:demo.Caller#run(Store,String,Order)");
+        assertThat(order.ambiguousOverload()).isFalse();
+        assertThat(impact.impactOf("ovl:demo/Store.java:demo.Store#put(String,Integer)").callers()).isEmpty();
     }
 }

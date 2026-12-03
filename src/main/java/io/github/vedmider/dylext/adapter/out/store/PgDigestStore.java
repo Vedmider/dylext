@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public class PgDigestStore implements DigestStore {
@@ -28,6 +29,13 @@ public class PgDigestStore implements DigestStore {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(transactionManager);
         this.resolveMode = resolveMode;
+    }
+
+    private int maxFanout = 16;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMaxFanout(@org.springframework.beans.factory.annotation.Value("${dylext.edges.max-fanout:16}") int maxFanout) {
+        this.maxFanout = Math.max(1, maxFanout);
     }
 
     /** One commit for a whole file's writes instead of one fsync per statement. */
@@ -565,13 +573,14 @@ public class PgDigestStore implements DigestStore {
                         WHEN e2.kind <> 'calls' THEN 'resolved_concrete'
                         WHEN e2.dst_id IS NOT NULL AND (d.kind = 'INTERFACE' OR o.kind = 'INTERFACE'
                              OR EXISTS (SELECT 1 FROM symbols r WHERE r.repo = e2.repo AND r.kind = 'INTERFACE'
-                                        AND r.name = regexp_replace(e2.dst_recv, '^.*[.]', '')))
+                                        AND r.name = replace(regexp_replace(e2.dst_recv, '^.*[.]', ''), '~', '')))
                             THEN 'resolved_interface'
                         WHEN e2.dst_id IS NOT NULL THEN 'resolved_concrete'
                         WHEN e2.dst_recv IS NOT NULL AND e2.dst_recv <> 'this' AND NOT EXISTS (
                              SELECT 1 FROM symbols r WHERE r.repo = e2.repo
                                AND r.kind IN ('CLASS','INTERFACE','ENUM','RECORD')
-                               AND r.name = regexp_replace(e2.dst_recv, '^.*[.]', ''))
+                               AND r.name = replace(regexp_replace(e2.dst_recv, '^.*[.]', ''), '~', '')
+                               AND (e2.dst_recv NOT LIKE '%.%~' OR r.symbol_path = rtrim(e2.dst_recv, '~')))
                             THEN 'unresolved_external'
                         ELSE 'unresolved_dynamic' END AS status
                       FROM edges e2
@@ -596,6 +605,9 @@ public class PgDigestStore implements DigestStore {
                         rs.getString("dst_recv"), rs.getString("language"), rs.getString("symbol_path")),
                 scoped(repo));
         java.util.Map<String, List<Candidate>> byName = new java.util.HashMap<>();
+        java.util.Map<String, Set<String>> superCache = new java.util.HashMap<>();
+        java.util.Map<String, Set<String>> subCache = new java.util.HashMap<>();
+        java.util.Map<String, Set<String>> dispatchCache = new java.util.HashMap<>();
         List<Object[]> resolved = new java.util.ArrayList<>();
         int fannedOut = 0;
         for (PendingEdge e : pending) {
@@ -605,7 +617,23 @@ public class PgDigestStore implements DigestStore {
                     (rs, i) -> new Candidate(rs.getString("id"), rs.getString("symbol_path"),
                             (Integer) rs.getObject("arity"), rs.getString("kind"), rs.getString("signature")),
                     repo, e.dstName(), e.language()));
-            if (typeLike(e.recv())) {
+            if (declaredType(e.recv())) {
+                String type = e.recv().substring(0, e.recv().length() - 1);
+                Set<String> dispatch = dispatchCache.computeIfAbsent(type, t -> {
+                    Set<String> d = new java.util.LinkedHashSet<>(typeSymbolPaths(repo, t));
+                    d.addAll(subtypePaths(repo, t, subCache));
+                    return d;
+                });
+                List<Candidate> owned = candidates.stream().filter(c -> dispatch.contains(c.owner())).toList();
+                if (owned.isEmpty()) {
+                    Set<String> supers = supertypeNames(repo, type, superCache);
+                    owned = candidates.stream().filter(c -> supers.stream().anyMatch(c::ownedBy)).toList();
+                }
+                if (owned.isEmpty()) {
+                    continue;   // declared outside the repo (or inherited from an external supertype)
+                }
+                candidates = owned;
+            } else if (typeLike(e.recv())) {
                 candidates = candidates.stream().filter(c -> c.ownedBy(e.recv())).toList();   // none = external type
             } else if ("this".equals(e.recv())) {
                 List<Candidate> own = candidates.stream().filter(c -> c.enclosing(e.srcPath())).toList();
@@ -636,10 +664,13 @@ public class PgDigestStore implements DigestStore {
                 resolved.add(new Object[]{byType.get(0).id(), e.id()});
                 continue;
             }
+            if ((e.recv() == null || e.recv().isEmpty()) && pool.size() > maxFanout) {
+                continue;   // S5.26: an unknown receiver with this many candidates says nothing: unresolved_dynamic
+            }
             fanOutAmbiguous(e.id(), repo, pool);   // tier C: un-splittable tie
             fannedOut++;
         }
-        jdbc.batchUpdate("UPDATE edges SET dst_id = ? WHERE id = ?", resolved);
+        jdbc.batchUpdate("UPDATE edges SET dst_id = ? WHERE id = ? AND dst_id IS NULL", resolved);
         return resolved.size() + fannedOut;
     }
 
@@ -663,7 +694,10 @@ public class PgDigestStore implements DigestStore {
 
     /** Point the edge at the first candidate and clone an ambiguous edge for each remaining one. */
     private void fanOutAmbiguous(long edgeId, String repo, List<Candidate> pool) {
-        jdbc.update("UPDATE edges SET dst_id = ?, ambiguous = true WHERE id = ?", pool.get(0).id(), edgeId);
+        if (jdbc.update("UPDATE edges SET dst_id = ?, ambiguous = true WHERE id = ? AND dst_id IS NULL",
+                pool.get(0).id(), edgeId) == 0) {
+            return;   // F-060: a concurrent resolve already bound (and fanned out) this edge
+        }
         for (int i = 1; i < pool.size(); i++) {
             jdbc.update("""
                     INSERT INTO edges (repo, src_id, dst_id, dst_name, kind, dst_arity, dst_recv,
@@ -689,6 +723,62 @@ public class PgDigestStore implements DigestStore {
                 && !recv.equals(recv.toUpperCase(java.util.Locale.ROOT));
     }
 
+    /** S5.26: "Type~" = the declared type of the receiver variable (simple or fully qualified). */
+    private static boolean declaredType(String recv) {
+        return recv != null && recv.length() > 1 && recv.endsWith("~");
+    }
+
+    private static final String TYPE_KINDS = "('CLASS','INTERFACE','ENUM','RECORD')";
+
+    /** Symbol paths of the repo types that extend/implement the type, transitively (virtual dispatch targets). */
+    private Set<String> subtypePaths(String repo, String type, java.util.Map<String, Set<String>> cache) {
+        return cache.computeIfAbsent(type, t -> {
+            Set<String> out = new java.util.LinkedHashSet<>();
+            java.util.Deque<String> todo = new java.util.ArrayDeque<>(List.of(t.substring(t.lastIndexOf('.') + 1)));
+            Set<String> seen = new java.util.HashSet<>();
+            while (!todo.isEmpty() && out.size() < 64) {
+                String simple = todo.pop();
+                if (!seen.add(simple)) {
+                    continue;
+                }
+                for (var row : jdbc.queryForList("SELECT s.symbol_path, s.name FROM edges e JOIN symbols s ON s.id = e.src_id "
+                        + "WHERE e.repo = ? AND e.kind = 'supertype' AND e.dst_name = ?", repo, simple)) {
+                    if (out.add((String) row.get("symbol_path"))) {
+                        todo.add((String) row.get("name"));
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    private List<String> typeSymbolPaths(String repo, String type) {
+        String simple = type.substring(type.lastIndexOf('.') + 1);
+        return jdbc.queryForList("SELECT symbol_path FROM symbols WHERE repo = ? AND name = ? AND kind IN " + TYPE_KINDS,
+                        String.class, repo, simple).stream()
+                .filter(p -> type.contains(".") ? p.equals(type) : p.equals(type) || p.endsWith("." + type))
+                .toList();
+    }
+
+    /** Simple names of the type's repo supertypes, transitively (from the declared extends/implements edges). */
+    private Set<String> supertypeNames(String repo, String type, java.util.Map<String, Set<String>> cache) {
+        return cache.computeIfAbsent(type, t -> {
+            Set<String> out = new java.util.LinkedHashSet<>();
+            java.util.Deque<String> todo = new java.util.ArrayDeque<>(List.of(t));
+            while (!todo.isEmpty() && out.size() < 32) {
+                for (String path : typeSymbolPaths(repo, todo.pop())) {
+                    for (String sup : jdbc.queryForList("SELECT e.dst_name FROM edges e JOIN symbols s ON s.id = e.src_id "
+                            + "WHERE e.repo = ? AND e.kind = 'supertype' AND s.symbol_path = ?", String.class, repo, path)) {
+                        if (out.add(sup)) {
+                            todo.add(sup);
+                        }
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
     private record PendingEdge(long id, String dstName, Integer arity, String paramTypes, String recv,
                                String language, String srcPath) {
     }
@@ -701,6 +791,10 @@ public class PgDigestStore implements DigestStore {
         /** A varargs method of declared arity N is callable with N-1 (empty varargs) or more args. */
         boolean varargsAccepts(int callArity) {
             return signature != null && signature.contains("...") && arity != null && callArity >= arity - 1;
+        }
+
+        String owner() {
+            return owner(symbolPath);
         }
 
         boolean ownedBy(String type) {

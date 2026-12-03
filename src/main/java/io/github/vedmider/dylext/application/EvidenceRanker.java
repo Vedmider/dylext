@@ -20,17 +20,30 @@ final class EvidenceRanker {
     static List<io.github.vedmider.dylext.domain.analysis.Evidence> rankDrafts(
             List<io.github.vedmider.dylext.domain.analysis.Evidence> drafts,
             io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact im) {
+        return rankDrafts(drafts, im, null);
+    }
+
+    /** S5.26: with the fan-out callers known, only those rows are potential; precisely bound rows rank first. */
+    static List<io.github.vedmider.dylext.domain.analysis.Evidence> rankDrafts(
+            List<io.github.vedmider.dylext.domain.analysis.Evidence> drafts,
+            io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact im, java.util.Set<String> ambiguousIds) {
         java.util.Map<String, Double> weight = new java.util.HashMap<>();
         if (im.signalRanking() != null) {
             im.signalRanking().forEach(r -> weight.put(
                     io.github.vedmider.dylext.domain.analysis.SymbolUri.fromId(r.id()), r.weight()));
         }
+        java.util.Set<String> fanOut = ambiguousIds == null ? null : ambiguousIds.stream()
+                .map(io.github.vedmider.dylext.domain.analysis.SymbolUri::fromId)
+                .collect(java.util.stream.Collectors.toSet());
         io.github.vedmider.dylext.domain.analysis.ImpactCertainty certainty = im.ambiguousOverload()
                 ? io.github.vedmider.dylext.domain.analysis.ImpactCertainty.POTENTIAL_IMPACT
                 : io.github.vedmider.dylext.domain.analysis.ImpactCertainty.CONFIRMED;
         java.util.Map<String, io.github.vedmider.dylext.domain.analysis.Evidence> byUri = new java.util.LinkedHashMap<>();
         drafts.forEach(d -> byUri.putIfAbsent(d.subjectUri(), d));
-        List<RankItem> items = drafts.stream().map(d -> new RankItem(d.subjectUri(), 1, certainty,
+        List<RankItem> items = drafts.stream().map(d -> new RankItem(d.subjectUri(), 1,
+                fanOut == null ? certainty : fanOut.contains(d.subjectUri())
+                        ? io.github.vedmider.dylext.domain.analysis.ImpactCertainty.POTENTIAL_IMPACT
+                        : io.github.vedmider.dylext.domain.analysis.ImpactCertainty.CONFIRMED,
                 weight.getOrDefault(d.subjectUri(), 0.0), d.tokenCost())).toList();
         return rank(items).stream().map(i -> byUri.get(i.id())).toList();
     }
