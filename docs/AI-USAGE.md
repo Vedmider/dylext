@@ -44,6 +44,7 @@ or `tokenBudget` on the first call instead of drilling repeatedly.
 |---|---|---|
 | concept / "what / why / which / convention / explain" | `curl -s localhost:18070/api/retrieve -d '{"query":"…","topK":5}'` | Sestacon |
 | known identifier / "jump to NAME", list a file's symbols | `dx search_symbols` / `dx outline` | Dylext |
+| code by intent, no name yet ("where do we persist orders") | `dx search_symbols {repo, query, mode: "hybrid"}` (`semantic` = meaning only) | Dylext |
 | read one symbol's body | `dx get_digest` then `dx expand(symbolId)` | Dylext |
 | blast radius / "what calls this, which tests cover it" | `dx impact_of(symbolId)` | Dylext |
 | live edits / "what am I changing right now" | `dx working_changes()` | Dylext |
@@ -72,8 +73,9 @@ body. `expand` returns exactly that symbol's span — never a whole file.
 ## Routing heuristics
 
 - Have an exact identifier? Go straight to `search_symbols` — don't spend a doc query.
-- Natural-language intent, no symbol name yet? Ask Sestacon (`/api/retrieve`) for the concept FIRST;
-  let the hit name a symbol; THEN `search_symbols` → `expand` for the exact bytes.
+- Natural-language intent, no symbol name yet? For CODE, `search_symbols mode=hybrid` ranks symbols by meaning
+  (check `limitations`: `semantic_partial` = embedding still running, `semantic_unavailable` = lexical only). For
+  docs/concepts ask Sestacon (`/api/retrieve`); let the hit name a symbol; THEN `search_symbols` → `expand`.
 - Actively editing? `working_changes()` before reading committed code — it shows your uncommitted diff.
 
 ## Token discipline

@@ -256,7 +256,7 @@ public class McpDispatcher {
         tools.add(tool("code_corpus",
                 "Embeddable text per typed symbol (class/interface/enum/record/method/constructor) in id order: kind, "
                 + "qualified name, signature, doc line and split identifier words. Page with offset/limit (default "
-                + "200, max 1000). For the grounded code-recall provider (ADR-09); agents use recall_code instead.",
+                + "200, max 1000). Agents search code by meaning with search_symbols mode=semantic|hybrid.",
                 "repo"));
         tools.add(tool("verify_symbols",
                 "Check up to 100 symbol ids against the live index: exists, kind, signature, path, lines + revision. "

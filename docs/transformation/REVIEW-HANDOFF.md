@@ -740,3 +740,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G11 phase d/S5.11d: prepare targets = hybrid (top 3K, production before tests, first K), unrecorded lexical half,
   `semantic_partial` when embedding is incomplete; unchanged without an embedder. prepare p95 185 ms. Next: phase e
   (model A/B MiniLM vs a code-aware model) and f (retire S4.11 recall tools).
+- G11 phase f/S5.11f: gateway `index_code_recall`/`recall_code` and their job removed (calls get -32602 pointing to
+  `search_symbols mode=semantic|hybrid`); Sestacon rejects `corpus=code` ingest (400); S4.11 superseded; AI-USAGE routes
+  code-by-intent to hybrid search. Probe 34/34 (XS02 flaked once on the post-ingest rate limit; PASS on rerun).
