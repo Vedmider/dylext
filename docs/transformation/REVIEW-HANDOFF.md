@@ -746,3 +746,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G21/S5.21: fuzzy rename (Dice >= 0.8 on code tokens, unique, >= 30 tokens), `ChangeSet.snapshotId` (READY snapshot of
   the after-state), persisted ChangeSets (Postgres V30 / SQLite V5, TTL 24 h), `get_change_set`, `review_change
   {changesetId}` reuses the stored set.
+- G21 done (above). G25/S5.25: per-section links (union per document, matched per chunk), promotion refreshes version
+  hashes + `document_transitions` (V7, `GET /api/documents/{id}/transitions`), sticky snapshot gap reconciled by the
+  gateway relay (`/api/events/links` -> Dylext `verify_symbols` -> `/api/events/reconcile`).

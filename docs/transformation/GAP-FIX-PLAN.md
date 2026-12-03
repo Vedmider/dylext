@@ -36,7 +36,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G22 | Review rules: git-ignored rule files, single-line `forbid`, 300-char cut, linked docs not inlined, reviews not in `analysis_metrics` | handoff | 5b T4 review | 2 | M | OPEN (R0 first) |
 | G23 | SARIF: one analyzer, stderr dropped, suppressions/baselineState ignored, cache key/restart | handoff | 5b T4 review | 3 | M | OPEN (R0 first) |
 | G24 | No remote PR metadata (GitHub/Gerrit) | handoff | 5b T4 review | 3 | M | OPEN (decision) |
-| G25 | Knowledge: links per document not per section; promotion keeps old section hashes, no transition history; event gap never reconciled | handoff | 5b knowledge | 2 | M | OPEN (R0 first) |
+| G25 | [FIXED in Iteration 63] Knowledge: links per document not per section; promotion keeps old section hashes, no transition history; event gap never reconciled | handoff | 5b knowledge | 2 | M | FIXED (S5.25) |
 | G26 | [FIXED in Iteration 63] Call-graph precision: ~62% ambiguous overload fan-out; `unresolved_external` simple-name collisions | handoff | 5b identity/API | 2 | L | FIXED (S5.26; fan-out sites 49.3%->31.8% rw-sec-certm) |
 | G27 | Partial answers during a cold index carry no callers; bounded wait holds a thread | handoff | 5b identity/API | 2 | M | OPEN (R0 first) |
 | G28 | Python/Go/TS sidecars emit no type references; fields shown as `caller` rows | handoff | 5b identity/API | 2 | L | OPEN (R0 first) |
