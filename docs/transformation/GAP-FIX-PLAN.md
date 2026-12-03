@@ -35,7 +35,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G21 | [FIXED in Iteration 63] ChangeSet: rename+edit = removed+added; `snapshot_id` always null; ChangeSets not persisted | handoff | 5b T4 review | 2 | M | FIXED (S5.21) |
 | G22 | Review rules: git-ignored rule files, single-line `forbid`, 300-char cut, linked docs not inlined, reviews not in `analysis_metrics` | handoff | 5b T4 review | 2 | M | OPEN (R0 first) |
 | G23 | SARIF: one analyzer, stderr dropped, suppressions/baselineState ignored, cache key/restart | handoff | 5b T4 review | 3 | M | OPEN (R0 first) |
-| G24 | No remote PR metadata (GitHub/Gerrit) | handoff | 5b T4 review | 3 | M | OPEN (decision) |
+| G24 | [DROPPED, user Iteration 63: git-agnostic, no remote] No remote PR metadata (GitHub/Gerrit) | handoff | 5b T4 review | 3 | M | DROPPED |
 | G25 | [FIXED in Iteration 63] Knowledge: links per document not per section; promotion keeps old section hashes, no transition history; event gap never reconciled | handoff | 5b knowledge | 2 | M | FIXED (S5.25) |
 | G26 | [FIXED in Iteration 63] Call-graph precision: ~62% ambiguous overload fan-out; `unresolved_external` simple-name collisions | handoff | 5b identity/API | 2 | L | FIXED (S5.26; fan-out sites 49.3%->31.8% rw-sec-certm) |
 | G27 | Partial answers during a cold index carry no callers; bounded wait holds a thread | handoff | 5b identity/API | 2 | M | OPEN (R0 first) |
@@ -44,7 +44,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G30 | Store/ops: no owner lease; first-`begin` race; no tenant separation; SQLite translation/registry/rebuild/corrupt files; no controlled PG vs SQLite A/B | handoff | 5b snapshots, central store, SQLite | 3 | M-L | OPEN (R0 first) |
 | G31 | Performance: hot-name publish wait, ANALYZE per publish, capture burst queue, `impact_of(class)` 52 rps, 56 s ingest, O18 budget, 112 s outlier | handoff | 5b performance | 3 | M | OPEN (R0 first) |
 | G32 | Security tier (direct ports, self-asserted roles, static keys, no audit/OIDC/TLS, relay auth, 409 oracle, analyzer privileges, code-chunk ACL) | handoff | 5b auth, knowledge, diagnostics | 4 | M-L | OPEN (lowest) |
-| G33 | Process: FALLBACK logging not enforced; merge/PR strategy for 3 repos undecided | handoff | 5c process debt, 5b | 3 | S | OPEN (decision) |
+| G33 | Process: FALLBACK logging not enforced; merge/PR strategy for 3 repos undecided | handoff | 5c process debt, 5b | 3 | S | DECIDED: helper + check only; no remote/merge strategy |
 | G34 | Agent tooling gaps: non-code files not indexed, no filename lookup, no verbatim file read, no body text search | TOOL-LOG (13 FALLBACK) | `agents/tester/TOOL-LOG.md` | 2 | M | OPEN (R0 first) |
 | G35 | Snapshot limits: full per-snapshot copy, 3.9 s capture, global-table capture guard, digests not snapshot-scoped, manifest omits binaries, 4 snapshot scenarios never run | handoff | 5b snapshots, 5c | 3 | M-L | OPEN (R0 first) |
 | G36 | Impact depth: no transitive impact (distance always 1), tests trimmed first (no cross-category rank), evidence beyond cap only counted, caller count excludes test callers | handoff s4/s5 | decisions 2-5, coverage gaps | 2 | M-L | OPEN (R0 first) |
@@ -652,6 +652,9 @@ Use cases:
   (read-only token from config) and reviews it like a local range.
 - UC-G24.2 Given no token or the remote unreachable, then a clear limitation and the local-range review still works.
 Behavioral tests: adapter tests against a stub HTTP server (`GerritPrAdapterTest`, `GitHubPrAdapterTest`).
+Decision (user, Iteration 63): DROPPED. "We do not need a Gerrit adapter. We should be git agnostic. We do not care
+about remote." Dylext and the gateway work on local git state only: `review_pull_request` keeps base/head refs
+resolved in the local clone; no remote API, token or adapter. UC-G24.1/G24.2 are withdrawn.
 Steps: decision (which remotes; where the adapter lives - gateway is the natural place for outbound calls); stub-based
 tests only (no live external calls in tests).
 
@@ -840,6 +843,8 @@ Use cases:
   (branches, order, squash or not) before anything is pushed.
 Behavioral tests: harness check `agents/tester/check-toollog.sh` (session log has a line per fallback); strategy doc reviewed by the user.
 Steps: add the helper + check; user decision on merge/PR strategy (blocked on the user).
+Decision (user, Iteration 63, "we do not care about remote"): UC-G33.2 withdrawn - work stays on local `main`, no
+push, PR or merge strategy is planned. UC-G33.1 (fallback helper + `check-toollog.sh`) stays.
 
 ### G34 Agent tooling gaps (TOOL-LOG FALLBACKs) - S5.34 (dylext)
 Evidence: 13 FALLBACK lines in `agents/tester/TOOL-LOG.md`; recurring missing capabilities: non-code files (pom.xml,
@@ -997,7 +1002,7 @@ embedder; G12 = option D (vector mode as a hybrid-store setting); G16 = gateway 
 | 27 | G23 SARIF limits | dylext | M | S5.23 | Diagnostics ITs |
 | 28 | G18 robustness scenarios | dylext + sestacon | M | S5.18 | DX01..DX22, SX10 |
 | 29 | G20 real-agent benchmark | e2e | M-L | S5.20 | decision first |
-| 30 | G24 remote PR metadata | gateway | M | S5.24 | decision first |
+| 30 | ~~G24 remote PR metadata~~ DROPPED | gateway | M | S5.24 | decision first |
 | 31 | G34 agent tooling gaps | dylext | M | S5.34 | AT01-AT05 |
 | 32 | G35 snapshot limits + scenarios | dylext | M-L | S5.35 | SN01-SN04 |
 | 33 | G36 transitive impact + global ranking | dylext | M-L | S5.36 | golden + bench |

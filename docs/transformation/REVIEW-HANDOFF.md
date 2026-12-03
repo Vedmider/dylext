@@ -749,3 +749,5 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G21 done (above). G25/S5.25: per-section links (union per document, matched per chunk), promotion refreshes version
   hashes + `document_transitions` (V7, `GET /api/documents/{id}/transitions`), sticky snapshot gap reconciled by the
   gateway relay (`/api/events/links` -> Dylext `verify_symbols` -> `/api/events/reconcile`).
+- Decisions (user): G24 DROPPED - stay git-agnostic, no remote PR/Gerrit/GitHub adapter; G33.2 withdrawn - no
+  remote/merge strategy, work stays on local `main`. Still open: G11 e model, G20 bench arms, F-063 index.
