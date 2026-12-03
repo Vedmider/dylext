@@ -1,6 +1,7 @@
 package io.github.vedmider.dylext.domain.analysis;
 
 import java.util.Objects;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
  * An atomic, self-contained traceable claim backing an analysis item (§6, AF-11/ST-03). {@code content} is
@@ -10,8 +11,7 @@ public record Evidence(String evidenceId, EvidenceCategory category, String subj
                        int startLine, int endLine, String revision, String sourceProvider,
                        Freshness freshness, String content, int tokenCost,
                        boolean includedInInitialResponse,
-                       @com.fasterxml.jackson.annotation.JsonInclude(
-                               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
                        ImpactCertainty certainty) {
 
     public Evidence(String evidenceId, EvidenceCategory category, String subjectUri, String repoPath,

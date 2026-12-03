@@ -1,15 +1,24 @@
 package io.github.vedmider.dylext.adapter.in.mcp;
 
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
-import io.github.vedmider.dylext.domain.port.in.DynamicContextUseCase;
-import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
-import io.github.vedmider.dylext.domain.port.in.IndexUseCase;
 import io.github.vedmider.dylext.domain.port.in.LedgerUseCase;
-import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
+import io.github.vedmider.dylext.application.InteractiveActivity;
+import io.github.vedmider.dylext.application.RequestResolver;
+import io.github.vedmider.dylext.application.ResponseCache;
+import io.github.vedmider.dylext.domain.model.EpochRef;
+import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,28 +32,14 @@ public class McpDispatcher {
     private static final org.slf4j.Logger ACCESS = org.slf4j.LoggerFactory.getLogger("dylext.access");
 
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
-    private final IndexUseCase index;
-    private final RetrieveUseCase retrieve;
-    private final ImpactUseCase impact;
-    private final DynamicContextUseCase dynamic;
     private final LedgerUseCase ledger;
-    private final io.github.vedmider.dylext.domain.port.in.SyncUseCase sync;
-    private final io.github.vedmider.dylext.domain.port.in.SessionUseCase session;
-    private final io.github.vedmider.dylext.domain.port.in.VerifyUseCase verify;
-    private final io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog;
+    private final RepoCatalogUseCase catalog;
     private final boolean epochEnabled;
-    private final io.github.vedmider.dylext.application.ResponseCache cache;
-    private final io.github.vedmider.dylext.domain.port.in.SignalUseCase signals;
-    private final io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate;
-    private final io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence;
-    private final io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext;
-    private final io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact;
-    private final io.github.vedmider.dylext.application.RequestResolver resolver;
-    private final io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol;
-    private final io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics;
-    private final io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet;
-    private final io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase reviewChange;
-    private final io.github.vedmider.dylext.domain.port.in.IndexEventsUseCase indexEvents;
+    private final ResponseCache cache;
+    private final RequestResolver resolver;
+    private final InteractiveActivity interactive;
+    private final int defaultContractVersion;
+    private final Map<String, ToolHandler> handlers = new HashMap<>();
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
     private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
@@ -60,55 +55,47 @@ public class McpDispatcher {
     private static final java.util.Set<String> MUTATION_TOOLS = java.util.Set.of(
             "index", "sync", "ingest_signals", "set_summary");
 
-    public McpDispatcher(IndexUseCase index, RetrieveUseCase retrieve, ImpactUseCase impact,
-                         DynamicContextUseCase dynamic, LedgerUseCase ledger,
-                         io.github.vedmider.dylext.domain.port.in.SyncUseCase sync,
-                         io.github.vedmider.dylext.domain.port.in.SessionUseCase session,
-                         io.github.vedmider.dylext.domain.port.in.VerifyUseCase verify,
-                         io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog,
-                         @org.springframework.beans.factory.annotation.Value(
-                                 "${dylext.epoch.enabled:true}") boolean epochEnabled,
-                         io.github.vedmider.dylext.application.ResponseCache cache,
-                         io.github.vedmider.dylext.domain.port.in.SignalUseCase signals,
-                         io.github.vedmider.dylext.domain.port.in.AnnotateUseCase annotate,
-                         io.github.vedmider.dylext.domain.port.in.GetEvidenceUseCase getEvidence,
-                         io.github.vedmider.dylext.domain.port.in.PrepareContextUseCase prepareContext,
-                         io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase analyzeImpact,
-                         io.github.vedmider.dylext.application.RequestResolver resolver,
-                         io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase explainSymbol,
-                         io.github.vedmider.dylext.domain.port.in.AnalysisMetricsUseCase analysisMetrics,
-                         io.github.vedmider.dylext.domain.port.in.ChangeSetUseCase changeSet,
-                         io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase reviewChange,
-                         io.github.vedmider.dylext.domain.port.in.IndexEventsUseCase indexEvents) {
-        this.index = index;
-        this.retrieve = retrieve;
-        this.impact = impact;
-        this.dynamic = dynamic;
+    @Autowired
+    public McpDispatcher(List<ToolHandler> toolHandlers, LedgerUseCase ledger,
+                         RepoCatalogUseCase catalog,
+                         @Value("${dylext.epoch.enabled:true}") boolean epochEnabled,
+                         ResponseCache cache,
+                         RequestResolver resolver,
+                         ObjectProvider<InteractiveActivity> interactive,
+                         @Value("${dylext.contract.version:1}") int defaultContractVersion) {
+        this(toolHandlers, ledger, catalog, epochEnabled, cache, resolver, interactive.getIfAvailable(),
+                defaultContractVersion);
+    }
+
+    McpDispatcher(List<ToolHandler> toolHandlers, LedgerUseCase ledger,
+                  RepoCatalogUseCase catalog, boolean epochEnabled,
+                  ResponseCache cache,
+                  RequestResolver resolver,
+                  InteractiveActivity interactive, int defaultContractVersion) {
+        if (defaultContractVersion != 1 && defaultContractVersion != 2) {
+            throw new IllegalArgumentException("dylext.contract.version must be 1 or 2, was: " + defaultContractVersion);
+        }
+        for (ToolHandler h : toolHandlers) {
+            for (String tool : h.tools()) {
+                if (handlers.put(tool, h) != null) {
+                    throw new IllegalStateException("tool " + tool + " has two handlers");
+                }
+            }
+        }
         this.ledger = ledger;
-        this.sync = sync;
-        this.session = session;
-        this.verify = verify;
         this.catalog = catalog;
         this.epochEnabled = epochEnabled;
         this.cache = cache;
-        this.signals = signals;
-        this.annotate = annotate;
-        this.getEvidence = getEvidence;
-        this.prepareContext = prepareContext;
-        this.analyzeImpact = analyzeImpact;
         this.resolver = resolver;
-        this.explainSymbol = explainSymbol;
-        this.analysisMetrics = analysisMetrics;
-        this.changeSet = changeSet;
-        this.reviewChange = reviewChange;
-        this.indexEvents = indexEvents;
+        this.interactive = interactive;
+        this.defaultContractVersion = defaultContractVersion;
     }
 
     /** @return the JSON-RPC response string, or null for a notification (no id). */
     public String handle(String requestJson) {
-        boolean ownTrace = org.slf4j.MDC.get("traceId") == null;
+        boolean ownTrace = MDC.get("traceId") == null;
         if (ownTrace) {
-            org.slf4j.MDC.put("traceId", java.util.UUID.randomUUID().toString().replace("-", ""));
+            org.slf4j.MDC.put("traceId", UUID.randomUUID().toString().replace("-", ""));
         }
         try {
             return handleTraced(requestJson);
@@ -331,13 +318,6 @@ public class McpDispatcher {
         return r;
     }
 
-    private io.github.vedmider.dylext.application.InteractiveActivity interactive;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setInteractive(io.github.vedmider.dylext.application.InteractiveActivity interactive) {
-        this.interactive = interactive;
-    }
-
     private ObjectNode callTool(JsonNode params) {
         String name = params.path("name").asText("");
         if (interactive != null && !"index_events".equals(name)) {
@@ -345,7 +325,7 @@ public class McpDispatcher {
         }
         JsonNode args = normalizeSymbolUri(params.path("arguments"));
         int version = contractVersion(args);
-        io.github.vedmider.dylext.domain.model.EpochRef epoch = epochEnabled ? epochFor(name, args) : null;
+        EpochRef epoch = epochEnabled ? epochFor(name, args) : null;
         String cacheKey = cacheKey(name, args, epoch);
 
         JsonNode payloadJson;
@@ -374,9 +354,9 @@ public class McpDispatcher {
         item.set("json", payloadJson);
         result.put("contractVersion", version);
         if (args.path("includeTrace").asBoolean(false)) {
-            String trace = org.slf4j.MDC.get("traceId");
+            String trace = MDC.get("traceId");
             result.put("traceId", trace != null && !trace.isBlank() ? trace
-                    : java.util.UUID.randomUUID().toString().replace("-", ""));
+                    : UUID.randomUUID().toString().replace("-", ""));
         }
         result.set("tokens", json.valueToTree(ledger.totals()));
         if (epoch != null) {
@@ -389,157 +369,11 @@ public class McpDispatcher {
     }
 
     Object computePayload(String name, JsonNode args) {
-        return switch (name) {
-            case "outline" -> retrieve.outline(req(args, "repo"), req(args, "path"));
-            case "list_repos" -> catalog.listRepos();
-            case "repo_overview" -> catalog.overview(req(args, "repo"));
-            case "languages" -> catalog.languages();
-            case "search_symbols" -> searchSymbols(args);
-            case "get_digest" -> retrieve.getDigest(req(args, "symbolId"));
-            case "set_summary" -> annotate.annotate(req(args, "symbolId"), req(args, "text"));
-            case "expand" -> retrieve.expand(req(args, "symbolId"));
-            case "impact_of" -> impact.impactOf(req(args, "symbolId"), args.path("limit").asInt(0));
-            case "recent_changes" -> dynamic.recentChanges(req(args, "repo"),
-                    args.path("path").asText(null), clampLimit(args, 10));
-            case "working_changes" -> dynamic.workingChanges(req(args, "repo"),
-                    args.path("path").asText(null));
-            case "change_set" -> changeSet.build(req(args, "repo"), args.path("mode").asText(null),
-                    args.path("commit").asText(null));
-            case "review_change" -> reviewChange.review(new io.github.vedmider.dylext.domain.port.in.ReviewChangeUseCase
-                    .Request(resolver.resolveRepo(args.path("repo").asText(null),
-                            args.path("workspacePath").asText(null)), args.path("mode").asText(null),
-                    args.path("commit").asText(null), parseFindings(args), stringList(args, "checkedRules"),
-                    sarifOf(args), executionMode(args), args.path("limit").asInt(0), null, null,
-                    args.path("changesetId").asText(null), args.path("includeIgnoredRules").asBoolean(false)));
-            case "get_review_rule" -> reviewChange.rule(req(args, "repo"), req(args, "ruleId")).orElseThrow(() ->
-                    new java.util.NoSuchElementException("no review rule " + args.path("ruleId").asText()
-                            + " in repo " + args.path("repo").asText()));
-            case "get_change_set" -> changeSet.find(req(args, "changesetId")).orElseThrow(() ->
-                    new java.util.NoSuchElementException("unknown or expired changesetId: " + args.path("changesetId")
-                            .asText() + " - call change_set again"));
-            case "review_pull_request" -> reviewChange.review(new io.github.vedmider.dylext.domain.port.in
-                    .ReviewChangeUseCase.Request(resolver.resolveRepo(args.path("repo").asText(null),
-                            args.path("workspacePath").asText(null)), null, null, parseFindings(args),
-                    stringList(args, "checkedRules"), sarifOf(args), executionMode(args), args.path("limit").asInt(0),
-                    req(args, "baseRef"), args.path("headRef").asText(null)));
-            case "code_corpus" -> corpus().corpus(req(args, "repo"), args.path("offset").asInt(0),
-                    args.path("limit").asInt(0));
-            case "verify_symbols" -> corpus().verify(stringList(args, "ids"));
-            case "index_events" -> indexEvents.after(args.path("after").asLong(0), args.path("limit").asInt(0));
-            case "index" -> {
-                requireOwner("index");
-                yield index.index(req(args, "repo"), req(args, "root"));
-            }
-            case "sync" -> {
-                requireOwner("sync");
-                yield sync.sync(req(args, "repo"), req(args, "root"));
-            }
-            case "verify_claims" -> verify.verify(req(args, "answer"), req(args, "repo"));
-            case "prepare_implementation_context" -> {
-                String repo = resolver.resolveRepo(args.path("repo").asText(null),
-                        args.path("workspacePath").asText(null));
-                resolver.checkRevision(repo, args.path("revision").asText(null));
-                yield prepareContext.prepare(repo, req(args, "query"), args.path("topK").asInt(0),
-                        args.path("tokenBudget").asInt(0), verbosity(args));
-            }
-            case "analyze_impact" -> analyzeImpact.analyze(targetSymbol(args), args.path("limit").asInt(0),
-                    args.path("tokenBudget").asInt(0), verbosity(args));
-            case "explain_symbol" -> explainSymbol.explain(targetSymbol(args), args.path("limit").asInt(0),
-                    args.path("tokenBudget").asInt(0), verbosity(args));
-            case "get_evidence" -> getEvidence.getEvidence(
-                    req(args, "analysisId"), parseEvidenceIds(args), args.path("maxTokens").asInt(0));
-            case "ingest_signals" -> signals.ingest(req(args, "repo"), parseSignals(args));
-            case "session_start" -> session.start(req(args, "task"));
-            case "session_fact" -> {
-                java.util.Optional<String> warning = session.recordFact(req(args, "id"), parseFact(args));
-                java.util.Map<String, Object> ack = new java.util.LinkedHashMap<>();
-                ack.put("ok", true);
-                warning.ifPresent(w -> ack.put("warning", w));
-                yield ack;
-            }
-            case "session_commit" -> session.commit(req(args, "id"), parseEntries(args)).header();
-            case "session_recall" -> recallView(session.recall(req(args, "id")).orElse(null), args);
-            case "session_list" -> session.list(args.path("repo").asText(null),
-                    parseStatus(args.path("status").asText(null)),
-                    args.path("text").asText(null), clampTopK(args, 50));
-            case "session_close" -> session.close(req(args, "id"));
-            case "session_purge" -> java.util.Map.of("purged", session.purge());
-            case "ledger" -> ledger.totals();
-            case "savings" -> savingsSummary();
-            case "analysis_metrics" -> analysisMetrics.summary();
-            default -> throw new IllegalArgumentException("unknown tool: " + name);
-        };
-    }
-
-    private static String sarifOf(JsonNode args) {
-        JsonNode s = args.path("sarif");
-        return s.isMissingNode() || s.isNull() ? null : s.isTextual() ? s.asText() : s.toString();
-    }
-
-    private static boolean executionMode(JsonNode args) {
-        String m = args.path("executionMode").asText("fast");
-        if (!m.equals("fast") && !m.equals("extended")) {
-            throw new IllegalArgumentException("executionMode must be fast or extended, was: " + m);
+        ToolHandler h = handlers.get(name);
+        if (h == null) {
+            throw new IllegalArgumentException("unknown tool: " + name);
         }
-        return m.equals("extended");
-    }
-
-    private static java.util.List<String> stringList(JsonNode args, String field) {
-        JsonNode arr = args.path(field);
-        if (arr.isMissingNode() || arr.isNull()) {
-            return java.util.List.of();
-        }
-        if (!arr.isArray()) {
-            throw new IllegalArgumentException(field + " must be an array of strings");
-        }
-        java.util.List<String> out = new java.util.ArrayList<>();
-        arr.forEach(n -> out.add(n.asText()));
-        return out;
-    }
-
-    private static java.util.List<io.github.vedmider.dylext.domain.analysis.Finding> parseFindings(JsonNode args) {
-        JsonNode arr = args.path("findings");
-        if (arr.isMissingNode() || arr.isNull()) {
-            return java.util.List.of();
-        }
-        if (!arr.isArray()) {
-            throw new IllegalArgumentException("findings must be an array");
-        }
-        java.util.List<io.github.vedmider.dylext.domain.analysis.Finding> out = new java.util.ArrayList<>();
-        for (JsonNode f : arr) {
-            out.add(new io.github.vedmider.dylext.domain.analysis.Finding(null, f.path("ruleId").asText(null),
-                    f.path("severity").asText(null), f.path("path").asText(null), f.path("startLine").asInt(0),
-                    f.path("endLine").asInt(0), f.path("side").asText(null), f.path("symbolId").asText(null),
-                    f.path("message").asText(null), null, null, f.path("confidence").asDouble(0)));
-        }
-        return out;
-    }
-
-    private io.github.vedmider.dylext.application.StoreRole storeRole;
-    private io.github.vedmider.dylext.domain.port.in.CodeCorpusUseCase codeCorpus;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setCodeCorpus(io.github.vedmider.dylext.domain.port.in.CodeCorpusUseCase codeCorpus) {
-        this.codeCorpus = codeCorpus;
-    }
-
-    private io.github.vedmider.dylext.domain.port.in.CodeCorpusUseCase corpus() {
-        if (codeCorpus == null) {
-            throw new IllegalArgumentException("code corpus is not available in this build");
-        }
-        return codeCorpus;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setStoreRole(io.github.vedmider.dylext.application.StoreRole storeRole) {
-        this.storeRole = storeRole;
-    }
-
-    private void requireOwner(String tool) {
-        if (storeRole != null && storeRole.reader()) {
-            throw new IllegalArgumentException(tool + " is not available on a read-only replica "
-                    + "(dylext.store.role=reader): the owner instance indexes this store");
-        }
+        return h.call(name, args);
     }
 
     private JsonNode readTree(String jsonText) {
@@ -551,7 +385,7 @@ public class McpDispatcher {
     }
 
     /** Cache key for a deterministic repo read, or null when the result must not be cached. */
-    private String cacheKey(String name, JsonNode args, io.github.vedmider.dylext.domain.model.EpochRef epoch) {
+    private String cacheKey(String name, JsonNode args, EpochRef epoch) {
         if (!cache.enabled() || !CACHEABLE_TOOLS.contains(name) || epoch == null || epoch.dirty()) {
             return null;
         }
@@ -569,7 +403,7 @@ public class McpDispatcher {
     }
 
     /** The repo epoch this call's result is tied to, or null for non-repo tools / unresolvable repo. */
-    private io.github.vedmider.dylext.domain.model.EpochRef epochFor(String name, JsonNode args) {
+    private EpochRef epochFor(String name, JsonNode args) {
         if (!EPOCH_TOOLS.contains(name)) {
             return null;
         }
@@ -582,26 +416,11 @@ public class McpDispatcher {
         if (repo == null || repo.isBlank()) {
             return null;
         }
-        io.github.vedmider.dylext.domain.model.EpochRef base = catalog.epochFor(repo);
+        EpochRef base = catalog.epochFor(repo);
         if (base == null) {
             return null;
         }
         return "working_changes".equals(name) ? base.asDirty() : base;
-    }
-
-    /** Combined savings summary (I-015): ledger totals enriched with saved + savedPercent + per-tool breakdown. */
-    private ObjectNode savingsSummary() {
-        var t = ledger.totals();
-        ObjectNode o = json.createObjectNode();
-        o.put("calls", t.calls());
-        o.put("tokensServed", t.tokensServed());
-        o.put("baselineTokens", t.baselineTokens());
-        o.put("saved", t.saved());
-        o.put("savedPercent", Math.round(t.savedPercent() * 10.0) / 10.0);
-        o.set("byTool", json.valueToTree(t.byTool()));
-        o.set("cache", json.valueToTree(cache.stats()));
-        o.set("analysis", json.valueToTree(analysisMetrics.summary()));
-        return o;
     }
 
     private static final String WS = "workspacePath";
@@ -702,169 +521,6 @@ public class McpDispatcher {
         }
     }
 
-    private static final int MAX_FANOUT = 50;
-    private static final int RECALL_FACTS_DEFAULT = 20;
-
-    private io.github.vedmider.dylext.domain.model.Session.Status parseStatus(String s) {
-        if (s == null || s.isBlank()) {
-            return null;
-        }
-        return io.github.vedmider.dylext.domain.model.Session.Status.valueOf(s.toUpperCase());
-    }
-
-    /** symbolId as given, or repo|workspacePath + symbol name resolved server-side; revision must be HEAD. */
-    private String targetSymbol(JsonNode args) {
-        String bySymbolId = args.path("symbolId").asText(null);
-        String repo = bySymbolId != null && !bySymbolId.isBlank() && bySymbolId.indexOf(':') > 0
-                ? bySymbolId.substring(0, bySymbolId.indexOf(':'))
-                : resolver.resolveRepo(args.path("repo").asText(null), args.path("workspacePath").asText(null));
-        resolver.checkRevision(repo, args.path("revision").asText(null));
-        return resolver.resolveSymbol(repo, bySymbolId, args.path("symbol").asText(null));
-    }
-
-    private static io.github.vedmider.dylext.domain.analysis.Verbosity verbosity(JsonNode args) {
-        return io.github.vedmider.dylext.domain.analysis.Verbosity.fromWire(args.path("verbosity").asText(null));
-    }
-
-    private java.util.List<String> parseEvidenceIds(JsonNode args) {
-        JsonNode arr = args.get("evidenceIds");
-        if (arr == null || !arr.isArray()) {
-            throw new IllegalArgumentException("missing required argument: evidenceIds (array)");
-        }
-        java.util.List<String> out = new java.util.ArrayList<>();
-        arr.forEach(n -> out.add(n.asText()));
-        return out;
-    }
-
-    private java.util.List<io.github.vedmider.dylext.domain.model.SymbolSignal> parseSignals(JsonNode args) {
-        JsonNode arr = args.get("signals");
-        if (arr == null || !arr.isArray() || arr.isEmpty()) {
-            throw new IllegalArgumentException("missing required argument: signals (non-empty array)");
-        }
-        java.util.List<io.github.vedmider.dylext.domain.model.SymbolSignal> out = new java.util.ArrayList<>();
-        for (JsonNode n : arr) {
-            String id = n.path("symbolId").asText(null);
-            if (id == null || id.isBlank()) {
-                throw new IllegalArgumentException("each signal needs a symbolId");
-            }
-            out.add(io.github.vedmider.dylext.domain.model.SymbolSignal.of(
-                    id, n.path("coverage").asDouble(0.0), n.path("callFrequency").asDouble(0.0)));
-        }
-        return out;
-    }
-
-    private io.github.vedmider.dylext.domain.model.SessionEntry parseFact(JsonNode args) {
-        return io.github.vedmider.dylext.domain.model.SessionEntry.fact(
-                args.path("repo").asText(null), args.path("file").asText(null),
-                args.path("symbol").asText(null), req(args, "what"), args.path("branch").asText(null));
-    }
-
-    private java.util.List<io.github.vedmider.dylext.domain.model.SessionEntry> parseEntries(JsonNode args) {
-        JsonNode arr = args.get("entries");
-        if (arr == null || !arr.isArray() || arr.isEmpty()) {
-            throw new IllegalArgumentException("missing required argument: entries (non-empty array)");
-        }
-        java.util.List<io.github.vedmider.dylext.domain.model.SessionEntry> out = new java.util.ArrayList<>();
-        for (JsonNode n : arr) {
-            out.add(decisionEntry(n));
-        }
-        return out;
-    }
-
-    private static io.github.vedmider.dylext.domain.model.SessionEntry decisionEntry(JsonNode n) {
-        String what = n.path("what").asText("");
-        if (what.isBlank()) {
-            throw new IllegalArgumentException("each committed entry requires 'what'");
-        }
-        io.github.vedmider.dylext.domain.model.SessionEntry.Type type =
-                parseType(n.path("type").asText(null));
-        return new io.github.vedmider.dylext.domain.model.SessionEntry(
-                type, what, n.path("why").asText(null),
-                n.path("repo").asText(null), n.path("file").asText(null),
-                n.path("symbol").asText(null), null, n.path("branch").asText(null));
-    }
-
-    private static io.github.vedmider.dylext.domain.model.SessionEntry.Type parseType(String s) {
-        if (s == null || s.isBlank()) {
-            return io.github.vedmider.dylext.domain.model.SessionEntry.Type.DECISION;
-        }
-        return io.github.vedmider.dylext.domain.model.SessionEntry.Type.valueOf(s.toUpperCase());
-    }
-
-    /** Tiered read: default = all decisions + newest facts; full=true = everything; sections picks layers. */
-    private Object recallView(io.github.vedmider.dylext.domain.model.Session s, JsonNode args) {
-        if (s == null) {
-            return null;
-        }
-        boolean full = args.path("full").asBoolean(false);
-        java.util.Set<String> sections = new java.util.HashSet<>();
-        JsonNode sectionsNode = args.get("sections");
-        if (sectionsNode != null && sectionsNode.isArray()) {
-            sectionsNode.forEach(x -> sections.add(x.asText("").toLowerCase()));
-        }
-        boolean wantDecisions = sections.isEmpty() || sections.contains("decisions");
-        boolean wantFacts = sections.isEmpty() || sections.contains("facts");
-
-        java.util.List<io.github.vedmider.dylext.domain.model.SessionEntry> decisions =
-                wantDecisions ? s.decisions() : java.util.List.of();
-        java.util.List<io.github.vedmider.dylext.domain.model.SessionEntry> facts;
-        if (!wantFacts) {
-            facts = java.util.List.of();
-        } else if (full) {
-            facts = s.facts();
-        } else {
-            int n = s.facts().size();
-            facts = n <= RECALL_FACTS_DEFAULT ? s.facts()
-                    : s.facts().subList(n - RECALL_FACTS_DEFAULT, n);
-        }
-        return new io.github.vedmider.dylext.domain.model.Session(
-                s.id(), s.task(), s.status(), s.repos(), decisions, facts, s.updatedAt());
-    }
-
-    private io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSemantic(io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic) {
-        this.semantic = semantic;
-    }
-
-    private Object searchSymbols(JsonNode args) {
-        String prefix = args.path("pathPrefix").asText(null);
-        String mode = args.path("mode").asText("lexical");
-        if (!mode.isBlank() && !mode.equals("lexical")) {
-            if (semantic == null) {
-                throw new IllegalArgumentException("mode " + mode + " is not available on this server");
-            }
-            return semantic.search(req(args, "repo"), req(args, "query"), clampTopK(args, 10), prefix, mode);
-        }
-        return prefix == null || prefix.isBlank()
-                ? retrieve.searchSymbols(req(args, "repo"), req(args, "query"), clampTopK(args, 10))
-                : retrieve.searchSymbols(req(args, "repo"), req(args, "query"), clampTopK(args, 10), prefix);
-    }
-
-    private static int clampTopK(JsonNode args, int fallback) {
-        return clamp(args.path("topK").asInt(fallback), fallback);
-    }
-
-    private static int clampLimit(JsonNode args, int fallback) {
-        return clamp(args.path("limit").asInt(fallback), fallback);
-    }
-
-    private static int clamp(int requested, int fallback) {
-        if (requested <= 0) {
-            return fallback;
-        }
-        return Math.min(requested, MAX_FANOUT);
-    }
-
-    private static String req(JsonNode args, String field) {
-        JsonNode v = args.get(field);
-        if (v == null || v.isNull() || v.asText().isBlank()) {
-            throw new IllegalArgumentException("missing required argument: " + field);
-        }
-        return v.asText();
-    }
-
     private String ok(JsonNode id, JsonNode result) {
         ObjectNode r = json.createObjectNode();
         r.put("jsonrpc", "2.0");
@@ -875,17 +531,6 @@ public class McpDispatcher {
 
     private static final java.util.Set<String> ID_KEYS = java.util.Set.of("id", "symbolId", "srcId", "dstId");
     private static final java.util.Set<String> ID_ARRAYS = java.util.Set.of("callers", "tests");
-
-    private int defaultContractVersion = 1;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setDefaultContractVersion(@org.springframework.beans.factory.annotation.Value(
-            "${dylext.contract.version:1}") int version) {
-        if (version != 1 && version != 2) {
-            throw new IllegalArgumentException("dylext.contract.version must be 1 or 2, was: " + version);
-        }
-        this.defaultContractVersion = version;
-    }
 
     /** Output id format: 1 = legacy {@code repo:path:symbolPath}, 2 = stored {@code repo://} URIs (specs/S2.7). */
     private int contractVersion(JsonNode args) {

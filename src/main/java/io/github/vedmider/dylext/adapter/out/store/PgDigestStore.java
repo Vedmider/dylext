@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
+import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.model.CodeEdge;
 import io.github.vedmider.dylext.domain.model.Skeleton;
 import io.github.vedmider.dylext.domain.model.Summary;
@@ -249,7 +250,7 @@ public class PgDigestStore implements DigestStore {
     public Optional<String> idForUri(String symbolUri) {
         String id;
         try {
-            id = io.github.vedmider.dylext.domain.analysis.SymbolUri.toId(symbolUri);
+            id = SymbolUri.toId(symbolUri);
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
@@ -269,7 +270,7 @@ public class PgDigestStore implements DigestStore {
             return out;
         }
         jdbc.query("SELECT id FROM symbols WHERE id = ANY (?)",
-                rs -> { out.put(rs.getString(1), io.github.vedmider.dylext.domain.analysis.SymbolUri.fromId(rs.getString(1))); },
+                rs -> { out.put(rs.getString(1), SymbolUri.fromId(rs.getString(1))); },
                 (Object) symbolIds.toArray(String[]::new));
         return out;
     }

@@ -3,6 +3,7 @@ package io.github.vedmider.dylext.application;
 import io.github.vedmider.dylext.domain.analysis.CompactEvidence;
 import io.github.vedmider.dylext.domain.analysis.Evidence;
 import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
+import io.github.vedmider.dylext.domain.analysis.ImpactCertainty;
 import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.analysis.Verbosity;
 import io.github.vedmider.dylext.domain.port.out.Tokenizer;
@@ -39,7 +40,7 @@ final class EvidenceView {
         return new CompactEvidence(e.evidenceId(), e.category().wire(), sym,
                 e.repoPath() + ":" + e.startLine() + "-" + e.endLine(),
                 e.category() == EvidenceCategory.TEST_REF ? null : sig,
-                e.certainty() == null || e.certainty() == io.github.vedmider.dylext.domain.analysis.ImpactCertainty.CONFIRMED
+                e.certainty() == null || e.certainty() == ImpactCertainty.CONFIRMED
                         ? null : e.certainty().wire());
     }
 

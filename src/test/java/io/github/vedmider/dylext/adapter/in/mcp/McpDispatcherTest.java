@@ -73,7 +73,7 @@ class McpDispatcherTest {
 
     @BeforeEach
     void setup() {
-        dispatcher = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
+        dispatcher = McpDispatchers.of(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
                 getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc, eventsUc);
@@ -85,7 +85,7 @@ class McpDispatcherTest {
     }
 
     private McpDispatcher withCache() {
-        return new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
+        return McpDispatchers.of(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, true, cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc, eventsUc);
     }
 
@@ -333,7 +333,7 @@ class McpDispatcherTest {
 
     @Test
     void epochIsOmittedWhenDisabled() throws Exception {
-        McpDispatcher off = new McpDispatcher(index, retrieve, impact, dynamic, ledger, sync,
+        McpDispatcher off = McpDispatchers.of(index, retrieve, impact, dynamic, ledger, sync,
                 session, verify, catalog, false,
                 new io.github.vedmider.dylext.application.ResponseCache(false, 2000), signalsUc, annotateUc,
                 getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc, changeSetUc, reviewUc, eventsUc);
@@ -477,9 +477,10 @@ class McpDispatcherTest {
 
     @Test
     void semanticSearchRoutesToTheSemanticUseCaseAndIsNeverCached() throws Exception {
-        McpDispatcher d = withCache();
         var semanticUc = org.mockito.Mockito.mock(io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase.class);
-        d.setSemantic(semanticUc);
+        McpDispatcher d = McpDispatchers.of(index, retrieve, impact, dynamic, ledger, sync, session, verify, catalog, true,
+                cache, signalsUc, annotateUc, getEvidenceUc, prepareUc, analyzeUc, resolverUc, explainUc, metricsUc,
+                changeSetUc, reviewUc, eventsUc, semanticUc);
         when(catalog.epochFor("myrepo")).thenReturn(
                 io.github.vedmider.dylext.domain.model.EpochRef.committed("myrepo", "c1"));
         when(semanticUc.search("myrepo", "where do we persist", 10, null, "semantic")).thenReturn(

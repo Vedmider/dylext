@@ -1,0 +1,1177 @@
+{
+ "tools": [
+  {
+   "description": "Indexed repos with root, branch, head, file and symbol counts.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_repos"
+  },
+  {
+   "description": "Languages, modules (maven/gradle/go/node/...) and top-level folders of an indexed repo.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "type": "object"
+   },
+   "name": "repo_overview"
+  },
+  {
+   "description": "Languages Dylext can parse and how (in-process or sidecar); unavailable ones are not indexed.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "languages"
+  },
+  {
+   "description": "File skeleton: every symbol's one-line signature.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "path": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "path"
+    ],
+    "type": "object"
+   },
+   "name": "outline"
+  },
+  {
+   "description": "Find a symbol by name/identifier (fuzzy token match — a near or partial name also hits). Optional pathPrefix (e.g. 'web/') limits it to one module/folder. mode: lexical (default, array of digests) | semantic (by meaning, for natural-language questions) | hybrid (both, exact name first); semantic/hybrid return {mode, hits[+score], limitations, embedded, total}.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "mode": {
+      "enum": [
+       "lexical",
+       "semantic",
+       "hybrid"
+      ],
+      "type": "string"
+     },
+     "pathPrefix": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "topK": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "repo",
+     "query"
+    ],
+    "type": "object"
+   },
+   "name": "search_symbols"
+  },
+  {
+   "description": "Skeleton (+summary if built) for one symbol.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "symbolId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "symbolId"
+    ],
+    "type": "object"
+   },
+   "name": "get_digest"
+  },
+  {
+   "description": "Attach an agent-authored purpose/intent note to a symbol (surfaced by get_digest). Stamped with the symbol's current content hash, so it auto-invalidates when the code changes. Use after analyzing the repo. Args: symbolId, text.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "symbolId": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "symbolId",
+     "text"
+    ],
+    "type": "object"
+   },
+   "name": "set_summary"
+  },
+  {
+   "description": "Raw source span for exactly one symbol. Use only after a digest.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "symbolId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "symbolId"
+    ],
+    "type": "object"
+   },
+   "name": "expand"
+  },
+  {
+   "description": "Callers and covering tests of a symbol (blast radius). Optional limit caps callers to the top-N (after signal ranking) and sets truncated + totalCallers for large blast radii.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "symbolId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "symbolId"
+    ],
+    "type": "object"
+   },
+   "name": "impact_of"
+  },
+  {
+   "description": "Recent commits (optionally path-filtered).",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "path": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "type": "object"
+   },
+   "name": "recent_changes"
+  },
+  {
+   "description": "Your UNCOMMITTED changes vs HEAD. Use when actively editing.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "path": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "type": "object"
+   },
+   "name": "working_changes"
+  },
+  {
+   "description": "What changed and which symbols it touches: diff hunks (old/new line ranges) per file mapped to symbols with symbolChange added|removed|signature_changed|body_changed|moved|renamed and before/after ids. mode: working_tree (default, vs HEAD) | commit (vs its first parent; commit defaults to HEAD). Binary/unparsed files are listed with unmapped.",
+   "inputSchema": {
+    "properties": {
+     "commit": {
+      "type": "string"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "mode": {
+      "enum": [
+       "working_tree",
+       "commit"
+      ],
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "type": "object"
+   },
+   "name": "change_set"
+  },
+  {
+   "description": "One review rule by id: untruncated text, source file, severity, forbid regex, localOnly (git-ignored local rule file) and the first section of a doc it links. rules[] entries flagged truncated have more text here.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "ruleId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "ruleId"
+    ],
+    "type": "object"
+   },
+   "name": "get_review_rule"
+  },
+  {
+   "description": "A ChangeSet built by change_set/review_change within its TTL (default 24 h), by changesetId; pass the id to review_change to review exactly that change without rebuilding it.",
+   "inputSchema": {
+    "properties": {
+     "changesetId": {
+      "type": "string"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "changesetId"
+    ],
+    "type": "object"
+   },
+   "name": "get_change_set"
+  },
+  {
+   "description": "Post-edit review of the working tree (default) or a commit: built-in rules dylext.callers_not_updated (signature change/rename/removal with callers at base the change does not touch) and dylext.untested_change, plus optional findings[]{ruleId,severity,path,startLine,endLine,side(new|old),message,symbolId} you submit. Every finding is validated against the diff: only verified_on_diff ones are returned, the rest listed under rejected (off_diff|no_location). Scoped Markdown rules (REVIEW.md per directory, .github/instructions/*.instructions.md applyTo, .dylext/rules/*.md, review sections of AGENTS.md/CLAUDE.md) apply to changed files in scope: `forbid: `regex`` rules are checked on added lines; prose rules come back under rules[] for you to evaluate - report them as findings with that ruleId or list them in checkedRules[]. ruleCoverage: applied|not_applicable|unable_to_evaluate|conflict|missing_reference per rule. sarif: a SARIF 2.1.0 log (object or string) whose results join as <tool>:<ruleId> findings; executionMode extended also runs the configured analyzer (dylext.diagnostics.command) with a deadline - a slow one returns partial + extended_analyzer_timeout and is cached for the next call. Evidence via get_evidence. Give repo OR workspacePath; mode, commit, limit as change_set (limit = findings shown).",
+   "inputSchema": {
+    "properties": {
+     "changesetId": {
+      "type": "string"
+     },
+     "checkedRules": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "executionMode": {
+      "enum": [
+       "fast",
+       "extended"
+      ],
+      "type": "string"
+     },
+     "findings": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "includeIgnoredRules": {
+      "type": "boolean"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "mode": {
+      "enum": [
+       "working_tree",
+       "commit"
+      ],
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "sarif": {
+      "type": "string"
+     },
+     "workspacePath": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "review_change"
+  },
+  {
+   "description": "Review a pull request as one cumulative change merge-base(baseRef, headRef)..headRef (headRef default HEAD), with the same rules, findings[], checkedRules[], sarif and executionMode as review_change. Review rules are read ONLY from baseRef (trusted policy): rule edits made by the PR are listed under proposedPolicyChanges (added|removed|modified) and not applied.",
+   "inputSchema": {
+    "properties": {
+     "baseRef": {
+      "type": "string"
+     },
+     "checkedRules": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "executionMode": {
+      "enum": [
+       "fast",
+       "extended"
+      ],
+      "type": "string"
+     },
+     "findings": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "headRef": {
+      "type": "string"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "sarif": {
+      "type": "string"
+     },
+     "workspacePath": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "baseRef"
+    ],
+    "type": "object"
+   },
+   "name": "review_pull_request"
+  },
+  {
+   "description": "Embeddable text per typed symbol (class/interface/enum/record/method/constructor) in id order: kind, qualified name, signature, doc line and split identifier words. Page with offset/limit (default 200, max 1000). Agents search code by meaning with search_symbols mode=semantic|hybrid.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "type": "object"
+   },
+   "name": "code_corpus"
+  },
+  {
+   "description": "Check up to 100 symbol ids against the live index: exists, kind, signature, path, lines + revision. Use to ground ids that came from embeddings or other tools.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ids"
+    ],
+    "type": "object"
+   },
+   "name": "verify_symbols"
+  },
+  {
+   "description": "Outbox of repo.index.updated events (one per clean snapshot at a new revision): renamed[{from,to}], removed[], changed[] symbol ids since the repo's previous event. Page with after (seq) and limit (default 100, max 500); next = the last seq returned. For relays/consumers (dedup by eventId).",
+   "inputSchema": {
+    "properties": {
+     "after": {
+      "type": "integer"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "index_events"
+  },
+  {
+   "description": "Index a repo's Java source into static context.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "root": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "root"
+    ],
+    "type": "object"
+   },
+   "name": "index"
+  },
+  {
+   "description": "Refresh a repo's index.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "root": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "root"
+    ],
+    "type": "object"
+   },
+   "name": "sync"
+  },
+  {
+   "description": "Ground an answer's code references against the symbol index: each cited symbol is marked VERIFIED (with its real signature+location) or UNVERIFIED (not found). Use to catch hallucinated code in an LLM/doc answer.",
+   "inputSchema": {
+    "properties": {
+     "answer": {
+      "type": "string"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "answer",
+     "repo"
+    ],
+    "type": "object"
+   },
+   "name": "verify_claims"
+  },
+  {
+   "description": "Preflight for an edit: resolves target symbols for a task intent and their callers/covering tests into one persisted evidence set (returns analysisId + evidence; drill down with get_evidence). Optional topK (targets, max 20), tokenBudget (ceiling for the whole response), verbosity (compact default | full). Compact rows are {id,cat,sym,at,sig}; full provenance via get_evidence. Knowledge/rules are not included. Give repo OR workspacePath (an absolute path inside an indexed repo); optional revision (HEAD only).",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "query": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "string"
+     },
+     "tokenBudget": {
+      "type": "integer"
+     },
+     "topK": {
+      "type": "integer"
+     },
+     "verbosity": {
+      "enum": [
+       "compact",
+       "full"
+      ],
+      "type": "string"
+     },
+     "workspacePath": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "name": "prepare_implementation_context"
+  },
+  {
+   "description": "Blast radius of ONE symbol as persisted evidence: callers and covering tests, each labelled confirmed or potential_impact. Optional limit (items per category in the first response, default 20, max 100); the rest are listed under omitted and fetched with get_evidence. tokenBudget caps the whole response (lowest-ranked rows move to omitted; too small -> BUDGET_EXCEEDED). verbosity: compact (default, rows {id,cat,sym,at,sig}) | full. An unknown symbol returns INVALID_SCOPE. Target by symbolId, or in ONE call by repo (or workspacePath) + symbol (exact name; ambiguity lists candidates).",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "string"
+     },
+     "symbol": {
+      "type": "string"
+     },
+     "symbolId": {
+      "type": "string"
+     },
+     "tokenBudget": {
+      "type": "integer"
+     },
+     "verbosity": {
+      "enum": [
+       "compact",
+       "full"
+      ],
+      "type": "string"
+     },
+     "workspacePath": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "analyze_impact"
+  },
+  {
+   "description": "Explain ONE symbol: kind, signature, purpose, agent summary (if any), true totals of callers/tests/callees, and ranked evidence rows (caller, test_ref, callee). otherCalls counts calls that did not resolve to a repo symbol. Same targeting, limit (default 10), tokenBudget and verbosity as analyze_impact. Linked documentation is not included here (use search_knowledge via the gateway).",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "string"
+     },
+     "symbol": {
+      "type": "string"
+     },
+     "symbolId": {
+      "type": "string"
+     },
+     "tokenBudget": {
+      "type": "integer"
+     },
+     "verbosity": {
+      "enum": [
+       "compact",
+       "full"
+      ],
+      "type": "string"
+     },
+     "workspacePath": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "explain_symbol"
+  },
+  {
+   "description": "Drill down into a prior analysis: fetch specific evidence items by analysisId + evidenceIds[] (optional maxTokens cap). Partial/over-budget items are reported, not errored; an unknown or expired analysisId returns ANALYSIS_EXPIRED.",
+   "inputSchema": {
+    "properties": {
+     "analysisId": {
+      "type": "string"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "evidenceIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "maxTokens": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "analysisId",
+     "evidenceIds"
+    ],
+    "type": "object"
+   },
+   "name": "get_evidence"
+  },
+  {
+   "description": "Push runtime signals (per-symbol coverage + call frequency) that weight impact_of ranking: hot-and-untested callers rank first. Args: repo, signals[{symbolId, coverage, callFrequency}].",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "signals": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "repo",
+     "signals"
+    ],
+    "type": "object"
+   },
+   "name": "ingest_signals"
+  },
+  {
+   "description": "Start a task-reflection session; returns its id.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "task": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "task"
+    ],
+    "type": "object"
+   },
+   "name": "session_start"
+  },
+  {
+   "description": "Stream ONE cheap factual edit (what changed: repo/file/symbol). Bounded ring buffer. Mechanical, no why.",
+   "inputSchema": {
+    "properties": {
+     "branch": {
+      "type": "string"
+     },
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "file": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "symbol": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "what"
+    ],
+    "type": "object"
+   },
+   "name": "session_fact"
+  },
+  {
+   "description": "Batch durable decision-layer entries at a checkpoint: entries[]{type(decision|finding|next),what,why}. Never evicted. NOT per message.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "entries": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "entries"
+    ],
+    "type": "object"
+   },
+   "name": "session_commit"
+  },
+  {
+   "description": "Load a session by id. Default: all decisions + newest facts only. full=true for everything; sections=[decisions|facts] to pick layers.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "full": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "sections": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "session_recall"
+  },
+  {
+   "description": "List session headers (id/task/status/counts) — filter by repo/status/text. No bodies.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "active",
+       "done"
+      ],
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "topK": {
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "session_list"
+  },
+  {
+   "description": "Mark a session done.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "id": {
+      "type": "string"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "session_close"
+  },
+  {
+   "description": "Evict expired sessions (TTL sweep).",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "session_purge"
+  },
+  {
+   "description": "Running token-savings totals.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "ledger"
+  },
+  {
+   "description": "First-response sufficiency and envelope overhead over all workflow analyses: analyses, how many needed a get_evidence follow-up, sufficiencyRate (target >= 0.8), median/p95 metadata overhead (target <= 0.2), and a per-workflow count.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "analysis_metrics"
+  },
+  {
+   "description": "Combined token-savings summary: total saved, savedPercent, and the per-tool breakdown for the local code-context tools.",
+   "inputSchema": {
+    "properties": {
+     "contractVersion": {
+      "enum": [
+       1,
+       2
+      ],
+      "type": "integer"
+     },
+     "includeTrace": {
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "savings"
+  }
+ ]
+}

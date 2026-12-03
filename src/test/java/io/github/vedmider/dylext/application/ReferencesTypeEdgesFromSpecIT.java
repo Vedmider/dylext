@@ -1,5 +1,8 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.analysis.ImpactCertainty;
+import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
+import java.time.Instant;
 import io.github.vedmider.dylext.SharedPostgresTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +31,7 @@ class ReferencesTypeEdgesFromSpecIT extends SharedPostgresTestBase {
 
 
     @Autowired
-    private io.github.vedmider.dylext.domain.port.out.AnalysisStore analysisStore;
+    private AnalysisStore analysisStore;
     @Autowired
     private SyncUseCase sync;
     @Autowired
@@ -178,12 +181,12 @@ class ReferencesTypeEdgesFromSpecIT extends SharedPostgresTestBase {
                 .as("a calling user stays a caller").contains("category=CALLER");
         assertThat(((io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload) env.payload()).certainty())
                 .as("type refs do not downgrade the confirmed calls (confirmed is omitted on the wire)").isNull();
-        var stored = analysisStore.find(env.analysisId(), java.time.Instant.now()).orElseThrow().evidence();
+        var stored = analysisStore.find(env.analysisId(), Instant.now()).orElseThrow().evidence();
         assertThat(stored.stream().filter(e -> e.subjectUri().contains("Svc#take")).findFirst().orElseThrow().certainty())
                 .as("S5.29 UC-G29.4: per-item certainty is persisted")
-                .isEqualTo(io.github.vedmider.dylext.domain.analysis.ImpactCertainty.POTENTIAL_IMPACT);
+                .isEqualTo(ImpactCertainty.POTENTIAL_IMPACT);
         assertThat(stored.stream().filter(e -> e.subjectUri().contains("Caller#use")).findFirst().orElseThrow().certainty())
-                .isEqualTo(io.github.vedmider.dylext.domain.analysis.ImpactCertainty.CONFIRMED);
+                .isEqualTo(ImpactCertainty.CONFIRMED);
     }
 
     /** Authored from specs/S5.28-sidecar-type-references.md (UC-G28.4). */

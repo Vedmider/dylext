@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.domain.analysis;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import io.github.vedmider.dylext.domain.scope.RepoPathScopeGuard;
 
 /** Canonical {@code repo://<repo>/<path>#<symbolPath>} view of a current {@code repo:path:symbolPath} id (§3). */
@@ -62,7 +64,7 @@ public record SymbolUri(String repo, String path, String symbolPath) {
         if (s.indexOf('%') < 0) {
             return s;
         }
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         StringBuilder out = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -88,9 +90,9 @@ public record SymbolUri(String repo, String path, String symbolPath) {
         return hi < 0 || lo < 0 ? -1 : hi * 16 + lo;
     }
 
-    private static void flush(java.io.ByteArrayOutputStream bytes, StringBuilder out) {
+    private static void flush(ByteArrayOutputStream bytes, StringBuilder out) {
         if (bytes.size() > 0) {
-            out.append(bytes.toString(java.nio.charset.StandardCharsets.UTF_8));
+            out.append(bytes.toString(StandardCharsets.UTF_8));
             bytes.reset();
         }
     }

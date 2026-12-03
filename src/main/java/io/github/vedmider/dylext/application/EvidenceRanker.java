@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.analysis.Evidence;
+import io.github.vedmider.dylext.domain.analysis.ImpactCertainty;
 import io.github.vedmider.dylext.domain.analysis.RankItem;
 import java.util.Comparator;
 import java.util.List;
@@ -50,10 +52,10 @@ final class EvidenceRanker {
     }
 
     /** UC-G29.4: type references and interface users are potential by kind; a call row keeps its ranked certainty. */
-    private static io.github.vedmider.dylext.domain.analysis.ImpactCertainty itemCertainty(
-            io.github.vedmider.dylext.domain.analysis.Evidence e, RankItem i) {
+    private static ImpactCertainty itemCertainty(
+            Evidence e, RankItem i) {
         return switch (e.category()) {
-            case TYPE_REF, VIA_INTERFACE -> io.github.vedmider.dylext.domain.analysis.ImpactCertainty.POTENTIAL_IMPACT;
+            case TYPE_REF, VIA_INTERFACE -> ImpactCertainty.POTENTIAL_IMPACT;
             default -> i.certainty();
         };
     }

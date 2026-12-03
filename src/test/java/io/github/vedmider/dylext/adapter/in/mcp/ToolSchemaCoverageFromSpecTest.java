@@ -75,7 +75,7 @@ class ToolSchemaCoverageFromSpecTest {
         io.github.vedmider.dylext.application.RequestResolver resolver =
                 mock(io.github.vedmider.dylext.application.RequestResolver.class);
         when(resolver.resolveRepo(any(), any())).thenAnswer(i -> i.getArgument(0));
-        dispatcher = new McpDispatcher(mock(IndexUseCase.class), mock(RetrieveUseCase.class), mock(ImpactUseCase.class),
+        dispatcher = McpDispatchers.of(mock(IndexUseCase.class), mock(RetrieveUseCase.class), mock(ImpactUseCase.class),
                 mock(DynamicContextUseCase.class), mock(LedgerUseCase.class),
                 mock(io.github.vedmider.dylext.domain.port.in.SyncUseCase.class),
                 mock(io.github.vedmider.dylext.domain.port.in.SessionUseCase.class),
