@@ -49,6 +49,21 @@ final class EvidenceRanker {
     }
 
     static List<RankItem> rank(List<RankItem> items) {
-        return items.stream().sorted(ORDER).toList();
+        List<RankItem> sorted = items.stream().sorted(ORDER).toList();
+        // F-061: within one distance+certainty band, every file's first row before any file's second row
+        java.util.Map<String, Integer> ordinal = new java.util.HashMap<>();
+        java.util.Map<RankItem, Integer> fileRank = new java.util.IdentityHashMap<>();
+        java.util.Map<RankItem, Integer> position = new java.util.IdentityHashMap<>();
+        for (RankItem i : sorted) {
+            fileRank.put(i, ordinal.merge(i.distance() + "|" + i.certainty() + "|" + fileOf(i.id()), 1, Integer::sum));
+            position.put(i, position.size());
+        }
+        return sorted.stream().sorted(Comparator.comparingInt(RankItem::distance).thenComparing(RankItem::certainty)
+                .thenComparingInt(fileRank::get).thenComparingInt(position::get)).toList();
+    }
+
+    private static String fileOf(String uri) {
+        int hash = uri == null ? -1 : uri.indexOf('#');
+        return hash < 0 ? String.valueOf(uri) : uri.substring(0, hash);
     }
 }

@@ -751,3 +751,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   gateway relay (`/api/events/links` -> Dylext `verify_symbols` -> `/api/events/reconcile`).
 - Decisions (user): G24 DROPPED - stay git-agnostic, no remote PR/Gerrit/GitHub adapter; G33.2 withdrawn - no
   remote/merge strategy, work stays on local `main`. Still open: G11 e model, G20 bench arms, F-063 index.
+- F-063 fixed (S5.11e HNSW index: rw-sec-certm semantic 300 -> 126 ms, overlap 1.00). F-061 fixed (file round-robin in
+  evidence ranking): bench sufficiency class 0.95 / interface 0.90 (gate PASS; baselines in e2e/bench-results-*.json
+  refreshed). Decisions: 1A (jina code model A/B), 2A (real Kiro sessions, at most daily), 5A.

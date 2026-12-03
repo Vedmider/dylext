@@ -642,7 +642,7 @@ condition, so both resolvers inserted the copies. Fix: the bind is `... WHERE id
 inserts nothing (no lock: resolves can run inside a file transaction, a lock there could deadlock). IndexGeneration 13
 rebuilds polluted indexes. Test `ConcurrentResolveFromSpecIT` (red first).
 
-## F-061 One test file can fill the whole evidence page   [status: OPEN] [sev: L] [app: dylext]
+## F-061 One test file can fill the whole evidence page   [status: FIXED] [sev: L] [app: dylext]
 Scenario: bench `analyze_impact(AnalysisOrchestrator)`: 12 of 20 shown test rows are methods of
 `AnalysisOrchestratorFromSpecTest`; 4 other test files that use the class are in `omitted` (file recall 0.67).
 Plan: within equal distance and certainty, rank each file's first row before any file's second row (S1.10), then
@@ -663,3 +663,6 @@ WHERE model = ?`, built by the worker with `max_parallel_maintenance_workers = 0
 /dev/shm of the container) and `hnsw.iterative_scan = relaxed_order` for the repo filter; re-measure.
 F-063 fix (S5.11e, user 5A): per-model HNSW partial index built by the idle worker, iterative scan for the repo filter;
 rw-sec-certm semantic median 300 -> 126 ms, top-10 overlap with exact 1.00. Test `AnnIndexFromSpecIT`.
+F-061 fix: `EvidenceRanker.rank` puts each file's first row before any file's second row within one distance +
+certainty band (S1.10 [UPDATED]). Test `EvidenceRankerFromSpecTest.eachFilesFirstRowRanksBeforeAnyFilesSecondRow` (red
+first). Bench: sufficiency class 0.80 -> 0.95, interface 0.80 -> 0.90, mean recall 0.97 / 0.94; AnalysisOrchestrator 0.67 -> 1.0.

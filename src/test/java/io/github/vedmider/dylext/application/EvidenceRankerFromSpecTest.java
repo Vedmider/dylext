@@ -68,6 +68,19 @@ class EvidenceRankerFromSpecTest {
     }
 
     @Test
+    void eachFilesFirstRowRanksBeforeAnyFilesSecondRow() {
+        var ranked = EvidenceRanker.rank(List.of(
+                item("repo://r/BigTest.java#BigTest#a()", 1, ImpactCertainty.CONFIRMED, 0, 1),
+                item("repo://r/BigTest.java#BigTest#b()", 1, ImpactCertainty.CONFIRMED, 0, 2),
+                item("repo://r/BigTest.java#BigTest#c()", 1, ImpactCertainty.CONFIRMED, 0, 3),
+                item("repo://r/OtherTest.java#OtherTest#x()", 1, ImpactCertainty.CONFIRMED, 0, 9)));
+
+        assertThat(ids(ranked)).containsExactly("repo://r/BigTest.java#BigTest#a()",
+                "repo://r/OtherTest.java#OtherTest#x()", "repo://r/BigTest.java#BigTest#b()",
+                "repo://r/BigTest.java#BigTest#c()");
+    }
+
+    @Test
     void rankerNeitherAddsNorDropsItems() {
         var in = List.of(item("a", 3, ImpactCertainty.UNKNOWN, 0, 9), item("b", 1, ImpactCertainty.CONFIRMED, 2, 1),
                 item("c", 2, ImpactCertainty.POTENTIAL_IMPACT, 1, 5));
