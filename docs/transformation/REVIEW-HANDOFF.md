@@ -754,3 +754,4 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - F-063 fixed (S5.11e HNSW index: rw-sec-certm semantic 300 -> 126 ms, overlap 1.00). F-061 fixed (file round-robin in
   evidence ranking): bench sufficiency class 0.95 / interface 0.90 (gate PASS; baselines in e2e/bench-results-*.json
   refreshed). Decisions: 1A (jina code model A/B), 2A (real Kiro sessions, at most daily), 5A.
+- G27/S5.27: mid-index workflow answers bind pending edges for the target names first (partial answers have callers).

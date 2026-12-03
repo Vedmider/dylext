@@ -201,6 +201,9 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         int budget = Math.max(tokenBudget, 0);
         java.util.Set<Limitation> semanticLimits = new java.util.HashSet<>();
         List<SymbolDigest> targets = targets(repo, query, k, semanticLimits);
+        if (building) {
+            targets.forEach(t -> IndexNotReady.bindTargetCallers(digests, t.id()));
+        }
         List<io.github.vedmider.dylext.domain.model.ReviewRule> found = rulesFor(repo, targets);
         List<PrepareContextPayload.Rule> rules = found == null ? List.of()
                 : found.stream().limit(MAX_RULES).map(PrepareImplementationContextService::view).toList();

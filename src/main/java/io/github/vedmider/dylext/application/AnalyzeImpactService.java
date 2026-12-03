@@ -93,6 +93,12 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     }
 
     private long partialWaitMs = 3000;
+    private io.github.vedmider.dylext.domain.port.out.DigestStore bindStore;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBindStore(io.github.vedmider.dylext.domain.port.out.DigestStore store) {
+        this.bindStore = store;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setPartialWaitMs(@org.springframework.beans.factory.annotation.Value("${dylext.index.partial-wait-ms:3000}")
@@ -153,6 +159,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
         Digest target = digestOrInvalidScope(symbolId);
+        if (building) {
+            IndexNotReady.bindTargetCallers(bindStore, symbolId);
+        }
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
         int budget = Math.max(tokenBudget, 0);
 

@@ -466,6 +466,19 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public void resolvePendingEdgesFor(String repo, java.util.Collection<String> names) {
+        if (names == null || names.isEmpty()) {
+            return;
+        }
+        SCOPE.set(names.stream().distinct().toArray(String[]::new));
+        try {
+            resolvePendingEdges(repo);
+        } finally {
+            SCOPE.remove();
+        }
+    }
+
+    @Override
     public void resolvePendingEdges(String repo) {
         int changed = resolveByMode(repo);
         changed += classifyCount(repo);

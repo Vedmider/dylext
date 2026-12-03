@@ -38,7 +38,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G24 | [DROPPED, user Iteration 63: git-agnostic, no remote] No remote PR metadata (GitHub/Gerrit) | handoff | 5b T4 review | 3 | M | DROPPED |
 | G25 | [FIXED in Iteration 63] Knowledge: links per document not per section; promotion keeps old section hashes, no transition history; event gap never reconciled | handoff | 5b knowledge | 2 | M | FIXED (S5.25) |
 | G26 | [FIXED in Iteration 63] Call-graph precision: ~62% ambiguous overload fan-out; `unresolved_external` simple-name collisions | handoff | 5b identity/API | 2 | L | FIXED (S5.26; fan-out sites 49.3%->31.8% rw-sec-certm) |
-| G27 | Partial answers during a cold index carry no callers; bounded wait holds a thread | handoff | 5b identity/API | 2 | M | OPEN (R0 first) |
+| G27 | [FIXED in Iteration 63] Partial answers during a cold index carry no callers; bounded wait holds a thread | handoff | 5b identity/API | 2 | M | FIXED (S5.27) |
 | G28 | Python/Go/TS sidecars emit no type references; fields shown as `caller` rows | handoff | 5b identity/API | 2 | L | OPEN (R0 first) |
 | G29 | `repo://` not percent-encoded; payload shapes not versioned; `search_knowledge` snippet on first term | handoff | 5b identity/API | 3 | S-M | OPEN (R0 first) |
 | G30 | Store/ops: no owner lease; first-`begin` race; no tenant separation; SQLite translation/registry/rebuild/corrupt files; no controlled PG vs SQLite A/B | handoff | 5b snapshots, central store, SQLite | 3 | M-L | OPEN (R0 first) |

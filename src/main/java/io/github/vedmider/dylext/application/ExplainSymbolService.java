@@ -174,6 +174,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
         Digest target = digestOrInvalidScope(symbolId);
+        if (building) {
+            IndexNotReady.bindTargetCallers(digests, symbolId);
+        }
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
         int budget = Math.max(tokenBudget, 0);
 

@@ -49,6 +49,27 @@ final class IndexNotReady {
     }
 
     /** The epoch to stamp on an answer: the indexed one, or the commit being built on a first-ever index. */
+    /**
+     * S5.27: mid-index, callers already stored still have pending edges (the walk resolves at its end); bind the
+     * pending edges named like the target or its members now, so a partial answer lists the callers indexed so far.
+     */
+    static void bindTargetCallers(io.github.vedmider.dylext.domain.port.out.DigestStore store, String symbolId) {
+        if (store == null || symbolId == null) {
+            return;
+        }
+        String[] parts = symbolId.split(":", 3);
+        if (parts.length != 3) {
+            return;
+        }
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        for (io.github.vedmider.dylext.domain.model.Symbol s : store.symbolsInFile(parts[0], parts[1])) {
+            if (s.id().equals(symbolId) || s.id().startsWith(symbolId + "#")) {
+                names.add(s.name());
+            }
+        }
+        store.resolvePendingEdgesFor(parts[0], names);
+    }
+
     static io.github.vedmider.dylext.domain.model.EpochRef epochOf(IndexActivity activity,
             io.github.vedmider.dylext.domain.model.EpochRef indexed, String repo, boolean building) {
         boolean unindexed = indexed == null

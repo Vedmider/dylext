@@ -173,6 +173,11 @@ public interface DigestStore {
     /** Resolve pending edges (dst_id null) to symbol ids by matching the called method name. */
     void resolvePendingEdges(String repo);
 
+    /** Resolves only pending edges whose target name is in {@code names} (a mid-index answer, specs/S5.27). */
+    default void resolvePendingEdgesFor(String repo, java.util.Collection<String> names) {
+        resolvePendingEdges(repo);
+    }
+
     /** Symbol ids that call the given symbol (resolved edges). */
     List<String> callersOf(String symbolId);
 

@@ -96,6 +96,29 @@ class PartialReadyColdStartFromSpecIT extends SharedPostgresTestBase {
                 .isEqualTo(FILES);
     }
 
+    /** Authored from specs/S5.27-cold-index-callers.md (UC-G27.1). */
+    @Test
+    void aPartialAnswerAlreadyHasTheCallersIndexedSoFar(@TempDir Path dir) throws Exception {
+        String repo = "cold3";
+        fixture(dir);
+        String hot = repo + ":zz/Zed.java:Zed#hot()";
+        CompletableFuture<?> run = CompletableFuture.runAsync(() -> index.index(repo, dir.toString()));
+        awaitBuilding(repo);
+        for (int i = 0; i < 500 && jdbc.queryForObject("SELECT count(*) FROM symbols WHERE repo = ? AND kind = 'CLASS'",
+                Integer.class, repo) < 100; i++) {
+            Thread.sleep(10);
+        }
+
+        AnalysisEnvelope during = analyze.analyze(hot, 20, 0, Verbosity.COMPACT);
+        boolean stillBuilding = activity.isBuilding(repo);
+        run.get(120, TimeUnit.SECONDS);
+
+        assertThat(stillBuilding).as("answered mid-index").isTrue();
+        assertThat(during.limitations()).contains(Limitation.INDEX_PARTIAL);
+        assertThat(((io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload) during.payload()).evidence())
+                .as("callers in files indexed before the answer are bound for the target's name").isNotEmpty();
+    }
+
     @Test
     void anUnknownSymbolWhileBuildingIsIndexNotReadyAfterTheBoundedWait(@TempDir Path dir) throws Exception {
         String repo = "cold2";
