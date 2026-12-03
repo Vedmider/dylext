@@ -47,6 +47,15 @@ public class SemanticSearchService implements SemanticSearchUseCase {
 
     @Override
     public Result search(String repo, String query, int topK, String pathPrefix, String mode) {
+        return run(repo, query, topK, pathPrefix, mode, true);
+    }
+
+    @Override
+    public Result targets(String repo, String query, int topK) {
+        return run(repo, query, topK, null, "hybrid", false);
+    }
+
+    private Result run(String repo, String query, int topK, String pathPrefix, String mode, boolean recorded) {
         String m = mode == null || mode.isBlank() ? "lexical" : mode.toLowerCase(java.util.Locale.ROOT);
         if (!List.of("lexical", "semantic", "hybrid").contains(m)) {
             throw new IllegalArgumentException("mode must be lexical, semantic or hybrid: " + mode);
@@ -56,14 +65,14 @@ public class SemanticSearchService implements SemanticSearchUseCase {
         }
         int k = Math.max(1, topK);
         if (m.equals("lexical")) {
-            return new Result("lexical", lexical(repo, query, k, pathPrefix), List.of(), 0, 0);
+            return new Result("lexical", lexical(repo, query, k, pathPrefix, recorded), List.of(), 0, 0);
         }
         freshness.ensureFresh(repo);
         if (indexer != null) {
             indexer.want(repo);
         }
         int depth = m.equals("hybrid") ? 3 * k : k;
-        java.util.concurrent.Callable<List<Hit>> lexicalHalf = Mdc.wrap(() -> lexical(repo, query, depth, pathPrefix));
+        java.util.concurrent.Callable<List<Hit>> lexicalHalf = Mdc.wrap(() -> lexical(repo, query, depth, pathPrefix, recorded));
         java.util.concurrent.CompletableFuture<List<Hit>> lexicalRun = !m.equals("hybrid") ? null   // runs while embedding
                 : java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                     try {
@@ -86,7 +95,7 @@ public class SemanticSearchService implements SemanticSearchUseCase {
             if (lexicalRun != null) {
                 lexicalRun.cancel(false);
             }
-            return new Result("lexical", lexical(repo, query, k, pathPrefix),
+            return new Result("lexical", lexical(repo, query, k, pathPrefix, recorded),
                     List.of(Limitation.SEMANTIC_UNAVAILABLE.wire()), 0, 0);
         }
         EmbeddingStore.Progress p = progress(repo, model);
@@ -137,8 +146,9 @@ public class SemanticSearchService implements SemanticSearchUseCase {
         return c.progress();
     }
 
-    private List<Hit> lexical(String repo, String query, int k, String pathPrefix) {
-        List<RetrieveUseCase.SymbolDigest> found = pathPrefix == null || pathPrefix.isBlank()
+    private List<Hit> lexical(String repo, String query, int k, String pathPrefix, boolean recorded) {
+        List<RetrieveUseCase.SymbolDigest> found = !recorded ? retrieve.findSymbols(repo, query, k)
+                : pathPrefix == null || pathPrefix.isBlank()
                 ? retrieve.searchSymbols(repo, query, k) : retrieve.searchSymbols(repo, query, k, pathPrefix);
         return found.stream().map(d -> new Hit(d.id(), d.kind(), d.name(), d.signature(), d.docFirstLine(),
                 d.startLine(), d.endLine(), 0)).toList();

@@ -158,6 +158,32 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                 r.forbid());
     }
 
+    private io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSemantic(io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic) {
+        this.semantic = semantic;
+    }
+
+    // S5.11d: hybrid when an embedder answers; otherwise exactly the lexical targets of S5.5.
+    private List<SymbolDigest> targets(String repo, String query, int k, java.util.Set<Limitation> limits) {
+        if (semantic != null) {
+            var r = semantic.targets(repo, query, 3 * k);
+            if (r.mode().equals("hybrid")) {
+                if (r.limitations().contains(Limitation.SEMANTIC_PARTIAL.wire())) {
+                    limits.add(Limitation.SEMANTIC_PARTIAL);
+                }
+                // tests are named in prose and win similarity; the code to change comes first (stable otherwise)
+                return r.hits().stream().filter(h -> !h.kind().equals("MODULE"))
+                        .sorted(java.util.Comparator.comparing(h -> io.github.vedmider.dylext.domain.model.TestPaths
+                                .isTest(h.id().split(":", 3).length == 3 ? h.id().split(":", 3)[1] : "")))
+                        .limit(k).map(h -> new SymbolDigest(h.id(), h.kind(), h.name(), h.signature(), h.docFirstLine(),
+                                h.startLine(), h.endLine())).toList();
+            }
+        }
+        return retrieve.findSymbols(repo, query, k);
+    }
+
     @Override
     public AnalysisEnvelope prepare(String repo, String query, int topK, int tokenBudget, Verbosity verbosity) {
         if (repo == null || repo.isBlank()) {
@@ -173,7 +199,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         }
         int k = topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);
         int budget = Math.max(tokenBudget, 0);
-        List<SymbolDigest> targets = retrieve.findSymbols(repo, query, k);
+        java.util.Set<Limitation> semanticLimits = new java.util.HashSet<>();
+        List<SymbolDigest> targets = targets(repo, query, k, semanticLimits);
         List<io.github.vedmider.dylext.domain.model.ReviewRule> found = rulesFor(repo, targets);
         List<PrepareContextPayload.Rule> rules = found == null ? List.of()
                 : found.stream().limit(MAX_RULES).map(PrepareImplementationContextService::view).toList();
@@ -185,6 +212,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         String snapshotId = graph == null ? null : graph.snapshotId();
         List<WorkflowStep> steps = new ArrayList<>();
         java.util.Set<Limitation> projected = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        projected.addAll(semanticLimits);
         java.util.concurrent.atomic.AtomicBoolean degraded = new java.util.concurrent.atomic.AtomicBoolean(building);
         java.util.Set<String> ambiguousCallers = java.util.concurrent.ConcurrentHashMap.newKeySet();
         for (SymbolDigest t : targets) {

@@ -737,3 +737,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   `semantic_partial` + embedded/total; never cached; searched repo embedded first). Hybrid finds 4/5 dylext NL questions
   (lexical 2/5). F-062 fixed (stale "complete" after a commit); F-063 open (+80-150 ms on 20k symbols: needs HNSW).
   e2e GF05 needs Sestacon at :18080 (skips otherwise).
+- G11 phase d/S5.11d: prepare targets = hybrid (top 3K, production before tests, first K), unrecorded lexical half,
+  `semantic_partial` when embedding is incomplete; unchanged without an embedder. prepare p95 185 ms. Next: phase e
+  (model A/B MiniLM vs a code-aware model) and f (retire S4.11 recall tools).

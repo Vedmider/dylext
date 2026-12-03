@@ -13,4 +13,7 @@ public interface SemanticSearchUseCase {
     }
 
     Result search(String repo, String query, int topK, String pathPrefix, String mode);
+
+    /** Hybrid targets for a workflow tool: the lexical half is not recorded to the ledger (specs/S5.11d). */
+    Result targets(String repo, String query, int topK);
 }
