@@ -32,7 +32,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G18 | Input/protocol robustness scenarios never run: DX01, DX02, DX05, DX06, DX10, DX11, DX14, DX17, DX22, SX10 (DX19 obsolete) | catalog (not re-checked) | `CATALOG.md` todo rows | 3 | M | OPEN (R0 first) |
 | G19 | Verification debt: tests never seen red, F-050 live case, reader role not in e2e, bench/latency/mutation not re-run | handoff | 5b "Verification gaps" | 2 | M | OPEN |
 | G20 | Benchmark arms emulated, not real agent sessions | handoff + plan | plan rows S0.2/S0.3 | 3 | M-L | OPEN (decision) |
-| G21 | ChangeSet: rename+edit = removed+added; `snapshot_id` always null; ChangeSets not persisted | handoff | 5b T4 review | 2 | M | OPEN (R0 first) |
+| G21 | [FIXED in Iteration 63] ChangeSet: rename+edit = removed+added; `snapshot_id` always null; ChangeSets not persisted | handoff | 5b T4 review | 2 | M | FIXED (S5.21) |
 | G22 | Review rules: git-ignored rule files, single-line `forbid`, 300-char cut, linked docs not inlined, reviews not in `analysis_metrics` | handoff | 5b T4 review | 2 | M | OPEN (R0 first) |
 | G23 | SARIF: one analyzer, stderr dropped, suppressions/baselineState ignored, cache key/restart | handoff | 5b T4 review | 3 | M | OPEN (R0 first) |
 | G24 | No remote PR metadata (GitHub/Gerrit) | handoff | 5b T4 review | 3 | M | OPEN (decision) |

@@ -743,3 +743,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G11 phase f/S5.11f: gateway `index_code_recall`/`recall_code` and their job removed (calls get -32602 pointing to
   `search_symbols mode=semantic|hybrid`); Sestacon rejects `corpus=code` ingest (400); S4.11 superseded; AI-USAGE routes
   code-by-intent to hybrid search. Probe 34/34 (XS02 flaked once on the post-ingest rate limit; PASS on rerun).
+- G21/S5.21: fuzzy rename (Dice >= 0.8 on code tokens, unique, >= 30 tokens), `ChangeSet.snapshotId` (READY snapshot of
+  the after-state), persisted ChangeSets (Postgres V30 / SQLite V5, TTL 24 h), `get_change_set`, `review_change
+  {changesetId}` reuses the stored set.

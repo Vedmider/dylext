@@ -165,6 +165,44 @@ class ChangeSetFromSpecTest {
     }
 
     @Test
+    void aRenameWithASmallEditIsRenamed() throws Exception {
+        String calc = """
+                package p;
+                public class Calc {
+                    public int computeTotal(int a, int b) {
+                        int sum = a + b;
+                        int tax = sum / 10;
+                        int fee = 2;
+                        return sum + tax + fee;
+                    }
+                }
+                """;
+        write("src/p/Calc.java", calc);
+        commit("c1");
+        write("src/p/Calc.java", calc.replace("computeTotal", "calculateTotal").replace("int fee = 2;", "int fee = 3;"));
+        ChangeSet cs = service.build("r", "commit", commit("rename + edit"));
+
+        SymbolChange c = named(cs, "calculateTotal");
+        assertThat(c.symbolChange()).isEqualTo("renamed");
+        assertThat(c.beforeId()).endsWith("#computeTotal(int,int)");
+        assertThat(symbols(cs)).hasSize(1);
+    }
+
+    @Test
+    void aLargeRewriteIsRemovedPlusAdded() throws Exception {
+        write("src/p/Calc.java", "package p;\npublic class Calc {\n    public int computeTotal(int a, int b) {\n"
+                + "        int sum = a + b;\n        return sum * 2;\n    }\n}\n");
+        commit("c1");
+        write("src/p/Calc.java", "package p;\npublic class Calc {\n    public String describe(String who) {\n"
+                + "        StringBuilder sb = new StringBuilder(\"hello \");\n        sb.append(who).append('!');\n"
+                + "        return sb.toString();\n    }\n}\n");
+        ChangeSet cs = service.build("r", "commit", commit("rewrite"));
+
+        assertThat(named(cs, "describe").symbolChange()).isEqualTo("added");
+        assertThat(named(cs, "computeTotal").symbolChange()).isEqualTo("removed");
+    }
+
+    @Test
     void reformattingAOneLineClassPairsBothSymbolsInsteadOfReportingAnAddition() throws Exception {
         write("src/p/T.java", "package p;\npublic class T { public void hot(){} }\n");
         commit("c1");

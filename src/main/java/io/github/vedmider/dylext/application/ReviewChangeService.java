@@ -111,7 +111,11 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         List<Finding> candidates = request.findings();
         List<String> checkedRules = request.checkedRules();
         int limit = request.limit();
-        ChangeSet cs = request.pullRequest()
+        ChangeSet cs = request.changesetId() != null && !request.changesetId().isBlank()
+                ? changeSets.find(request.changesetId()).filter(c -> c.repo().equals(repo))
+                        .orElseThrow(() -> new java.util.NoSuchElementException("unknown or expired changesetId: "
+                                + request.changesetId() + " - call change_set again"))
+                : request.pullRequest()
                 ? changeSets.buildPullRequest(repo, request.baseRef(), request.headRef())
                 : changeSets.build(repo, request.mode(), request.commit());
         String workflow = request.pullRequest() ? PR_WORKFLOW : WORKFLOW;

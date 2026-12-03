@@ -13,7 +13,8 @@ public record ChangeSet(
         String headRevision,
         boolean isDirty,
         List<ChangedFile> changedFiles,
-        List<String> affectedSymbolIds) {
+        List<String> affectedSymbolIds,
+        String snapshotId) {
 
     public static final String COMMIT = "commit";
     public static final String WORKING_TREE = "working_tree";
@@ -22,6 +23,16 @@ public record ChangeSet(
     public ChangeSet {
         changedFiles = List.copyOf(changedFiles);
         affectedSymbolIds = List.copyOf(affectedSymbolIds);
+    }
+
+    public ChangeSet(String changesetId, String repo, String mode, String baseRevision, String headRevision,
+                     boolean isDirty, List<ChangedFile> changedFiles, List<String> affectedSymbolIds) {
+        this(changesetId, repo, mode, baseRevision, headRevision, isDirty, changedFiles, affectedSymbolIds, null);
+    }
+
+    public ChangeSet withSnapshotId(String id) {
+        return new ChangeSet(changesetId, repo, mode, baseRevision, headRevision, isDirty, changedFiles,
+                affectedSymbolIds, id);
     }
 
     /** {@code unmapped} is null when the file was parsed, else binary | unsupported | parser_unreachable. */

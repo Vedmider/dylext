@@ -22,11 +22,16 @@ public interface ReviewChangeUseCase {
      * a non-null {@code baseRef} makes it a pull-request review of merge-base..headRef (S4.5).
      */
     record Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
-                   String sarif, boolean extended, int limit, String baseRef, String headRef) {
+                   String sarif, boolean extended, int limit, String baseRef, String headRef, String changesetId) {
+
+        public Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
+                       String sarif, boolean extended, int limit, String baseRef, String headRef) {
+            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, baseRef, headRef, null);
+        }
 
         public Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
                        String sarif, boolean extended, int limit) {
-            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, null, null);
+            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, null, null, null);
         }
 
         public boolean pullRequest() {

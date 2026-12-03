@@ -116,8 +116,46 @@ public class ChangeSetService implements ChangeSetUseCase {
                 affected.add("removed".equals(s.symbolChange()) ? s.beforeId() : s.afterId());
             }
         }
-        return new ChangeSet(Hashing.sha256(identity.toString()), repo, m, base, head,
-                head == null && !files.isEmpty(), files, affected);
+        ChangeSet cs = new ChangeSet(Hashing.sha256(identity.toString()), repo, m, base, head,
+                head == null && !files.isEmpty(), files, affected).withSnapshotId(readySnapshot(repo, root, base, head));
+        if (changeSets != null) {
+            changeSets.save(cs, ttl);
+        }
+        return cs;
+    }
+
+    private io.github.vedmider.dylext.domain.port.out.SnapshotStore snapshots;
+    private io.github.vedmider.dylext.domain.port.out.ChangeSetStore changeSets;
+    private java.time.Duration ttl = java.time.Duration.ofHours(24);
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStores(io.github.vedmider.dylext.domain.port.out.SnapshotStore snapshots,
+                   io.github.vedmider.dylext.domain.port.out.ChangeSetStore changeSets,
+                   @org.springframework.beans.factory.annotation.Value("${dylext.changeset.ttl:PT24H}")
+                   java.time.Duration ttl) {
+        this.snapshots = snapshots;
+        this.changeSets = changeSets;
+        this.ttl = ttl;
+    }
+
+    @Override
+    public java.util.Optional<ChangeSet> find(String changesetId) {
+        return changeSets == null || changesetId == null ? java.util.Optional.empty() : changeSets.find(changesetId);
+    }
+
+    // The after-state: head with a clean tree, or HEAD plus the current worktree fingerprint for working_tree.
+    private String readySnapshot(String repo, String root, String base, String head) {
+        if (snapshots == null) {
+            return null;
+        }
+        try {
+            String fingerprint = head == null ? new WorktreeFingerprint(vcs).of(root) : null;
+            return snapshots.findByIdentity(repo, head == null ? base : head, fingerprint)
+                    .filter(s -> s.status() == io.github.vedmider.dylext.domain.model.Snapshot.Status.READY)
+                    .map(io.github.vedmider.dylext.domain.model.Snapshot::snapshotId).orElse(null);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private ChangedFile mapFile(String repo, String root, String base, FileDiff d, String newText) {
@@ -279,27 +317,67 @@ public class ChangeSetService implements ChangeSetUseCase {
         return moved ? "moved" : null;
     }
 
+    static final double RENAME_SIMILARITY = 0.8;
+    static final int MIN_FUZZY_TOKENS = 30;   // a one-line body changes 20% with any edit: only an exact match counts
+
+    // S5.21: same parent and kind, body (old name -> new) >= 80% token-similar (Dice), best match unique.
     private static Symbol renamedFrom(Map<String, Symbol> olds, Symbol n, List<String> oldLines,
                                       List<String> newLines) {
         if (n.name() == null || n.name().isBlank()) {
             return null;
         }
         Symbol match = null;
+        double best = 0;
+        boolean tie = false;
         for (Symbol o : olds.values()) {
             if (o.kind() != n.kind() || o.name() == null || o.name().isBlank() || !parent(o).equals(parent(n))) {
                 continue;
             }
-            boolean sig = Objects.equals(Objects.toString(o.signature(), "").replace(o.name(), n.name()),
-                    Objects.toString(n.signature(), ""));
-            boolean body = text(oldLines, o).replace(o.name(), n.name()).equals(text(newLines, n));
-            if (sig && body) {
-                if (match != null) {
-                    return null;
-                }
+            String oldBody = text(oldLines, o).replace(o.name(), n.name());
+            String newBody = text(newLines, n);
+            List<String> ot = tokens(oldBody);
+            List<String> nt = tokens(newBody);
+            double sim = oldBody.equals(newBody) ? 1.0
+                    : Math.min(ot.size(), nt.size()) < MIN_FUZZY_TOKENS ? 0.0 : dice(ot, nt);
+            if (sim < RENAME_SIMILARITY) {
+                continue;
+            }
+            if (sim > best) {
+                best = sim;
                 match = o;
+                tie = false;
+            } else if (sim == best) {
+                tie = true;
             }
         }
-        return match;
+        return tie ? null : match;
+    }
+
+    static List<String> tokens(String text) {
+        List<String> out = new ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*|\\d+|\\S").matcher(text);
+        while (m.find()) {
+            out.add(m.group());
+        }
+        return out;
+    }
+
+    /** Multiset Dice coefficient: 2 |A ∩ B| / (|A| + |B|). */
+    static double dice(List<String> a, List<String> b) {
+        if (a.isEmpty() && b.isEmpty()) {
+            return 1.0;
+        }
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        a.forEach(t -> counts.merge(t, 1, Integer::sum));
+        int common = 0;
+        for (String t : b) {
+            Integer c = counts.get(t);
+            if (c != null && c > 0) {
+                common++;
+                counts.put(t, c - 1);
+            }
+        }
+        return 2.0 * common / (a.size() + b.size());
     }
 
     private static SymbolChange change(String kind, Symbol before, Symbol after) {

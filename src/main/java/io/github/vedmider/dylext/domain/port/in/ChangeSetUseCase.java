@@ -13,4 +13,9 @@ public interface ChangeSetUseCase {
 
     /** Plain {@code base..head} between two commits (mode "range"), e.g. consecutive index events (S4.8). */
     ChangeSet buildRange(String repo, String base, String head);
+
+    /** A ChangeSet built within its TTL, by id (S5.21); empty when unknown or expired. */
+    default java.util.Optional<ChangeSet> find(String changesetId) {
+        return java.util.Optional.empty();
+    }
 }

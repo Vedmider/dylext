@@ -232,6 +232,10 @@ public class McpDispatcher {
                 + "symbols with symbolChange added|removed|signature_changed|body_changed|moved|renamed and "
                 + "before/after ids. mode: working_tree (default, vs HEAD) | commit (vs its first parent; commit "
                 + "defaults to HEAD). Binary/unparsed files are listed with unmapped.", "repo"));
+        tools.add(tool("get_change_set",
+                "A ChangeSet built by change_set/review_change within its TTL (default 24 h), by changesetId; "
+                + "pass the id to review_change to review exactly that change without rebuilding it.",
+                "changesetId"));
         tools.add(tool("review_change",
                 "Post-edit review of the working tree (default) or a commit: built-in rules "
                 + "dylext.callers_not_updated (signature change/rename/removal with callers at base the change does "
@@ -398,7 +402,11 @@ public class McpDispatcher {
                     .Request(resolver.resolveRepo(args.path("repo").asText(null),
                             args.path("workspacePath").asText(null)), args.path("mode").asText(null),
                     args.path("commit").asText(null), parseFindings(args), stringList(args, "checkedRules"),
-                    sarifOf(args), executionMode(args), args.path("limit").asInt(0)));
+                    sarifOf(args), executionMode(args), args.path("limit").asInt(0), null, null,
+                    args.path("changesetId").asText(null)));
+            case "get_change_set" -> changeSet.find(req(args, "changesetId")).orElseThrow(() ->
+                    new java.util.NoSuchElementException("unknown or expired changesetId: " + args.path("changesetId")
+                            .asText() + " - call change_set again"));
             case "review_pull_request" -> reviewChange.review(new io.github.vedmider.dylext.domain.port.in
                     .ReviewChangeUseCase.Request(resolver.resolveRepo(args.path("repo").asText(null),
                             args.path("workspacePath").asText(null)), null, null, parseFindings(args),
@@ -598,7 +606,7 @@ public class McpDispatcher {
             java.util.Map.entry("recent_changes", java.util.List.of("path", "limit")),
             java.util.Map.entry("working_changes", java.util.List.of("path")),
             java.util.Map.entry("change_set", java.util.List.of("mode", "commit")),
-            java.util.Map.entry("review_change", concat(FINDINGS_ARGS, java.util.List.of("mode", "commit"))),
+            java.util.Map.entry("review_change", concat(FINDINGS_ARGS, java.util.List.of("mode", "commit", "changesetId"))),
             java.util.Map.entry("review_pull_request", concat(FINDINGS_ARGS, java.util.List.of("headRef"))),
             java.util.Map.entry("code_corpus", java.util.List.of("offset", "limit")),
             java.util.Map.entry("index_events", java.util.List.of("after", "limit")),
