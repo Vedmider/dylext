@@ -647,3 +647,17 @@ Scenario: bench `analyze_impact(AnalysisOrchestrator)`: 12 of 20 shown test rows
 `AnalysisOrchestratorFromSpecTest`; 4 other test files that use the class are in `omitted` (file recall 0.67).
 Plan: within equal distance and certainty, rank each file's first row before any file's second row (S1.10), then
 re-measure the bench.
+
+## F-062 Semantic search reported "complete" for 10 s after a commit added unembedded symbols   [status: FIXED] [sev: M] [app: dylext]
+Scenario: e2e GF05 (S5.11c). After a rename + commit, `embedded == total` came from the 10 s progress cache, so
+`semantic_partial` was missing and the renamed symbol was simply absent. Fix: the cache key includes the index state
+(cursor, graph version, worktree fingerprint); the TTL only applies while incomplete.
+Test `SemanticSearchFromSpecIT.aRenamedSymbolIsNeverReturned` (now searches before the rename), e2e GF05.
+Also found by GF05: a freshly indexed repo waited behind every other repo's embedding backlog; a semantic search now
+marks its repo as wanted (embedded first). Test `SemanticIndexFromSpecIT.aSearchedRepoIsEmbeddedBeforeOtherRepos`.
+
+## F-063 Semantic search on a 20k-symbol repo adds 80-150 ms over lexical   [status: OPEN] [sev: L] [app: dylext]
+Scenario: UC-G11.15 (+50 ms). rw-sec-certm: semantic ~245-320 ms vs lexical ~165 ms; the exact cosine scan over the
+repo's vectors is ~110 ms in Postgres. Plan: a per-model HNSW partial index (`(vec::vector(dims)) vector_cosine_ops
+WHERE model = ?`, built by the worker with `max_parallel_maintenance_workers = 0`: the default build hit the 64 MB
+/dev/shm of the container) and `hnsw.iterative_scan = relaxed_order` for the repo filter; re-measure.

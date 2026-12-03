@@ -733,3 +733,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   thread (batch 32, priority types > public members > rest, yields 3 s to tool calls, GC of other models / unused keys).
   Sestacon `/api/embed` reports a real model id. Tester `dylext.sh` passes the embedder URL. Live 24/s idle, p95 during
   embedding 179/147/101 ms (893/970/704 without the yield). Next: phase c (`search_symbols mode`).
+- G11 phase c/S5.11c: `search_symbols mode=lexical|semantic|hybrid` (object result with score, `semantic_unavailable`,
+  `semantic_partial` + embedded/total; never cached; searched repo embedded first). Hybrid finds 4/5 dylext NL questions
+  (lexical 2/5). F-062 fixed (stale "complete" after a commit); F-063 open (+80-150 ms on 20k symbols: needs HNSW).
+  e2e GF05 needs Sestacon at :18080 (skips otherwise).

@@ -143,6 +143,19 @@ class SemanticIndexFromSpecIT extends SharedPostgresTestBase {
     }
 
     @Test
+    void aSearchedRepoIsEmbeddedBeforeOtherRepos(@TempDir Path a, @TempDir Path b) throws Exception {
+        try (Git ga = repo(a, SRC); Git gb = repo(b, SRC.replace("Svc", "Billing"))) {
+            index.index("sem6a", a.toString());
+            index.index("sem6b", b.toString());
+        }
+        indexer.want("sem6b");
+        indexer.runOnce();
+
+        assertThat(fake.embedded).hasSize(2).noneMatch(t -> t.startsWith("class svc"));
+        assertThat(embeddings.progress("sem6b", "m1").embedded()).isEqualTo(2);
+    }
+
+    @Test
     void aModelChangeNeverMixesVectors(@TempDir Path dir) throws Exception {
         try (Git ignored = repo(dir, SRC)) {
             index.index("sem4", dir.toString());

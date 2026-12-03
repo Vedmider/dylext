@@ -15,11 +15,22 @@ public interface EmbeddingStore {
     int backfillKeys(int limit);
 
     /** Keys used by live symbols but not embedded for {@code model}: types, then public members, then the rest. */
-    List<Pending> missing(String model, int limit);
+    default List<Pending> missing(String model, int limit) {
+        return missing(model, limit, List.of());
+    }
+
+    /** As {@link #missing(String, int)}, but symbols of {@code preferredRepos} come first. */
+    List<Pending> missing(String model, int limit, List<String> preferredRepos);
 
     void save(String model, int dims, List<String> keys, List<float[]> vectors);
 
     Progress progress(String repo, String model);
+
+    record Scored(String symbolId, double score) {
+    }
+
+    /** Live non-module symbols of the repo ranked by cosine similarity to {@code query} (current model only). */
+    List<Scored> nearest(String repo, String model, float[] query, int limit, String pathPrefix);
 
     /** Drops rows of other models and rows no live symbol uses; returns rows deleted. */
     int collectGarbage(String model);

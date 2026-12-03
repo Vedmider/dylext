@@ -27,7 +27,7 @@ class SemanticIndexerYieldTest {
         SemanticIndexer s = new SemanticIndexer(store, beans.getBeanProvider(Embedder.class), 32, 600_000);
         s.setInteractive(activity, 3000);
         when(embedder.model()).thenReturn("m");
-        when(store.missing(anyString(), anyInt())).thenReturn(List.of());
+        when(store.missing(anyString(), anyInt(), org.mockito.ArgumentMatchers.anyList())).thenReturn(List.of());
         return s;
     }
 
@@ -39,13 +39,13 @@ class SemanticIndexerYieldTest {
         indexer(activity).scheduled();
         Thread.sleep(200);
 
-        verify(store, never()).missing(anyString(), anyInt());
+        verify(store, never()).missing(anyString(), anyInt(), org.mockito.ArgumentMatchers.anyList());
     }
 
     @Test
     void anIdleServerEmbeds() {
         indexer(new InteractiveActivity()).scheduled();
 
-        verify(store, timeout(2000)).missing("m", 32);
+        verify(store, timeout(2000)).missing("m", 32, List.of());
     }
 }

@@ -476,6 +476,29 @@ class McpDispatcherTest {
     }
 
     @Test
+    void semanticSearchRoutesToTheSemanticUseCaseAndIsNeverCached() throws Exception {
+        McpDispatcher d = withCache();
+        var semanticUc = org.mockito.Mockito.mock(io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase.class);
+        d.setSemantic(semanticUc);
+        when(catalog.epochFor("myrepo")).thenReturn(
+                io.github.vedmider.dylext.domain.model.EpochRef.committed("myrepo", "c1"));
+        when(semanticUc.search("myrepo", "where do we persist", 10, null, "semantic")).thenReturn(
+                new io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase.Result("semantic", List.of(),
+                        List.of("semantic_partial"), 1, 4));
+        String call = """
+                {"jsonrpc":"2.0","id":82,"method":"tools/call","params":{"name":"search_symbols",
+                 "arguments":{"repo":"myrepo","query":"where do we persist","mode":"semantic"}}}""";
+
+        d.handle(call);
+        JsonNode second = json.readTree(d.handle(call));
+
+        assertThat(second.path("result").path("cached").asBoolean()).isFalse();
+        assertThat(second.path("result").path("content").path(0).path("json").path("limitations").get(0).asText())
+                .isEqualTo("semantic_partial");
+        verify(semanticUc, org.mockito.Mockito.times(2)).search("myrepo", "where do we persist", 10, null, "semantic");
+    }
+
+    @Test
     void setSummaryToolIsAdvertisedAndRoutesToAnnotate() throws Exception {
         JsonNode list = handle("""
                 {"jsonrpc":"2.0","id":90,"method":"tools/list"}""");

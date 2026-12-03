@@ -71,7 +71,7 @@ Added before running (step 0, B2). Status flips to done-pass when the matching G
 | GF02 | code change + unrelated test change -> `untested_change` still reports the method | G3 | done-pass |
 | GF03 | interface users (`via_interface`) and the same status in analyze/explain/prepare | G4 | done-pass |
 | GF04 | PR review with a never-synced base finds an un-updated caller by name | G9 | done-pass |
-| GF05 | renamed symbol is never returned by semantic search | G11 | todo |
+| GF05 | renamed symbol is never returned by semantic search | G11 | done-finding(F-062) |
 | SA30 | a doc linked to another repo's same-named type is not returned by resolve_context | G2 | done-pass |
 | SA31 | an oversized first section is truncated, not dropped | G7 | done-pass |
 | XS05 | prepare/explain through the gateway carry linkedKnowledge; Sestacon down -> knowledge_unavailable | G16 | done-pass (probe XS05; down case in gateway unit test) |

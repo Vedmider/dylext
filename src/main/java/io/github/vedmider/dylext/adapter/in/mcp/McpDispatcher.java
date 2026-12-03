@@ -211,7 +211,9 @@ public class McpDispatcher {
         tools.add(tool("outline", "File skeleton: every symbol's one-line signature.", "repo", "path"));
         tools.add(tool("search_symbols",
                 "Find a symbol by name/identifier (fuzzy token match — a near or partial name also hits). "
-                        + "Optional pathPrefix (e.g. 'web/') limits it to one module/folder.",
+                        + "Optional pathPrefix (e.g. 'web/') limits it to one module/folder. mode: lexical (default, "
+                        + "array of digests) | semantic (by meaning, for natural-language questions) | hybrid (both, "
+                        + "exact name first); semantic/hybrid return {mode, hits[+score], limitations, embedded, total}.",
                 "repo", "query"));
         tools.add(tool("get_digest", "Skeleton (+summary if built) for one symbol.", "symbolId"));
         tools.add(tool("set_summary",
@@ -535,6 +537,9 @@ public class McpDispatcher {
         if (!cache.enabled() || !CACHEABLE_TOOLS.contains(name) || epoch == null || epoch.dirty()) {
             return null;
         }
+        if (name.equals("search_symbols") && !args.path("mode").asText("lexical").equals("lexical")) {
+            return null;   // S5.11c: results change as background embedding progresses, the epoch does not
+        }
         java.util.List<String> fields = new java.util.ArrayList<>();
         args.fieldNames().forEachRemaining(fields::add);
         java.util.Collections.sort(fields);
@@ -588,7 +593,7 @@ public class McpDispatcher {
 
     /** Optional arguments per tool (S5.6); required ones come from the {@code tool(...)} call. */
     private static final java.util.Map<String, java.util.List<String>> OPTIONAL = java.util.Map.ofEntries(
-            java.util.Map.entry("search_symbols", java.util.List.of("topK", "pathPrefix")),
+            java.util.Map.entry("search_symbols", java.util.List.of("topK", "pathPrefix", "mode")),
             java.util.Map.entry("impact_of", java.util.List.of("limit")),
             java.util.Map.entry("recent_changes", java.util.List.of("path", "limit")),
             java.util.Map.entry("working_changes", java.util.List.of("path")),
@@ -616,6 +621,10 @@ public class McpDispatcher {
             java.util.Map.entry("signals", "array"), java.util.Map.entry("entries", "array"),
             java.util.Map.entry("sections", "array"));
 
+    /** Per-tool enums where an argument name means something else elsewhere ({@code tool.arg}). */
+    private static final java.util.Map<String, java.util.List<String>> TOOL_ENUMS = java.util.Map.of(
+            "search_symbols.mode", java.util.List.of("lexical", "semantic", "hybrid"));
+
     private static final java.util.Map<String, java.util.List<String>> ENUMS = java.util.Map.of(
             "verbosity", java.util.List.of("compact", "full"),
             "executionMode", java.util.List.of("fast", "extended"),
@@ -638,17 +647,17 @@ public class McpDispatcher {
         ObjectNode props = schema.putObject("properties");
         ArrayNode required = schema.putArray("required");
         for (String arg : requiredArgs) {
-            declare(props, arg);
+            declare(props, name, arg);
             required.add(arg);
         }
         for (String arg : OPTIONAL.getOrDefault(name, java.util.List.of())) {
-            declare(props, arg);
+            declare(props, name, arg);
         }
-        declare(props, "contractVersion");
+        declare(props, name, "contractVersion");
         return t;
     }
 
-    private static void declare(ObjectNode props, String arg) {
+    private static void declare(ObjectNode props, String tool, String arg) {
         if (props.has(arg)) {
             return;
         }
@@ -658,7 +667,7 @@ public class McpDispatcher {
             p.putObject("items").put("type", arg.equals("findings") || arg.equals("signals") || arg.equals("entries")
                     ? "object" : "string");
         }
-        java.util.List<String> values = ENUMS.get(arg);
+        java.util.List<String> values = TOOL_ENUMS.getOrDefault(tool + "." + arg, ENUMS.get(arg));
         if (values != null) {
             ArrayNode e = p.putArray("enum");
             values.forEach(v -> {
@@ -790,8 +799,22 @@ public class McpDispatcher {
                 s.id(), s.task(), s.status(), s.repos(), decisions, facts, s.updatedAt());
     }
 
+    private io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSemantic(io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic) {
+        this.semantic = semantic;
+    }
+
     private Object searchSymbols(JsonNode args) {
         String prefix = args.path("pathPrefix").asText(null);
+        String mode = args.path("mode").asText("lexical");
+        if (!mode.isBlank() && !mode.equals("lexical")) {
+            if (semantic == null) {
+                throw new IllegalArgumentException("mode " + mode + " is not available on this server");
+            }
+            return semantic.search(req(args, "repo"), req(args, "query"), clampTopK(args, 10), prefix, mode);
+        }
         return prefix == null || prefix.isBlank()
                 ? retrieve.searchSymbols(req(args, "repo"), req(args, "query"), clampTopK(args, 10))
                 : retrieve.searchSymbols(req(args, "repo"), req(args, "query"), clampTopK(args, 10), prefix);

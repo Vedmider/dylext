@@ -2007,6 +2007,52 @@ def dx09(ctx, c):
     c.expect(ok, "no recovery within 10 s after the DB returned")
 
 
+# ================================================================ GF: gap-fix regressions needing Sestacon
+@case("GF05", "a renamed symbol is never returned by semantic search (S5.11c)", "H",
+      "semantic search_symbols after a rename returns the new name, never the old one; embedding catches up")
+def gf05(ctx, c):
+    url = os.environ.get("DEVACT_EMBEDDER", "http://localhost:18080")
+    try:
+        import urllib.request
+        req = urllib.request.Request(url + "/api/embed", data=b'{"texts":["ping"]}', method="POST",
+                                     headers={"Content-Type": "application/json", "X-Roles": "indexer"})
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception as e:
+        raise Skip("no embedder at %s: %s" % (url, e))
+    m = ctx.server(extra=["--dylext.embedder.url=" + url, "--dylext.embedder.interval-ms=300",
+                          "--dylext.embedder.quiet-ms=0"])
+    name = ctx.rname("gf05")
+    r = Repo.create(name)
+    r.write("p/Orders.java", "package p;\npublic class Orders {\n  public void saveOrderToDatabase(String id) {}\n"
+                             "  public int countItems() { return 0; }\n}\n")
+    r.commit("orders")
+    m.call("index", {"repo": name, "root": r.path})
+
+    def semantic():
+        res = m.call("search_symbols", {"repo": name, "query": "persist an order", "mode": "semantic", "topK": 5})
+        return res.data if res.ok else {"hits": [], "limitations": [show(res)], "embedded": 0, "total": 1}
+
+    def complete(d):
+        return d.get("total") and d.get("embedded") == d.get("total")
+    d = semantic()
+    for _ in range(60):
+        if complete(d):
+            break
+        time.sleep(1)
+        d = semantic()
+    c.expect(complete(d) and d["hits"] and d["hits"][0]["name"] == "saveOrderToDatabase", "before rename: %s" % d)
+    replace_in(r, "p/Orders.java", "saveOrderToDatabase", "storeOrderInDatabase")
+    r.commit("rename")
+    d = semantic()
+    c.expect("saveOrderToDatabase" not in [h["name"] for h in d["hits"]], "old name returned right after rename: %s" % d)
+    for _ in range(60):
+        if complete(d):
+            break
+        time.sleep(1)
+        d = semantic()
+    c.expect("storeOrderInDatabase" in [h["name"] for h in d["hits"]], "after catch-up: %s" % d)
+
+
 # ================================================================ reporting / main
 def write_report(path, results, meta):
     gaps = [(cs, c) for cs, st, c, dt in results if st == "GAP"]

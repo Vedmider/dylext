@@ -95,7 +95,7 @@ public class SemanticIndexer {
         }
         try {
             store.backfillKeys(1000);
-            List<EmbeddingStore.Pending> todo = store.missing(e.model(), batch);
+            List<EmbeddingStore.Pending> todo = store.missing(e.model(), batch, wanted());
             if (todo.isEmpty()) {
                 recovered();
                 return 0;
@@ -114,6 +114,23 @@ public class SemanticIndexer {
             }
             return 0;
         }
+    }
+
+    private static final long WANTED_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(30);
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> wanted = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A semantic search on {@code repo}: its symbols are embedded before other repos' for the next 30 minutes. */
+    public void want(String repo) {
+        if (repo != null) {
+            wanted.put(repo, System.nanoTime());
+        }
+    }
+
+    private List<String> wanted() {
+        long now = System.nanoTime();
+        wanted.entrySet().removeIf(x -> now - x.getValue() > WANTED_NANOS);
+        return wanted.entrySet().stream().sorted(java.util.Map.Entry.<String, Long>comparingByValue().reversed())
+                .map(java.util.Map.Entry::getKey).toList();
     }
 
     /** Drops other models' rows and rows no live symbol uses; returns rows deleted. */
