@@ -727,3 +727,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   test file fills the page). Golden 1.00, bench class/interface 0.80/0.80 PASS, e2e PASS=122 + O18 (environmental:
   the pre-change jar projects the same time today), probe 34/34, dylext 462 unit + 237 IT, SQLite 237 + 1 skip.
   `e2e/edge_stats.sh` reports the fan-out share.
+- M4 decision (user: "continue according your proposal"): background embedding, types and public methods first.
+- G11 phase b/S5.11b: `Embedder` port + `HttpEmbedderClient` (`dylext.embedder.url`, `X-Roles: indexer` or `X-Api-Key`),
+  `symbols.embed_key` + `symbol_embeddings` (Postgres V29 pgvector, SQLite V4 int8 BLOB), `SemanticIndexer` on its own
+  thread (batch 32, priority types > public members > rest, yields 3 s to tool calls, GC of other models / unused keys).
+  Sestacon `/api/embed` reports a real model id. Tester `dylext.sh` passes the embedder URL. Live 24/s idle, p95 during
+  embedding 179/147/101 ms (893/970/704 without the yield). Next: phase c (`search_symbols mode`).

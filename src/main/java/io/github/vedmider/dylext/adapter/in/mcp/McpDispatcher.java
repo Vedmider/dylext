@@ -321,8 +321,18 @@ public class McpDispatcher {
         return r;
     }
 
+    private io.github.vedmider.dylext.application.InteractiveActivity interactive;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInteractive(io.github.vedmider.dylext.application.InteractiveActivity interactive) {
+        this.interactive = interactive;
+    }
+
     private ObjectNode callTool(JsonNode params) {
         String name = params.path("name").asText("");
+        if (interactive != null && !"index_events".equals(name)) {
+            interactive.touch();   // the gateway relay polls index_events; that is not interactive traffic
+        }
         JsonNode args = normalizeSymbolUri(params.path("arguments"));
         int version = contractVersion(args);
         io.github.vedmider.dylext.domain.model.EpochRef epoch = epochEnabled ? epochFor(name, args) : null;

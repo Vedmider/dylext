@@ -57,18 +57,18 @@ public class PgDigestStore implements DigestStore {
     public void upsert(Symbol s, Skeleton sk) {
         jdbc.update("""
                 INSERT INTO symbols (id, repo, file_path, language, kind, name, symbol_path,
-                                     signature, doc_first_line, start_line, end_line, content_hash, arity)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                     signature, doc_first_line, start_line, end_line, content_hash, arity, embed_key)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT (id) DO UPDATE SET
                     repo=EXCLUDED.repo, file_path=EXCLUDED.file_path, language=EXCLUDED.language,
                     kind=EXCLUDED.kind, name=EXCLUDED.name, symbol_path=EXCLUDED.symbol_path,
                     signature=EXCLUDED.signature, doc_first_line=EXCLUDED.doc_first_line,
                     start_line=EXCLUDED.start_line, end_line=EXCLUDED.end_line,
-                    content_hash=EXCLUDED.content_hash, arity=EXCLUDED.arity
+                    content_hash=EXCLUDED.content_hash, arity=EXCLUDED.arity, embed_key=EXCLUDED.embed_key
                 """,
                 s.id(), s.repo(), s.filePath(), s.language(), s.kind().name(), s.name(),
                 s.symbolPath(), s.signature(), s.docFirstLine(), s.startLine(), s.endLine(),
-                s.contentHash(), arityOf(s.symbolPath()));
+                s.contentHash(), arityOf(s.symbolPath()), io.github.vedmider.dylext.domain.model.EmbedText.keyOf(s));
         jdbc.update("""
                 INSERT INTO skeletons (symbol_id, content_hash, skeleton_text, token_count)
                 VALUES (?,?,?,?)

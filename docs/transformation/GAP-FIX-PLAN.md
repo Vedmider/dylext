@@ -22,7 +22,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G8 | [FIXED in Iteration 62] `prepare_implementation_context` returns no review rules and no limitation saying so (plan S1.6 left open) | code | `ReviewRuleResolver` used only by `ReviewChangeService`; no rule handling in prepare | 2 | S-M | OPEN |
 | G9 | [FIXED in Iteration 62] PR / older-commit review cannot run graph rules without a base snapshot; no fallback | live + code | `ReviewChangeService.baseGraph` 455-475; base never synced -> both rules `unable_to_evaluate`, real caller missed | 2 | M | OPEN |
 | G10 | Code-recall chunks of deleted/renamed symbols are never removed from Sestacon | live + code | gateway `McpAggregator:278-292` embeds `code:<symbolId>`, no delete; renamed method's chunk scored 0.428, dropped as `unverified: 1` | 2 | - | DROPPED (superseded by G11 decision) |
-| G11 | [IN PROGRESS: phase a done (sestacon), M3 gate failed - blocked on M4 decision] Code-recall score is not used in ranking (ADR-03); root cause: code vectors live in a second store (Sestacon) | code | `EvidenceRanker` orders by certainty, distance, signal weight only; S4.11 pipeline duplicates code into Sestacon | 2 | M-L | DECIDED: vectors in Dylext, Sestacon embeds |
+| G11 | [IN PROGRESS: phase a done; M4 = background embedding, types and public methods first (user, Iteration 63); phase b done (S5.11b)] Code-recall score is not used in ranking (ADR-03); root cause: code vectors live in a second store (Sestacon) | code | `EvidenceRanker` orders by certainty, distance, signal weight only; S4.11 pipeline duplicates code into Sestacon | 2 | M-L | DECIDED: vectors in Dylext, Sestacon embeds |
 | G12 | [FIXED in Iteration 62] Knowledge features silently missing in `vector` retrieval mode; drafts served as approved; `matchIfMissing` defaults the code to vector | code | `PgVectorDocumentStore` overrides only add/search/replace/delete/isReadable/sourceTokens; `DocumentStore` defaults; `AdapterConfig:88` | 2 | M- | DECIDED: option D |
 | G13 | [FIXED in Iteration 63] Event relay cursor is one global max seq; a second Dylext instance makes the relay skip events | code | `PgDriftStore:45` `SELECT COALESCE(max(seq),0) FROM inbox_events` | 3 | M | FIXED (S5.13) |
 | G14 | [FIXED in Iteration 62] `unresolved_dynamic_edges` limitation does not say which edges or how many | live | `analyze_impact PgStore` -> `["unresolved_dynamic_edges","metadata_heavy"]`, no detail | 3 | S | OPEN |
@@ -957,7 +957,8 @@ fallback written into the spec only if M3 fails. Record every number in this fil
   Both miss the same 2 paraphrase cases.
 
 - M3 (Iteration 62, G11 phase a): `/api/embed` raw throughput on 1024 rw-sec-certm corpus texts: batch 1 = 23/s,
-  32 = 60/s, 128 = 83/s. **Gate (>= 500/s) FAILED.** Phase b is blocked until an M4 fallback is chosen (user decision).
+  32 = 60/s, 128 = 83/s. **Gate (>= 500/s) FAILED.** Phase b is blocked until an M4 fallback is chosen (user decision). [UPDATED Iteration 63: M4 chosen = background
+  embedding, types and public methods first; live 24/s idle with a 3 s yield to tool calls.]
 
 ## Part C. Execution order
 

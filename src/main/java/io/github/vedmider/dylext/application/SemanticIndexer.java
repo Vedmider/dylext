@@ -1,0 +1,140 @@
+package io.github.vedmider.dylext.application;
+
+import io.github.vedmider.dylext.domain.port.out.Embedder;
+import io.github.vedmider.dylext.domain.port.out.EmbeddingStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/** Embeds symbols in the background, types and public members first (specs/S5.11b); never on the index path. */
+@Component
+public class SemanticIndexer {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SemanticIndexer.class);
+
+    private final EmbeddingStore store;
+    private final ObjectProvider<Embedder> embedder;
+    private final int batch;
+    private final long gcIntervalMs;
+    private volatile boolean failing;
+    private volatile long lastGc;
+    private StoreRole role;
+    private InteractiveActivity interactive;
+    private long quietMs = 3000;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInteractive(InteractiveActivity interactive,
+                        @Value("${dylext.embedder.quiet-ms:3000}") long quietMs) {
+        this.interactive = interactive;
+        this.quietMs = quietMs;
+    }
+
+    private boolean yielding() {
+        return interactive != null && !interactive.idleFor(quietMs);
+    }
+
+    public SemanticIndexer(EmbeddingStore store, ObjectProvider<Embedder> embedder,
+                           @Value("${dylext.embedder.batch:32}") int batch,
+                           @Value("${dylext.embedder.gc-interval-ms:600000}") long gcIntervalMs) {
+        this.store = store;
+        this.embedder = embedder;
+        this.batch = Math.max(1, batch);
+        this.gcIntervalMs = gcIntervalMs;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRole(StoreRole role) {
+        this.role = role;
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean running = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "dylext-semantic-indexer");
+        t.setDaemon(true);
+        return t;
+    });
+
+    // Own thread: a batch takes seconds and must not hold the shared scheduler; full batches run back to back.
+    @Scheduled(fixedDelayString = "${dylext.embedder.interval-ms:2000}",
+            initialDelayString = "${dylext.embedder.interval-ms:2000}")
+    void scheduled() {
+        if (embedder.getIfAvailable() == null || yielding() || !running.compareAndSet(false, true)) {
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                long until = System.currentTimeMillis() + 60_000;
+                int n;
+                do {
+                    n = runOnce();
+                } while (n >= batch && !yielding() && System.currentTimeMillis() < until);
+                if (n == 0 && System.currentTimeMillis() - lastGc > gcIntervalMs) {
+                    collectGarbage();
+                }
+            } finally {
+                running.set(false);
+            }
+        });
+    }
+
+    @jakarta.annotation.PreDestroy
+    void stop() {
+        worker.shutdownNow();
+    }
+
+    /** One batch: backfill keys, embed the most useful missing keys; returns how many were embedded. */
+    public int runOnce() {
+        Embedder e = embedder.getIfAvailable();
+        if (e == null || (role != null && role.reader())) {
+            return 0;
+        }
+        try {
+            store.backfillKeys(1000);
+            List<EmbeddingStore.Pending> todo = store.missing(e.model(), batch);
+            if (todo.isEmpty()) {
+                recovered();
+                return 0;
+            }
+            Embedder.Batch out = e.embed(todo.stream().map(EmbeddingStore.Pending::text).toList());
+            store.save(out.model(), out.dims(), todo.stream().map(EmbeddingStore.Pending::embedKey).toList(),
+                    out.vectors());
+            recovered();
+            return todo.size();
+        } catch (RuntimeException ex) {
+            if (!failing) {
+                failing = true;
+                LOG.warn("background embedding stopped (retrying, silenced until it recovers): {}", ex.toString());
+            } else {
+                LOG.debug("background embedding still failing: {}", ex.toString());
+            }
+            return 0;
+        }
+    }
+
+    /** Drops other models' rows and rows no live symbol uses; returns rows deleted. */
+    public int collectGarbage() {
+        Embedder e = embedder.getIfAvailable();
+        if (e == null || (role != null && role.reader())) {
+            return 0;
+        }
+        lastGc = System.currentTimeMillis();
+        try {
+            return store.collectGarbage(e.model());
+        } catch (RuntimeException ex) {
+            LOG.debug("embedding garbage collection failed: {}", ex.toString());
+            return 0;
+        }
+    }
+
+    private void recovered() {
+        if (failing) {
+            failing = false;
+            LOG.info("background embedding recovered");
+        }
+    }
+}
