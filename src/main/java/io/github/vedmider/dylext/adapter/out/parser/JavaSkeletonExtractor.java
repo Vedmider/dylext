@@ -66,10 +66,10 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         List<String> imports = cu.getImports().stream().map(i -> i.getNameAsString()).toList();
 
         java.util.Map<String, String> singleImports = new java.util.HashMap<>();
-        boolean onDemand = false;
+        List<String> onDemandPkgs = new ArrayList<>();
         for (var imp : cu.getImports()) {
             if (imp.isAsterisk() && !imp.isStatic()) {
-                onDemand = true;
+                onDemandPkgs.add(imp.getNameAsString());
             } else if (!imp.isAsterisk() && !imp.isStatic()) {
                 String q = imp.getNameAsString();
                 int dot = q.lastIndexOf('.');
@@ -79,7 +79,8 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         List<String> typeLines = new ArrayList<>();
         for (TypeDeclaration<?> type : cu.getTypes()) {
             typeLines.add(typeHeader(type));
-            collectType(repo, filePath, pkg, type, out, new TypeScope(pkg, singleImports, onDemand));
+            collectType(repo, filePath, pkg, type, out,
+                    new TypeScope(pkg, singleImports, String.join("|", onDemandPkgs)));
         }
 
         String moduleSkeleton = moduleSkeletonText(pkg, imports, typeLines);
@@ -121,9 +122,9 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
             "Optional", "Iterable", "Stream", "Exception", "RuntimeException", "Throwable", "Class");
 
     /** The import/package context a type reference is qualified with (specs/S2.12). */
-    private record TypeScope(String pkg, java.util.Map<String, String> imports, boolean onDemand,
+    private record TypeScope(String pkg, java.util.Map<String, String> imports, String onDemand,
                              Set<String> declaring) {
-        TypeScope(String pkg, java.util.Map<String, String> imports, boolean onDemand) {
+        TypeScope(String pkg, java.util.Map<String, String> imports, String onDemand) {
             this(pkg, imports, onDemand, Set.of());
         }
 
@@ -141,7 +142,11 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
             if (imports.containsKey(name)) {
                 return imports.get(name);
             }
-            return onDemand ? "*" : (pkg.isEmpty() ? "*" : pkg);
+            if (pkg.isEmpty()) {
+                return "*";
+            }
+            // S5.28: own package first, then the on-demand packages: "own|p1|p2" (resolved in that order)
+            return onDemand.isEmpty() ? pkg : pkg + "|" + onDemand;
         }
     }
 

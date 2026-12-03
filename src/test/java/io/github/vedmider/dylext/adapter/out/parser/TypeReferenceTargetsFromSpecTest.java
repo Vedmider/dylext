@@ -49,11 +49,11 @@ class TypeReferenceTargetsFromSpecTest {
     }
 
     @Test
-    void scopedOrOnDemandImportedTypesUseTheWildcardQualifier() {
-        String src = "package a;\nimport b.*;\nclass K { void m(Outer.Inner i, Far f) {} }\n";
+    void scopedTypesUseTheWildcardAndOnDemandImportsListTheCandidatePackages() {
+        String src = "package a;\nimport b.*;\nimport c.d.*;\nclass K { void m(Outer.Inner i, Far f) {} }\n";
         List<String> t = new JavaSkeletonExtractor().extract("r", "a/K.java", src).stream()
                 .filter(s -> s.symbolPath().startsWith("a.K#m")).findFirst().orElseThrow().callTargets();
-        assertThat(t).contains("^*.Inner", "^*.Far");
+        assertThat(t).contains("^*.Inner", "^a|b|c.d.Far");
     }
 
     @Test

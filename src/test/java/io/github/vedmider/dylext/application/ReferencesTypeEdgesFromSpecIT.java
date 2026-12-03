@@ -177,4 +177,22 @@ class ReferencesTypeEdgesFromSpecIT extends SharedPostgresTestBase {
         assertThat(((io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload) env.payload()).certainty())
                 .as("type refs do not downgrade the confirmed calls (confirmed is omitted on the wire)").isNull();
     }
+
+    /** Authored from specs/S5.28-sidecar-type-references.md (UC-G28.4). */
+    @Test
+    void onDemandImportsBindTheSamePackageFirstThenTheUniqueImportedType(@TempDir Path dir) throws Exception {
+        String repo = "rt10";
+        try (Git git = Git.init().setDirectory(fixture(dir).toFile()).call()) {
+            Files.createDirectories(dir.resolve("c"));
+            Files.writeString(dir.resolve("b/Star.java"), "package b;\nimport a.*;\n"
+                    + "public class Star { void own(Twin t) {} }\n");
+            Files.writeString(dir.resolve("c/Far.java"), "package c;\nimport a.*;\n"
+                    + "public class Far { void imported(Twin t) {} void other(Model m) {} }\n");
+            commit(git, "one");
+            sync.sync(repo, dir.toString());
+        }
+        assertThat(typeEdge(repo, "Star#own", "Twin")).containsEntry("dst_id", repo + ":b/Twin.java:b.Twin");
+        assertThat(typeEdge(repo, "Far#imported", "Twin")).containsEntry("dst_id", repo + ":a/Twin.java:a.Twin");
+        assertThat(typeEdge(repo, "Far#other", "Model")).containsEntry("dst_id", repo + ":a/Model.java:a.Model");
+    }
 }

@@ -31,7 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class PartialReadyColdStartFromSpecIT extends SharedPostgresTestBase {
 
 
-    private static final int FILES = 800;
+    private static final int FILES = 1600;   // the walk must outlast three workflow calls, also on SQLite
 
     @Autowired
     private IndexUseCase index;

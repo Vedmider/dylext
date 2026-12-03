@@ -689,6 +689,30 @@ public class PgDigestStore implements DigestStore {
 
     /** Binds a type reference to the single repo type its qualifier (package or "*") allows; else leaves it. */
     private int resolveTypeReferences(String repo) {
+        return resolveTypeReferencesExact(repo) + resolveOnDemand(repo, true) + resolveOnDemand(repo, false);
+    }
+
+    // S5.28: "own|p1|p2" qualifiers (on-demand imports): the own package first, then a unique type of the listed ones.
+    private int resolveOnDemand(String repo, boolean ownPackage) {
+        String pkgOfT = "regexp_replace(t.symbol_path, '[.][^.]*$', '')";
+        String match = ownPackage ? pkgOfT + " = regexp_replace(e2.dst_recv, '[|].*$', '')"
+                : "('|' || e2.dst_recv || '|') LIKE ('%|' || " + pkgOfT + " || '|%')";
+        return jdbc.update("""
+                UPDATE edges AS e SET dst_id = c.id
+                FROM (SELECT e2.id AS edge_id, min(t.id) AS id
+                      FROM edges e2
+                      JOIN symbols src ON src.id = e2.src_id
+                      JOIN symbols t ON t.repo = e2.repo AND t.name = e2.dst_name AND t.language = src.language
+                           AND t.kind IN ('CLASS','INTERFACE','ENUM','RECORD')""" + " AND " + match + """
+                      WHERE e2.repo = ?""" + scope("e2") + """
+                       AND e2.kind IN ('references_type', 'supertype') AND e2.dst_id IS NULL
+                       AND e2.dst_recv LIKE '%|%'
+                      GROUP BY e2.id HAVING count(*) = 1) c
+                WHERE e.id = c.edge_id
+                """, scoped(repo));
+    }
+
+    private int resolveTypeReferencesExact(String repo) {
         return jdbc.update("""
                 UPDATE edges AS e SET dst_id = c.id
                 FROM (SELECT e2.id AS edge_id, min(t.id) AS id
