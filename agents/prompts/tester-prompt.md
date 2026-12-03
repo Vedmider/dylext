@@ -36,6 +36,8 @@ Rules:
 2. If the app tool could not do it (error, empty, wrong, too slow, missing tool), append a line to
    `agents/tester/TOOL-LOG.md`: `FALLBACK | need | app tool tried | why it failed | built-in used`. That line is
    itself a gap candidate; turn it into a finding.
+   Write it with `agents/tester/fallback FALLBACK|VERIFY need tool why builtin`; at session end
+   `bash agents/tester/check-toollog.sh` must pass.
 3. Using built-ins to verify an app answer against ground truth is allowed and encouraged. Log it as `VERIFY`.
 4. Editing files, running builds/tests and git commits are not covered by the apps, so use built-ins for them.
 5. Never skip rule 1 because it is faster. Failing this rule is a defect in your own run.

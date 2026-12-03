@@ -4,8 +4,8 @@
 
 
 FALLBACK | read pom.xml for DOCKER_API_VERSION/failsafe config | outline/search_symbols | pom.xml is XML (unindexed; Dylext parses Java only) | bash `grep -n` on explicit path
-FALLBACK | view full editable source of files I was about to change (UnifiedAnswerService, ImpactService, DigestStore, Symbol, SymbolKind, ImpactUseCase, LedgerService + tests) | search_symbols/outline used first for location+signatures; get_digest/expand give a single symbol span, not whole-file edit context | read_file (rule 4: editing is a built-in)
-VERIFY | search_symbols says real pkg is io.github.vedmider.dylext | bash grep on AGENTS.md | match — docs' com.example.dylext path is stale (F-008)
+FALLBACK | view full editable source of files I was about to change (UnifiedAnswerService, ImpactService, DigestStore, Symbol, SymbolKind, ImpactUseCase, LedgerService + tests) | search_symbols/outline used first for location+signatures; get_digest/expand give a single symbol span, not whole-file edit context | read_file (rule 4: editing is a built-in) | (field not recorded)
+VERIFY | search_symbols says real pkg is io.github.vedmider.dylext | bash grep on AGENTS.md | match — docs' com.example.dylext path is stale (F-008) | (field not recorded)
 
 
 FALLBACK | inspect McpHttpController + find filter/security beans | should have used dx get_digest/search_symbols first | used cat + bash grep before switching | re-did via dx search_symbols/get_digest (app-first); Sestacon retrieve on "mcp auth" returned [] (no doc)
@@ -15,7 +15,7 @@ FALLBACK | find call sites of recordCost / edge schema / controller bodies for I
 VERIFY | sestacon ingest schema/allowlist/parser for an architecture analysis | should have used dylext get_digest/expand/search_symbols first (sestacon IS indexed) | I reached for bash grep/read on sestacon source instead | corrected after "use dylext" steering: re-sourced via dx get_digest(DocumentChunk, DocumentParser), expand(IngestProperties#allowedContentTypes), search_symbols(TikaDocumentParser) — all confirmed the same facts.
 
 
-VERIFY | existence of named gap-doc components | dx verify_claims(dylext) + verify_claims(sestacon) + search_symbols | confirmed VERIFIED/UNVERIFIED per symbol; ground truth OK
+VERIFY | existence of named gap-doc components | dx verify_claims(dylext) + verify_claims(sestacon) + search_symbols | confirmed VERIFIED/UNVERIFIED per symbol; ground truth OK | (field not recorded)
 FALLBACK | locate harness files ab-harness.py / sestacon_probe.py by NAME | search_symbols (symbol index, not filenames) | app indexes symbols not arbitrary filenames | scoped ls/find under the two repos
 VERIFY | eval package contains CI/bootstrap/percentile/slice/calibration logic | dx outline of AbComparison/EvalHarness/JudgeEvalHarness | confirmed API surface only exposes deltas/means | scoped grep over sestacon/.../application/eval + scripts/ab-harness.py (0 stats hits)
 
@@ -29,7 +29,7 @@ FALLBACK | locate gateway implementation | repo_overview/list_repos | gateway is
 
 
 FALLBACK | enumerate all HTTP endpoints (annotation-bearing files) + all application services in sestacon/dylext for the API decomposition | dx search_symbols "Controller" (app-first) returned 3 of 5 web classes — missed RetrieveController + GlobalExceptionHandler (no @RestController/@PostMapping-aware or by-annotation search; search is name-token lexical) | bash `grep -rln` scoped to each repo's src/main/java for RequestMapping/PostMapping/RestController and class/Service names | candidate tooling gap: no "find symbols by annotation/decorator" capability (AT candidate)
-VERIFY | sestacon controller/service bodies + dylext dispatch/index/freshness/verify flows for the decomposition | dx outline + expand used as primary source for every stage | cross-checked a few file lists with scoped bash grep; matched
+VERIFY | sestacon controller/service bodies + dylext dispatch/index/freshness/verify flows for the decomposition | dx outline + expand used as primary source for every stage | cross-checked a few file lists with scoped bash grep; matched | (field not recorded)
 
 
 FALLBACK | read repo review-rule markdown (REVIEW.md/AGENTS.md/CLAUDE.md/.github instructions) | sestacon_retrieve (prose), search_symbols (code) | Dylext indexes code symbols only; Sestacon KB returned [] for the rules; no app tool serves arbitrary markdown rule-doc contents | bash grep/read scoped to /local/IdeaProjects/dylext

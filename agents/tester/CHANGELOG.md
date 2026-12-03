@@ -55,3 +55,4 @@
 - Test cadence rule added to tester-prompt (user approved): targeted tests while iterating, full verify/e2e/bench once per committed feature, no sleep-waiting.
 
 - 2026-12-03: dylext.sh passes `-Ddylext.embedder.url` (default Sestacon :18080, override `EMBEDDER_URL`) so the tester runs S5.11b background embedding.
+- 2026-12-03: prompt rule 2 names `agents/tester/fallback` and the session-end `check-toollog.sh` (S5.33, UC-G33.1). Takes effect next session.
