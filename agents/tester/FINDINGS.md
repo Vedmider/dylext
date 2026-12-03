@@ -675,3 +675,15 @@ running after N ms; serving the previous index". An agent would wrongly re-index
 Root cause: `ContextService.outline` ignored `FreshnessGate.isStale` (S1.20) when the file had no symbols.
 Fix: when the repo is stale the error says "index behind HEAD (sync still running or failed); retry in a few seconds".
 Test `OutlineWhileSyncRunningTest` (red first).
+
+
+## F-065 Sync after a ~25-file commit took >10 min on dylext: a full edge resolve per changed file   [status: FIXED] [sev: H] [app: dylext]
+Scenario: after committing G29.6 (25 files) every read for ~10 min served the old index (`staleness_unverified`,
+`prepare_implementation_context` status `failed`, 30-40 s per call). jstack: `SyncService.applyFromDisk` ->
+`IndexService.indexFile` -> `PgDigestStore.resolvePendingEdges` -> `supertypeNames`.
+Root cause: (1) `indexFile` ran `resolvePendingEdges(repo)` per file, and each resolve re-tries all ~3,000 pending call
+edges of the repo; (2) the supertype lookup filtered `symbols` by `symbol_path` without `repo` and without an index -> a
+parallel seq scan of every repo's symbols (47-72 ms) per type.
+Fix: `IndexUseCase.indexFiles` (batched reopen + ONE resolve); SyncService applies committed + overlay paths in one batch;
+supertype query adds `s.repo = ?`; index `symbols(repo, symbol_path)` (V32 / SQLite V7).
+Test `SyncResolvesOncePerSyncFromSpecIT` (red first: 6 resolves for 6 files).

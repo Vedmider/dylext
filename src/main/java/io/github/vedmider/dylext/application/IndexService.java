@@ -22,10 +22,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -182,15 +185,24 @@ public class IndexService implements IndexUseCase {
 
     @Override
     public int indexFile(String repo, String root, String relativePath) {
+        return indexFiles(repo, root, List.of(relativePath));
+    }
+
+    @Override
+    public int indexFiles(String repo, String root, Collection<String> relativePaths) {
         store.saveRepoRoot(repo, root);
-        LanguageRouter.Routing routing = router.route(relativePath);
-        if (routing.route() != LanguageRouter.Route.PARSE) {
-            return 0;
+        Set<String> reopened = new HashSet<>();
+        int symbols = 0;
+        for (String rel : relativePaths) {
+            LanguageRouter.Routing routing = router.route(rel);
+            if (routing.route() == LanguageRouter.Route.PARSE) {
+                symbols += Math.max(indexFileAbsolute(repo, Path.of(root).resolve(rel), rel, routing.extractor(),
+                        false, reopened).symbols, 0);
+            }
         }
-        FileOutcome outcome = indexFileAbsolute(repo, Path.of(root).resolve(relativePath), relativePath,
-                routing.extractor(), false, null);
-        store.resolvePendingEdges(repo);
-        return Math.max(outcome.symbols, 0);
+        store.reopenEdgesTo(repo, reopened);
+        store.resolvePendingEdges(repo);   // once per batch: a resolve re-tries every pending edge of the repo (F-065)
+        return symbols;
     }
 
     /** Files to consider, relative to {@code base}: git's view when in a work tree, else every file. */

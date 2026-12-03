@@ -1,6 +1,7 @@
 package io.github.vedmider.dylext.domain.port.in;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.Collection;
 
 /** Inbound port: index a repository's source into static context (symbols + skeletons). */
 public interface IndexUseCase {
@@ -9,6 +10,9 @@ public interface IndexUseCase {
 
     /** Index/refresh a single file (used by sync). @return symbols written (0 if skipped/unchanged). */
     int indexFile(String repo, String root, String relativePath);
+
+    /** Index/refresh several files with one edge resolve at the end (sync). @return symbols written. */
+    int indexFiles(String repo, String root, Collection<String> relativePaths);
 
     /**
      * @param filesFailed        files that could not be read (binary/unreadable) or crashed their parser

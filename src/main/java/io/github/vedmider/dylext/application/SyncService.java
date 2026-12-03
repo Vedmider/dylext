@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -94,18 +96,13 @@ public class SyncService implements SyncUseCase {
         Set<String> touched = new LinkedHashSet<>();
         List<String> dirtyNow;
         try {
-            touched.addAll(applyCommitted(repo, root, cursor.get()));
+            touched.addAll(committedChanges(root, cursor.get()));
             dirtyNow = tree.changes().stream().map(VcsClient.WorkingChange::path).filter(router::supports).toList();
             Set<String> reverted = new LinkedHashSet<>(store.dirtyPaths(repo));
             reverted.removeAll(dirtyNow);
-            for (String rel : dirtyNow) {
-                applyFromDisk(repo, root, rel);
-            }
-            for (String rel : reverted) {
-                applyFromDisk(repo, root, rel);
-            }
             touched.addAll(dirtyNow);
             touched.addAll(reverted);
+            applyFromDisk(repo, root, touched);
         } catch (RuntimeException e) {
             snapshots.failed(snapshot);
             throw e;
@@ -120,19 +117,27 @@ public class SyncService implements SyncUseCase {
         return new SyncResult(repo, cursor.get(), head, touched.size(), false, branch);
     }
 
+    private List<String> committedChanges(String root, String cursor) {
+        return vcs.changedFilesSince(root, cursor).stream().filter(router::supports).toList();
+    }
+
     private List<String> applyCommitted(String repo, String root, String cursor) {
-        List<String> changed = vcs.changedFilesSince(root, cursor).stream().filter(router::supports).toList();
-        for (String rel : changed) {
-            applyFromDisk(repo, root, rel);
-        }
+        List<String> changed = committedChanges(root, cursor);
+        applyFromDisk(repo, root, changed);
         return changed;
     }
 
-    private void applyFromDisk(String repo, String root, String rel) {
-        if (Files.exists(Path.of(root).resolve(rel))) {
-            index.indexFile(repo, root, rel);
-        } else {
-            store.deleteFile(repo, rel);
+    private void applyFromDisk(String repo, String root, Collection<String> rels) {
+        List<String> present = new ArrayList<>();
+        for (String rel : rels) {
+            if (Files.exists(Path.of(root).resolve(rel))) {
+                present.add(rel);
+            } else {
+                store.deleteFile(repo, rel);
+            }
+        }
+        if (!present.isEmpty()) {
+            index.indexFiles(repo, root, present);
         }
     }
 

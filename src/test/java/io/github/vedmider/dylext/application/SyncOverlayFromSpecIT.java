@@ -77,8 +77,7 @@ class SyncOverlayFromSpecIT extends SharedPostgresTestBase {
             Files.writeString(dir.resolve("A.java"), "public class A { void a() {} void dirtyOne() {} }\n");
             sync.sync(repo, dir.toString());
             assertThat(has(repo, "dirtyOne")).isTrue();
-            verify(index).indexFile(eq(repo), anyString(), eq("A.java"));
-            verify(index, never()).indexFile(eq(repo), anyString(), eq("B.java"));
+            verify(index).indexFiles(eq(repo), anyString(), eq(List.of("A.java")));
             verify(index, never()).index(eq(repo), anyString());
 
             git.checkout().addPath("A.java").call();

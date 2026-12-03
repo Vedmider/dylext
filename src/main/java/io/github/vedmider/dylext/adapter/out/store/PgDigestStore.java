@@ -812,7 +812,7 @@ public class PgDigestStore implements DigestStore {
             while (!todo.isEmpty() && out.size() < 32) {
                 for (String path : typeSymbolPaths(repo, todo.pop())) {
                     for (String sup : jdbc.queryForList("SELECT e.dst_name FROM edges e JOIN symbols s ON s.id = e.src_id "
-                            + "WHERE e.repo = ? AND e.kind = 'supertype' AND s.symbol_path = ?", String.class, repo, path)) {
+                            + "WHERE e.repo = ? AND e.kind = 'supertype' AND s.repo = ? AND s.symbol_path = ?", String.class, repo, repo, path)) {
                         if (out.add(sup)) {
                             todo.add(sup);
                         }
