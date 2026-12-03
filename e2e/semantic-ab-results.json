@@ -1,0 +1,35 @@
+{
+ "corpus": 1469,
+ "queries": 24,
+ "k": 10,
+ "a": {
+  "model": "local:all-MiniLM-L6-v2/384",
+  "mrr": 0.558,
+  "recall@k": 0.792,
+  "textsPerSecond": 36.3
+ },
+ "b": {
+  "model": "jina-embeddings-v2-base-code-q8/768",
+  "mrr": 0.645,
+  "recall@k": 0.75,
+  "textsPerSecond": 12.1
+ },
+ "mrrDelta(b-a)": {
+  "mean": 0.087,
+  "ci95": [
+   0.011,
+   0.181
+  ],
+  "wins": 6,
+  "losses": 3
+ },
+ "recall@kDelta(b-a)": {
+  "mean": -0.042,
+  "ci95": [
+   -0.167,
+   0.083
+  ],
+  "wins": 1,
+  "losses": 2
+ }
+}

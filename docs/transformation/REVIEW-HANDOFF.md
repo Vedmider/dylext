@@ -758,3 +758,4 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G20/S5.20: `e2e/bench_live.py` (real kiro-cli sessions, stream-json metrics, daily guard, credit cap) +
   `agents/tester/bench-live-daily.sh` (cron not installed). Smoke: ~0.75-0.9 credits per session. G11 phase e blocked:
   the Artifactory mirror exposes no Hugging Face repository; the jina model needs a source the user approves.
+- G11 phase e: jina-v2-base-code (q8) vs MiniLM on 24 NL code questions: MRR +0.087 (CI > 0), recall@10 -0.042 (CI spans 0), 3x slower -> MiniLM stays default; `e2e/semantic_ab.py`.
