@@ -755,3 +755,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   evidence ranking): bench sufficiency class 0.95 / interface 0.90 (gate PASS; baselines in e2e/bench-results-*.json
   refreshed). Decisions: 1A (jina code model A/B), 2A (real Kiro sessions, at most daily), 5A.
 - G27/S5.27: mid-index workflow answers bind pending edges for the target names first (partial answers have callers).
+- G20/S5.20: `e2e/bench_live.py` (real kiro-cli sessions, stream-json metrics, daily guard, credit cap) +
+  `agents/tester/bench-live-daily.sh` (cron not installed). Smoke: ~0.75-0.9 credits per session. G11 phase e blocked:
+  the Artifactory mirror exposes no Hugging Face repository; the jina model needs a source the user approves.

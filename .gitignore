@@ -11,3 +11,4 @@ __pycache__/
 *.bak
 parsers/*/node_modules/
 agents/tester/*.bak
+e2e/bench-live/
