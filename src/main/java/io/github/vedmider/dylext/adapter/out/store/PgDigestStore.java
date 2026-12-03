@@ -866,13 +866,13 @@ public class PgDigestStore implements DigestStore {
             return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(List.of());
         }
         return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query("""
-                SELECT e.dst_id, e.src_id, s.file_path, e.ambiguous, e.impact_certainty
+                SELECT e.dst_id, e.src_id, s.file_path, e.ambiguous, e.impact_certainty, e.kind
                 FROM edges e LEFT JOIN symbols s ON s.id = e.src_id
                 WHERE e.dst_id = ANY (?)
                 ORDER BY e.dst_id, e.src_id
                 """, (rs, i) -> new Object[]{rs.getString(1), rs.getString(2),
                 io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(3)), rs.getBoolean(4),
-                rs.getString(5)}, (Object) symbolIds.toArray(String[]::new)));
+                rs.getString(5), rs.getString(6)}, (Object) symbolIds.toArray(String[]::new)));
     }
 
     @Override

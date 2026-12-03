@@ -153,4 +153,28 @@ class ReferencesTypeEdgesFromSpecIT extends SharedPostgresTestBase {
         assertThat(global).anyMatch(s -> s.contains(">REFERENCES_TYPE>"));
         assertThat(snap).isEqualTo(global);
     }
+
+    /** Authored from specs/S5.28-sidecar-type-references.md (UC-G28.2, UC-G28.5). */
+    @Test
+    void typeOnlyUsersAreTypeRefRowsAndDoNotDowngradeConfirmedCallers(@TempDir Path dir) throws Exception {
+        String repo = "rt9";
+        try (Git git = Git.init().setDirectory(fixture(dir).toFile()).call()) {
+            Files.writeString(dir.resolve("a/Caller.java"), "package a;\npublic class Caller {\n"
+                    + "  String use() { return new Model().name(); } }\n");
+            commit(git, "one");
+            sync.sync(repo, dir.toString());
+        }
+        var env = analyze.analyze(repo + ":a/Model.java:a.Model", 100, 0,
+                io.github.vedmider.dylext.domain.analysis.Verbosity.FULL);
+        var rows = ((io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload) env.payload()).evidence();
+        String text = String.valueOf(rows);
+
+        assertThat(text).contains("category=TYPE_REF");
+        assertThat(rows.stream().map(String::valueOf).filter(r -> r.contains("Svc#take")).findFirst().orElse(""))
+                .as("a parameter-only user is a type_ref row").contains("category=TYPE_REF");
+        assertThat(rows.stream().map(String::valueOf).filter(r -> r.contains("Caller#use")).findFirst().orElse(""))
+                .as("a calling user stays a caller").contains("category=CALLER");
+        assertThat(((io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload) env.payload()).certainty())
+                .as("type refs do not downgrade the confirmed calls (confirmed is omitted on the wire)").isNull();
+    }
 }

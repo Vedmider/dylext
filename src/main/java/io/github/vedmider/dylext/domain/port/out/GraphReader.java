@@ -41,7 +41,34 @@ public interface GraphReader {
                     java.util.Map<String, java.util.List<String>> tests,
                     java.util.Set<String> ambiguous,
                     java.util.Map<String, java.util.List<String>> certainties,
-                    java.util.Map<String, java.util.List<String>> ambiguousCallers) {
+                    java.util.Map<String, java.util.List<String>> ambiguousCallers,
+                    java.util.Map<String, java.util.List<String>> typeOnlyCallers,
+                    java.util.Set<String> typeCertaintyOnly) {
+
+        public Incoming(java.util.Map<String, java.util.List<String>> callers,
+                        java.util.Map<String, java.util.List<String>> tests, java.util.Set<String> ambiguous,
+                        java.util.Map<String, java.util.List<String>> certainties,
+                        java.util.Map<String, java.util.List<String>> ambiguousCallers,
+                        java.util.Map<String, java.util.List<String>> typeOnlyCallers) {
+            this(callers, tests, ambiguous, certainties, ambiguousCallers, typeOnlyCallers, java.util.Set.of());
+        }
+
+        /** S5.28: true when the certainties of {@code id} come from type references only. */
+        public boolean certaintyFromTypeRefsOnly(String id) {
+            return typeCertaintyOnly.contains(id);
+        }
+
+        public Incoming(java.util.Map<String, java.util.List<String>> callers,
+                        java.util.Map<String, java.util.List<String>> tests, java.util.Set<String> ambiguous,
+                        java.util.Map<String, java.util.List<String>> certainties,
+                        java.util.Map<String, java.util.List<String>> ambiguousCallers) {
+            this(callers, tests, ambiguous, certainties, ambiguousCallers, java.util.Map.of());
+        }
+
+        /** S5.28: callers whose only edges to {@code id} are type references (a type_ref row, potential). */
+        public java.util.List<String> typeOnlyCallersOf(String id) {
+            return typeOnlyCallers.getOrDefault(id, java.util.List.of());
+        }
 
         public Incoming(java.util.Map<String, java.util.List<String>> callers,
                         java.util.Map<String, java.util.List<String>> tests, java.util.Set<String> ambiguous,
@@ -86,15 +113,33 @@ public interface GraphReader {
             return new Incoming(c, t, a, k);
         }
 
-        /** Builds from rows (dst, src, srcIsTest, ambiguous, certainty) already ordered by (dst, src). */
+        /**
+         * Builds from rows (dst, src, srcIsTest, ambiguous, certainty[, edgeKind]) already ordered by (dst, src).
+         * S5.28: type-reference certainties count only when a target has no other incoming edge.
+         */
         public static Incoming fromRows(java.util.List<Object[]> rows) {
             java.util.Map<String, java.util.LinkedHashSet<String>> c = new java.util.HashMap<>();
             java.util.Map<String, java.util.LinkedHashSet<String>> t = new java.util.HashMap<>();
             java.util.Map<String, java.util.LinkedHashSet<String>> k = new java.util.HashMap<>();
+            java.util.Map<String, java.util.LinkedHashSet<String>> typeK = new java.util.HashMap<>();
             java.util.Set<String> a = new java.util.HashSet<>();
             java.util.Map<String, java.util.LinkedHashSet<String>> amb = new java.util.HashMap<>();
+            java.util.Map<String, java.util.LinkedHashMap<String, Boolean>> onlyType = new java.util.HashMap<>();
             for (Object[] r : rows) {
                 String dst = (String) r[0];
+                boolean typeRef = r.length > 5 && "references_type".equals(r[5]);
+                onlyType.computeIfAbsent(dst, x -> new java.util.LinkedHashMap<>())
+                        .merge((String) r[1], typeRef, Boolean::logicalAnd);
+                if (typeRef) {
+                    c.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[1]);
+                    if (Boolean.TRUE.equals(r[2])) {
+                        t.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[1]);
+                    }
+                    if (r[4] != null) {
+                        typeK.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[4]);
+                    }
+                    continue;
+                }
                 c.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[1]);
                 if (Boolean.TRUE.equals(r[2])) {
                     t.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[1]);
@@ -107,7 +152,20 @@ public interface GraphReader {
                     k.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add((String) r[4]);
                 }
             }
-            return new Incoming(lists(c), lists(t), a, lists(k), lists(amb));
+            java.util.Set<String> fromTypes = new java.util.HashSet<>();
+            typeK.forEach((dst, v) -> {
+                if (!k.containsKey(dst)) {
+                    k.put(dst, v);
+                    fromTypes.add(dst);
+                }
+            });
+            java.util.Map<String, java.util.LinkedHashSet<String>> typeOnly = new java.util.HashMap<>();
+            onlyType.forEach((dst, srcs) -> srcs.forEach((src, only) -> {
+                if (only) {
+                    typeOnly.computeIfAbsent(dst, x -> new java.util.LinkedHashSet<>()).add(src);
+                }
+            }));
+            return new Incoming(lists(c), lists(t), a, lists(k), lists(amb), lists(typeOnly), fromTypes);
         }
 
         private static java.util.Map<String, java.util.List<String>> lists(

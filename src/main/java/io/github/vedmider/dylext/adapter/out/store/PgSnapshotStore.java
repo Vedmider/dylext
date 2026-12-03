@@ -464,12 +464,12 @@ public class PgSnapshotStore implements SnapshotStore {
             return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(List.of());
         }
         return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query(
-                "SELECT x.dst_id, x.src_id, f.file_path, x.ambiguous, x.impact_certainty "
+                "SELECT x.dst_id, x.src_id, f.file_path, x.ambiguous, x.impact_certainty, x.kind "
                         + "FROM snapshot_edge_files f JOIN edge_sets x ON x.set_hash = f.set_hash "
                         + "WHERE f.snapshot_id = ? AND x.dst_id = ANY (?) ORDER BY x.dst_id, x.src_id",
                 (rs, i) -> new Object[]{rs.getString(1), rs.getString(2),
                         io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(3)), rs.getBoolean(4),
-                        rs.getString(5)}, snapshotId, symbolIds.toArray(String[]::new)));
+                        rs.getString(5), rs.getString(6)}, snapshotId, symbolIds.toArray(String[]::new)));
     }
 
     @Override

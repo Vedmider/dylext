@@ -18,6 +18,12 @@ public interface ImpactUseCase {
         return false;
     }
 
+    /** S5.28: callers whose only edges to the symbol (for a type: to it and its members) are type references. */
+    default List<String> typeOnlyCallers(String symbolId,
+                                         io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        return List.of();
+    }
+
     /** S5.14: callers with an ambiguous edge to the symbol (for a type: to its members). */
     default List<String> ambiguousCallers(String symbolId,
                                           io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {

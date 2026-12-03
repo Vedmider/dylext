@@ -759,3 +759,4 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   `agents/tester/bench-live-daily.sh` (cron not installed). Smoke: ~0.75-0.9 credits per session. G11 phase e blocked:
   the Artifactory mirror exposes no Hugging Face repository; the jina model needs a source the user approves.
 - G11 phase e: jina-v2-base-code (q8) vs MiniLM on 24 NL code questions: MRR +0.087 (CI > 0), recall@10 -0.042 (CI spans 0), 3x slower -> MiniLM stays default; `e2e/semantic_ab.py`.
+- G28/S5.28 parts 1-2: Go/Python/TS sidecars emit `^*.Name` type refs (IndexGeneration 14); `type_ref` evidence category; type refs no longer downgrade confirmed callers. Bench 0.95/0.90, golden 1.00, e2e 123 + O18. Part 3 (IMPORTS/TESTS/OVERRIDES/endpoint edges, on-demand imports) open.

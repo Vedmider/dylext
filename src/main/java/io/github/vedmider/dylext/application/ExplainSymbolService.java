@@ -188,7 +188,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         java.util.Set<String> fanOutIds = java.util.Set.copyOf(fanOut);
         java.util.Map<String, Object> detail = im.ambiguousOverload()
                 ? ImpactProjection.ambiguityDetail(fanOut) : java.util.Map.of();
-        List<String> callers = proj.callers();
+        java.util.Set<String> typeOnly = java.util.Set.copyOf(impact.typeOnlyCallers(symbolId, graph));
+        List<String> callers = proj.callers().stream().filter(c -> !typeOnly.contains(c)).toList();
+        List<String> typeRefs = proj.callers().stream().filter(typeOnly::contains).toList();   // S5.28
         List<String> tests = proj.tests();
         List<String> via = proj.viaInterface();
         List<String> callees = digests.calleesOf(symbolId);
@@ -196,6 +198,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget, timeout,
                 List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds, initial),
                         batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial),
+                        batch("type_refs", typeRefs, EvidenceCategory.TYPE_REF, epoch.commit(), im, typeOnly, initial),
                         batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, null, initial),
                         batch("callees", callees, EvidenceCategory.CALLEE, epoch.commit(), null, null, initial))));
         @SuppressWarnings("unchecked")
@@ -203,7 +206,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
 
         List<Evidence> evidence = new ArrayList<>();
         int n = 1;
-        for (String step : List.of("callers", "tests", "via_interface", "callees")) {
+        for (String step : List.of("callers", "tests", "type_refs", "via_interface", "callees")) {
             @SuppressWarnings("unchecked")
             List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());   // ranked in batch()
             int idx = 0;
@@ -255,7 +258,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
         List<OmittedEntry> out = new ArrayList<>();
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
-                EvidenceCategory.VIA_INTERFACE, EvidenceCategory.CALLEE)) {
+                EvidenceCategory.TYPE_REF, EvidenceCategory.VIA_INTERFACE, EvidenceCategory.CALLEE)) {
             List<String> ids = all.stream().filter(e -> e.category() == cat).map(Evidence::evidenceId)
                     .filter(id -> !shownIds.contains(id)).toList();
             if (!ids.isEmpty()) {

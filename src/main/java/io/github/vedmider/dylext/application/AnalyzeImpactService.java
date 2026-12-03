@@ -170,7 +170,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         Impact im = impactVia(graph, symbolId, 0);
         boolean pendingReopen = impact.pendingReopen(symbolId);
         ImpactProjection proj = ImpactProjection.of(im, pendingReopen, building);
-        List<String> callers = proj.callers();
+        java.util.Set<String> typeOnly = java.util.Set.copyOf(impact.typeOnlyCallers(symbolId, graph));
+        List<String> callers = proj.callers().stream().filter(c -> !typeOnly.contains(c)).toList();
+        List<String> typeRefs = proj.callers().stream().filter(typeOnly::contains).toList();   // S5.28
         List<String> tests = proj.tests();
         List<String> via = proj.viaInterface();
         List<String> fanOut = im.ambiguousOverload() ? impact.ambiguousCallers(symbolId, graph) : List.of();
@@ -178,6 +180,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
                 timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds, initial),
                         batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial),
+                        batch("type_refs", typeRefs, EvidenceCategory.TYPE_REF, epoch.commit(), im, typeOnly, initial),
                         batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, null, initial))));
 
         @SuppressWarnings("unchecked")
@@ -186,9 +189,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         List<OmittedEntry> unpersisted = new ArrayList<>();
         int n = 1;
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
-                EvidenceCategory.VIA_INTERFACE)) {
+                EvidenceCategory.TYPE_REF, EvidenceCategory.VIA_INTERFACE)) {
             String step = cat == EvidenceCategory.CALLER ? "callers" : cat == EvidenceCategory.TEST_REF ? "tests"
-                    : "via_interface";
+                    : cat == EvidenceCategory.TYPE_REF ? "type_refs" : "via_interface";
             @SuppressWarnings("unchecked")
             List<Evidence> drafts = (List<Evidence>) byStep.getOrDefault(step, List.of());   // ranked in batch()
             int idx = 0;
@@ -196,7 +199,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                 evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
             }
             int total = cat == EvidenceCategory.CALLER ? callers.size()
-                    : cat == EvidenceCategory.TEST_REF ? tests.size() : via.size();
+                    : cat == EvidenceCategory.TEST_REF ? tests.size()
+                    : cat == EvidenceCategory.TYPE_REF ? typeRefs.size() : via.size();
             if (byStep.containsKey(step) && total > PERSIST_CAP) {
                 unpersisted.add(new OmittedEntry(cat.wire() + "_unpersisted", total - PERSIST_CAP, List.of()));
             }
@@ -257,7 +261,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
         List<OmittedEntry> out = new ArrayList<>();
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
-                EvidenceCategory.VIA_INTERFACE)) {
+                EvidenceCategory.TYPE_REF, EvidenceCategory.VIA_INTERFACE)) {
             List<String> ids = all.stream().filter(e -> e.category() == cat)
                     .map(Evidence::evidenceId).filter(id -> !shownIds.contains(id)).toList();
             if (!ids.isEmpty()) {

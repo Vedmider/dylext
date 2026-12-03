@@ -50,6 +50,29 @@ public class ImpactService implements ImpactUseCase {
     }
 
     @Override
+    public List<String> typeOnlyCallers(String symbolId,
+                                        io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
+        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphOrNull == null ? GraphReaders.global(store)
+                : graphOrNull;
+        String[] parts = symbolId.split(":", 3);
+        List<String> ids = new java.util.ArrayList<>(List.of(symbolId));
+        if (parts.length == 3) {
+            graph.symbolIdsInFile(parts[0], parts[1]).stream().filter(id -> id.startsWith(symbolId + "#"))
+                    .forEach(ids::add);
+        }
+        io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming in = graph.incoming(ids);
+        java.util.Set<String> typeOnly = new java.util.LinkedHashSet<>();
+        java.util.Set<String> other = new java.util.HashSet<>();
+        for (String id : ids) {
+            List<String> t = in.typeOnlyCallersOf(id);
+            typeOnly.addAll(t);
+            in.callersOf(id).stream().filter(c -> !t.contains(c)).forEach(other::add);
+        }
+        typeOnly.removeAll(other);   // a member call anywhere makes it a caller
+        return List.copyOf(typeOnly);
+    }
+
+    @Override
     public List<String> ambiguousCallers(String symbolId,
                                          io.github.vedmider.dylext.domain.port.out.GraphReader graphOrNull) {
         io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphOrNull == null ? GraphReaders.global(store)
@@ -109,13 +132,19 @@ public class ImpactService implements ImpactUseCase {
                     .filter(m -> m.startsWith(symbolId + "#")).forEach(ids::add);
         }
         String worst = null;
+        String worstType = null;
         io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming in = graph.incoming(ids);
         for (String id : ids) {
+            boolean typeOnly = in.certaintyFromTypeRefsOnly(id);
             for (String c : in.certaintiesOf(id)) {
-                worst = io.github.vedmider.dylext.domain.analysis.RelationshipProjection.worst(worst, c);
+                if (typeOnly) {
+                    worstType = io.github.vedmider.dylext.domain.analysis.RelationshipProjection.worst(worstType, c);
+                } else {
+                    worst = io.github.vedmider.dylext.domain.analysis.RelationshipProjection.worst(worst, c);
+                }
             }
         }
-        return worst;
+        return worst != null ? worst : worstType;   // S5.28: type refs set the certainty only when nothing calls it
     }
 
     /** Callers and tests (rolled up over members for a type) read through {@code graph}; no side effects. */
