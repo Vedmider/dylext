@@ -155,7 +155,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
 
     private static PrepareContextPayload.Rule view(io.github.vedmider.dylext.domain.model.ReviewRule r) {
         return new PrepareContextPayload.Rule(r.ruleId(), r.source(), r.scopeDir() == null ? "" : r.scopeDir(), r.text(),
-                r.forbid());
+                r.forbid(), r.truncated(), r.linkedText());
     }
 
     private io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic;

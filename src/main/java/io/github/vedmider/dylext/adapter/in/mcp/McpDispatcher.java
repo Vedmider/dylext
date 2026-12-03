@@ -232,6 +232,10 @@ public class McpDispatcher {
                 + "symbols with symbolChange added|removed|signature_changed|body_changed|moved|renamed and "
                 + "before/after ids. mode: working_tree (default, vs HEAD) | commit (vs its first parent; commit "
                 + "defaults to HEAD). Binary/unparsed files are listed with unmapped.", "repo"));
+        tools.add(tool("get_review_rule",
+                "One review rule by id: untruncated text, source file, severity, forbid regex, localOnly (git-ignored "
+                + "local rule file) and the first section of a doc it links. rules[] entries flagged truncated have "
+                + "more text here.", "repo", "ruleId"));
         tools.add(tool("get_change_set",
                 "A ChangeSet built by change_set/review_change within its TTL (default 24 h), by changesetId; "
                 + "pass the id to review_change to review exactly that change without rebuilding it.",
@@ -403,7 +407,10 @@ public class McpDispatcher {
                             args.path("workspacePath").asText(null)), args.path("mode").asText(null),
                     args.path("commit").asText(null), parseFindings(args), stringList(args, "checkedRules"),
                     sarifOf(args), executionMode(args), args.path("limit").asInt(0), null, null,
-                    args.path("changesetId").asText(null)));
+                    args.path("changesetId").asText(null), args.path("includeIgnoredRules").asBoolean(false)));
+            case "get_review_rule" -> reviewChange.rule(req(args, "repo"), req(args, "ruleId")).orElseThrow(() ->
+                    new java.util.NoSuchElementException("no review rule " + args.path("ruleId").asText()
+                            + " in repo " + args.path("repo").asText()));
             case "get_change_set" -> changeSet.find(req(args, "changesetId")).orElseThrow(() ->
                     new java.util.NoSuchElementException("unknown or expired changesetId: " + args.path("changesetId")
                             .asText() + " - call change_set again"));
@@ -606,7 +613,8 @@ public class McpDispatcher {
             java.util.Map.entry("recent_changes", java.util.List.of("path", "limit")),
             java.util.Map.entry("working_changes", java.util.List.of("path")),
             java.util.Map.entry("change_set", java.util.List.of("mode", "commit")),
-            java.util.Map.entry("review_change", concat(FINDINGS_ARGS, java.util.List.of("mode", "commit", "changesetId"))),
+            java.util.Map.entry("review_change", concat(FINDINGS_ARGS, java.util.List.of("mode", "commit", "changesetId",
+                    "includeIgnoredRules"))),
             java.util.Map.entry("review_pull_request", concat(FINDINGS_ARGS, java.util.List.of("headRef"))),
             java.util.Map.entry("code_corpus", java.util.List.of("offset", "limit")),
             java.util.Map.entry("index_events", java.util.List.of("after", "limit")),
@@ -624,6 +632,7 @@ public class McpDispatcher {
             java.util.Map.entry("tokenBudget", "integer"), java.util.Map.entry("offset", "integer"),
             java.util.Map.entry("maxTokens", "integer"), java.util.Map.entry("after", "integer"),
             java.util.Map.entry("contractVersion", "integer"), java.util.Map.entry("full", "boolean"),
+            java.util.Map.entry("includeIgnoredRules", "boolean"),
             java.util.Map.entry("ids", "array"), java.util.Map.entry("evidenceIds", "array"),
             java.util.Map.entry("checkedRules", "array"), java.util.Map.entry("findings", "array"),
             java.util.Map.entry("signals", "array"), java.util.Map.entry("entries", "array"),

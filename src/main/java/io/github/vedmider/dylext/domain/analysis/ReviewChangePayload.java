@@ -26,7 +26,16 @@ public record ReviewChangePayload(String changesetId, String mode, String baseRe
     }
 
     /** A prose rule that applies to the change and needs the agent's evaluation (S4.3). */
-    public record RuleView(String ruleId, String source, String text, List<String> files) {
+    public record RuleView(String ruleId, String source, String text, List<String> files,
+                           @com.fasterxml.jackson.annotation.JsonInclude(
+                                   com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean truncated,
+                           @com.fasterxml.jackson.annotation.JsonInclude(
+                                   com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean localOnly,
+                           @com.fasterxml.jackson.annotation.JsonInclude(
+                                   com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String linkedText) {
+        public RuleView(String ruleId, String source, String text, List<String> files) {
+            this(ruleId, source, text, files, false, false, null);
+        }
         public RuleView {
             files = List.copyOf(files);
         }

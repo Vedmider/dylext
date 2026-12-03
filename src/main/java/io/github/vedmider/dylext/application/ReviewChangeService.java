@@ -149,7 +149,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         Set<String> reported = new LinkedHashSet<>(checkedRules == null ? List.of() : checkedRules);
         submitted.forEach(c -> reported.add(c.ruleId()));
         List<ReviewChangePayload.RuleView> handOff = new ArrayList<>();
-        Map<String, RuleCoverage> repoRules = repoRules(repo, cs, rulesRevision, reported, raw, handOff);
+        Map<String, RuleCoverage> repoRules = repoRules(repo, cs, rulesRevision, reported, raw, handOff,
+                request.includeIgnoredRules());
         List<ReviewChangePayload.PolicyChange> proposed = request.pullRequest()
                 ? proposedPolicy(root, cs, rulesRevision) : List.of();
         raw.addAll(submitted);
@@ -233,15 +234,48 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 limitations, Instant.now().plus(ttl), persisted));
         workflowLedger.record(workflow, repo, used, persisted.stream()
                 .filter(e -> e.category() == EvidenceCategory.CALLER).toList());
+        int content = persisted.stream().mapToInt(Evidence::tokenCost).sum();
+        metricsRecorder.record(new io.github.vedmider.dylext.domain.analysis.AnalysisMetric(result.analysisId(),
+                workflow, used, Math.min(content, used), persisted.size(), omitted.stream()
+                .mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));   // S5.22
         return result;
+    }
+
+    @Override
+    public java.util.Optional<Map<String, Object>> rule(String repo, String ruleId) {
+        String root = digests.repoRoot(repo).orElseThrow(() -> new java.util.NoSuchElementException(
+                "repo not indexed: " + repo + " - call index {repo, root} first"));
+        return rules.discover(root, null, true).stream().filter(r -> r.ruleId().equals(ruleId)).findFirst().map(r -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("ruleId", r.ruleId());
+            m.put("source", r.source());
+            m.put("text", r.fullText());
+            m.put("severity", r.severity());
+            if (r.forbid() != null) {
+                m.put("forbid", r.forbid());
+            }
+            m.put("localOnly", r.localOnly());
+            if (r.linkedText() != null) {
+                m.put("linkedText", r.linkedText());
+            }
+            return m;
+        });
+    }
+
+    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
+        metricsRecorder.use(store);
     }
 
     /** Coverage (counts filled later) per repo rule; checkable hits go to {@code raw}, prose to {@code handOff}. */
     private Map<String, RuleCoverage> repoRules(String repo, ChangeSet cs, String rulesRevision, Set<String> reported,
-                                                List<Finding> raw, List<ReviewChangePayload.RuleView> handOff) {
+                                                List<Finding> raw, List<ReviewChangePayload.RuleView> handOff,
+                                                boolean includeIgnored) {
         String root = digests.repoRoot(repo).orElse(null);
         List<io.github.vedmider.dylext.domain.model.ReviewRule> all = root == null ? List.of()
-                : rules.discover(root, rulesRevision);
+                : rules.discover(root, rulesRevision, includeIgnored);
         List<String> changed = cs.changedFiles().stream()
                 .map(f -> f.newPath() != null ? f.newPath() : f.oldPath()).toList();
         Map<String, List<io.github.vedmider.dylext.domain.model.ReviewRule>> byId = new LinkedHashMap<>();
@@ -274,7 +308,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 }
             } else {
                 handOff.add(new ReviewChangePayload.RuleView(rule.ruleId(), rule.source(), rule.text(),
-                        files.subList(0, Math.min(5, files.size()))));
+                        files.subList(0, Math.min(5, files.size())), rule.truncated(), rule.localOnly(),
+                        rule.linkedText()));
                 if (!reported.contains(rule.ruleId())) {
                     status = RuleCoverage.UNABLE;
                     reason = RuleCoverage.AGENT_REQUIRED;
@@ -345,8 +380,23 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 continue;
             }
             List<String> lines = text.lines().toList();
+            boolean multiLine = rule.forbid().contains("(?s)") || rule.forbid().contains("\\n")
+                    || rule.forbid().contains("\\s");
             for (var h : f.hunks()) {
-                for (int line = h.newStart(); line < h.newStart() + h.newCount() && line <= lines.size(); line++) {
+                int end = Math.min(h.newStart() + h.newCount(), lines.size() + 1);
+                if (multiLine && h.newCount() > 0 && h.newStart() >= 1) {
+                    // S5.22: a pattern that spans lines is matched against the hunk's added lines joined
+                    String hunk = String.join("\n", lines.subList(h.newStart() - 1, end - 1));
+                    java.util.regex.Matcher m = regex.matcher(hunk);
+                    while (out.size() < 50 && m.find()) {
+                        int line = h.newStart() + (int) hunk.substring(0, m.start()).chars().filter(c -> c == '\n').count();
+                        int last = h.newStart() + (int) hunk.substring(0, m.end()).chars().filter(c -> c == '\n').count();
+                        out.add(new Finding(null, rule.ruleId(), rule.severity(), f.newPath(), line, last, "new", null,
+                                rule.ruleId() + ": " + rule.text(), null, null, 0.9));
+                    }
+                    continue;
+                }
+                for (int line = h.newStart(); line < end; line++) {
                     if (out.size() < 50 && regex.matcher(lines.get(line - 1)).find()) {
                         out.add(new Finding(null, rule.ruleId(), rule.severity(), f.newPath(), line, line, "new", null,
                                 rule.ruleId() + ": " + rule.text(), null, null, 0.9));

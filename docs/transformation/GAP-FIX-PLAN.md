@@ -33,7 +33,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G19 | Verification debt: tests never seen red, F-050 live case, reader role not in e2e, bench/latency/mutation not re-run | handoff | 5b "Verification gaps" | 2 | M | OPEN |
 | G20 | [HARNESS DONE in Iteration 63, schedule pending user] Benchmark arms emulated, not real agent sessions | handoff + plan | plan rows S0.2/S0.3 | 3 | M-L | DECIDED 2A; harness done (S5.20) |
 | G21 | [FIXED in Iteration 63] ChangeSet: rename+edit = removed+added; `snapshot_id` always null; ChangeSets not persisted | handoff | 5b T4 review | 2 | M | FIXED (S5.21) |
-| G22 | Review rules: git-ignored rule files, single-line `forbid`, 300-char cut, linked docs not inlined, reviews not in `analysis_metrics` | handoff | 5b T4 review | 2 | M | OPEN (R0 first) |
+| G22 | [FIXED in Iteration 63, G22.6 open] Review rules: git-ignored rule files, single-line `forbid`, 300-char cut, linked docs not inlined, reviews not in `analysis_metrics` | handoff | 5b T4 review | 2 | M | FIXED (S5.22; UC-G22.6 needs decision) |
 | G23 | SARIF: one analyzer, stderr dropped, suppressions/baselineState ignored, cache key/restart | handoff | 5b T4 review | 3 | M | OPEN (R0 first) |
 | G24 | [DROPPED, user Iteration 63: git-agnostic, no remote] No remote PR metadata (GitHub/Gerrit) | handoff | 5b T4 review | 3 | M | DROPPED |
 | G25 | [FIXED in Iteration 63] Knowledge: links per document not per section; promotion keeps old section hashes, no transition history; event gap never reconciled | handoff | 5b knowledge | 2 | M | FIXED (S5.25) |

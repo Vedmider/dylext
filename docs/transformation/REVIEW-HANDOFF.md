@@ -760,3 +760,4 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   the Artifactory mirror exposes no Hugging Face repository; the jina model needs a source the user approves.
 - G11 phase e: jina-v2-base-code (q8) vs MiniLM on 24 NL code questions: MRR +0.087 (CI > 0), recall@10 -0.042 (CI spans 0), 3x slower -> MiniLM stays default; `e2e/semantic_ab.py`.
 - G28/S5.28 parts 1-2: Go/Python/TS sidecars emit `^*.Name` type refs (IndexGeneration 14); `type_ref` evidence category; type refs no longer downgrade confirmed callers. Bench 0.95/0.90, golden 1.00, e2e 123 + O18. Part 3 (IMPORTS/TESTS/OVERRIDES/endpoint edges, on-demand imports) open.
+- G28.4 on-demand imports (IndexGeneration 15). G22/S5.22: ignored local rules on request, multi-line forbid, truncated flag + `get_review_rule`, linked-doc inline, review metrics. G11 e: MiniLM stays default.

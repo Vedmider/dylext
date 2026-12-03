@@ -17,21 +17,33 @@ public interface ReviewChangeUseCase {
 
     AnalysisEnvelope review(Request request);
 
+    /** One review rule's untruncated text and origin (S5.22); empty when the repo has no such rule. */
+    default java.util.Optional<java.util.Map<String, Object>> rule(String repo, String ruleId) {
+        return java.util.Optional.empty();
+    }
+
     /**
      * {@code sarif} = an inline SARIF 2.1.0 log; {@code extended} also runs the configured analyzer (S4.4);
      * a non-null {@code baseRef} makes it a pull-request review of merge-base..headRef (S4.5).
      */
     record Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
-                   String sarif, boolean extended, int limit, String baseRef, String headRef, String changesetId) {
+                   String sarif, boolean extended, int limit, String baseRef, String headRef, String changesetId,
+                   boolean includeIgnoredRules) {
+
+        public Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
+                       String sarif, boolean extended, int limit, String baseRef, String headRef, String changesetId) {
+            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, baseRef, headRef, changesetId,
+                    false);
+        }
 
         public Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
                        String sarif, boolean extended, int limit, String baseRef, String headRef) {
-            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, baseRef, headRef, null);
+            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, baseRef, headRef, null, false);
         }
 
         public Request(String repo, String mode, String commit, List<Finding> findings, List<String> checkedRules,
                        String sarif, boolean extended, int limit) {
-            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, null, null, null);
+            this(repo, mode, commit, findings, checkedRules, sarif, extended, limit, null, null, null, false);
         }
 
         public boolean pullRequest() {

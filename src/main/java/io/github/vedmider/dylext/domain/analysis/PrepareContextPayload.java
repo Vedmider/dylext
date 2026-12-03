@@ -22,7 +22,12 @@ public record PrepareContextPayload(List<SymbolDigest> targets,
 
     /** A review rule whose scope covers a target file (S5.8); {@code forbid} only when the rule has one. */
     public record Rule(String id, String source, String scope, String text,
-                       @JsonInclude(JsonInclude.Include.NON_NULL) String forbid) {
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String forbid,
+                       @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean truncated,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String linkedText) {
+        public Rule(String id, String source, String scope, String text, String forbid) {
+            this(id, source, scope, text, forbid, false, null);
+        }
     }
 
     /** S1.11c: header of the positional full rows; absent for compact rows. */

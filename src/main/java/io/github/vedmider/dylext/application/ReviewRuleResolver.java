@@ -39,20 +39,109 @@ public class ReviewRuleResolver {
 
     /** Every rule defined at {@code revision} (null = working tree), in file then item order. */
     public List<ReviewRule> discover(String root, String revision) {
+        return discover(root, revision, false);
+    }
+
+    /** S5.22: with {@code includeIgnored} (working tree only), git-ignored local rule files count too, as local_only. */
+    public List<ReviewRule> discover(String root, String revision, boolean includeIgnored) {
         List<String> files = vcs.listFiles(root, revision);
         Set<String> present = new HashSet<>(files);
+        List<String> local = includeIgnored && revision == null ? localRuleFiles(root, present) : List.of();
+        present.addAll(local);
         List<ReviewRule> out = new ArrayList<>();
-        for (String path : files.stream().sorted().toList()) {
+        for (String path : java.util.stream.Stream.concat(files.stream(), local.stream()).sorted().toList()) {
             Kind kind = kindOf(path);
             if (kind == null) {
                 continue;
             }
-            String text = vcs.readFile(root, revision, path);
+            boolean isLocal = local.contains(path);
+            String text = isLocal ? readDisk(root, path) : vcs.readFile(root, revision, path);
             if (text != null) {
-                parse(path, kind, text, present, out);
+                List<ReviewRule> parsed = new ArrayList<>();
+                parse(path, kind, text, present, parsed);
+                for (ReviewRule r : parsed) {
+                    out.add(r.with(isLocal, linkedText(root, revision, r, present, local)));
+                }
             }
         }
         return out;
+    }
+
+    /** The untruncated text of one rule, or null when no such rule exists at {@code revision}. */
+    public String fullText(String root, String revision, String ruleId) {
+        return discover(root, revision, true).stream().filter(r -> r.ruleId().equals(ruleId)).findFirst()
+                .map(ReviewRule::fullText).orElse(null);
+    }
+
+    static final int LINKED_BUDGET = 400;
+
+    // The first section (heading + body up to the next heading) of the first linked repo .md, within LINKED_BUDGET.
+    private String linkedText(String root, String revision, ReviewRule r, Set<String> present, List<String> local) {
+        Matcher l = LINK.matcher(r.fullText());
+        String dir = r.source().contains("/") ? r.source().substring(0, r.source().lastIndexOf('/')) : "";
+        while (l.find()) {
+            String target = l.group(1);
+            if (target.contains("://") || target.startsWith("/")) {
+                continue;
+            }
+            String resolved = normalize(dir.isEmpty() ? target : dir + "/" + target);
+            if (resolved == null || !present.contains(resolved)) {
+                continue;
+            }
+            String doc = local.contains(resolved) ? readDisk(root, resolved) : vcs.readFile(root, revision, resolved);
+            if (doc == null) {
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            boolean started = false;
+            for (String line : doc.lines().toList()) {
+                boolean heading = HEADING.matcher(line).matches();
+                if (heading && started) {
+                    break;
+                }
+                started |= heading || !line.isBlank();
+                if (started && !heading) {
+                    sb.append(line.strip()).append(' ');
+                }
+            }
+            String text = sb.toString().strip();
+            return text.length() > LINKED_BUDGET ? text.substring(0, LINKED_BUDGET) : text;
+        }
+        return null;
+    }
+
+    private static final List<String> LOCAL_DIRS = List.of(".dylext/rules", ".github/instructions");
+    private static final List<String> LOCAL_FILES = List.of("REVIEW.md", "AGENTS.md", "CLAUDE.md",
+            ".github/copilot-instructions.md");
+
+    private static List<String> localRuleFiles(String root, Set<String> tracked) {
+        List<String> out = new ArrayList<>();
+        java.nio.file.Path base = java.nio.file.Path.of(root);
+        for (String f : LOCAL_FILES) {
+            if (!tracked.contains(f) && java.nio.file.Files.isRegularFile(base.resolve(f))) {
+                out.add(f);
+            }
+        }
+        for (String d : LOCAL_DIRS) {
+            java.nio.file.Path p = base.resolve(d);
+            if (!java.nio.file.Files.isDirectory(p)) {
+                continue;
+            }
+            try (var s = java.nio.file.Files.list(p)) {
+                s.map(x -> d + "/" + x.getFileName()).filter(x -> !tracked.contains(x) && isRuleFile(x)).forEach(out::add);
+            } catch (java.io.IOException e) {
+                // unreadable local rules are simply absent
+            }
+        }
+        return out;
+    }
+
+    private static String readDisk(String root, String path) {
+        try {
+            return java.nio.file.Files.readString(java.nio.file.Path.of(root, path));
+        } catch (java.io.IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** True for a file this resolver reads rules from. */
@@ -171,11 +260,12 @@ public class ReviewRuleResolver {
         }
         String text = FORBID.matcher(body).replaceAll("");
         text = SEVERITY.matcher(text).replaceAll("").replaceAll("\\s+", " ").strip();
+        String full = text;
         if (text.length() > MAX_TEXT) {
             text = text.substring(0, MAX_TEXT);
         }
         return new ReviewRule(id != null ? id : path + "#" + index, id != null, path, scopeDir, globs, text, forbid,
-                severity, missing, specificity);
+                severity, missing, specificity, full, full.length() > MAX_TEXT, false, null);
     }
 
     /** True when the rule's scope contains {@code path} (repo-relative). */
