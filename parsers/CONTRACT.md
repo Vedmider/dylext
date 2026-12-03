@@ -42,7 +42,9 @@ symbol so indexing never fails.
 - `callTargets` carry **qualified** names where the parser can resolve them intra-file; bare names
   otherwise. Dylext's `resolvePendingEdges` links them to defining symbols across files.
 - A `callTargets` entry starting with `^` is a type reference, `^<package|*>.<SimpleName>` (specs/S2.12), stored as a
-  `REFERENCES_TYPE` edge and bound only to a CLASS/INTERFACE/ENUM/RECORD. Optional; only the Java extractor emits it today.
+  `REFERENCES_TYPE` edge and bound only to a CLASS/INTERFACE/ENUM/RECORD. Optional. Java emits `^<package>.Name`; the
+  Go, Python and TS sidecars emit `^*.Name` for parameter, return, local, literal and field types (S5.28), excluding
+  language builtins and type parameters; `*` binds a unique same-language type by simple name.
 
 ## Per-language mapping
 | concept            | Java (in-proc)     | Go (sidecar)              | Python (sidecar)            | TS/JS (sidecar)                       |

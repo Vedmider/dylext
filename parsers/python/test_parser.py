@@ -102,5 +102,22 @@ class ParseVisibilityTest(unittest.TestCase):
         self.assertTrue(any(s["kind"] == "METHOD" for s in symbols))
 
 
+    def test_type_references_s5_28(self):
+        src = ("from typing import Optional, List\n"
+               "class Repo:\n"
+               "    store: Store\n"
+               "    def save(self, o: Order, n: int, cache: 'Cache') -> Optional[Receipt]:\n"
+               "        items: List[Item] = []\n"
+               "        return None\n")
+        syms = extract(src)
+        save = next(s for s in syms if s["name"] == "save")
+        for want in ("^*.Order", "^*.Receipt", "^*.Cache", "^*.Item"):
+            self.assertIn(want, save["callTargets"])
+        for not_ref in ("^*.int", "^*.Optional", "^*.List", "^*.Repo"):
+            self.assertNotIn(not_ref, save["callTargets"])
+        store = next(s for s in syms if s["name"] == "store")
+        self.assertIn("^*.Store", store["callTargets"])
+
+
 if __name__ == "__main__":
     unittest.main()

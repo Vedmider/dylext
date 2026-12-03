@@ -134,6 +134,63 @@ def call_targets(node):
     return out
 
 
+# typing / builtin names are never repo types (S5.28).
+_BUILTIN_TYPES = {"int", "str", "float", "bool", "bytes", "bytearray", "complex", "None", "list", "dict", "set",
+                  "frozenset", "tuple", "object", "type", "Any", "Optional", "Union", "List", "Dict", "Set",
+                  "FrozenSet", "Tuple", "Callable", "Iterable", "Iterator", "Generator", "AsyncIterator",
+                  "AsyncIterable", "Awaitable", "Coroutine", "Sequence", "Mapping", "MutableMapping",
+                  "MutableSequence", "Type", "ClassVar", "Final", "Literal", "Annotated", "TypeVar", "Self",
+                  "NoReturn", "Never", "Protocol", "NamedTuple", "TypedDict", "Collection", "Container"}
+
+
+def _annotation_names(node, out):
+    """Named types inside an annotation: Name, a.b.Name, X[Y, Z], 'Forward', X | Y."""
+    if node is None:
+        return
+    if isinstance(node, ast.Name):
+        if node.id not in _BUILTIN_TYPES:
+            out.append(node.id)
+    elif isinstance(node, ast.Attribute):
+        if node.attr not in _BUILTIN_TYPES:
+            out.append(node.attr)
+    elif isinstance(node, ast.Subscript):
+        _annotation_names(node.value, out)
+        _annotation_names(node.slice, out)
+    elif isinstance(node, ast.Tuple):
+        for e in node.elts:
+            _annotation_names(e, out)
+    elif isinstance(node, ast.BinOp):
+        _annotation_names(node.left, out)
+        _annotation_names(node.right, out)
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        try:
+            _annotation_names(ast.parse(node.value, mode="eval").body, out)
+        except SyntaxError:
+            pass
+
+
+def type_refs(node):
+    """^*.Name for parameter, return and local annotations of a function, or a field's annotation."""
+    names = []
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        a = node.args
+        for arg in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg]:
+            if arg is not None:
+                _annotation_names(arg.annotation, names)
+        _annotation_names(node.returns, names)
+        for n in ast.walk(node):
+            if isinstance(n, ast.AnnAssign) and n is not node:
+                _annotation_names(n.annotation, names)
+    elif isinstance(node, ast.AnnAssign):
+        _annotation_names(node.annotation, names)
+    seen, out = set(), []
+    for n in names:
+        if n not in seen:
+            seen.add(n)
+            out.append("^*." + n)
+    return out
+
+
 def _callee(f):
     """Render a call target: Name -> id; Attribute chain -> a.b.c; else bare attr/''"""
     if isinstance(f, ast.Name):
@@ -183,7 +240,7 @@ def _field_from_assign(child, prefix, receiver):
         sig += " = " + _literal(value)
     path = (prefix + "." + target) if prefix else target
     sym = {"kind": "FIELD", "name": target, "symbolPath": path, "signature": sig,
-           "startLine": child.lineno, "endLine": end_line(child), "callTargets": []}
+           "startLine": child.lineno, "endLine": end_line(child), "callTargets": type_refs(child)}
     if receiver:
         sym["receiver"] = receiver
     if ret:
@@ -212,7 +269,7 @@ def extract(source):
                     "signature": func_signature(child),
                     "docFirstLine": first_doc_line(child),
                     "startLine": child.lineno, "endLine": end_line(child),
-                    "callTargets": call_targets(child),
+                    "callTargets": call_targets(child) + type_refs(child),
                     "fqName": path.replace("#", "."),
                 }
                 if receiver:

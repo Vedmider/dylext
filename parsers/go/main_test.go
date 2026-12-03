@@ -149,3 +149,34 @@ func strSlice(m map[string]interface{}, k string) []string {
 	}
 	return out
 }
+
+// S5.28: parameter, result, local, literal and field types are ^*.Name type references; builtins and the receiver are not.
+func TestTypeReferences(t *testing.T) {
+	syms := extract("package p\ntype Server struct{ store *Store; byID map[string]Order }\n" +
+		"func (s *Server) Save(o Order, n int) (*Receipt, error) { var c Cache; _ = c; _ = []Item{}; return nil, nil }\n")
+	has := func(ts []string, want string) bool {
+		for _, x := range ts {
+			if x == want {
+				return true
+			}
+		}
+		return false
+	}
+	save := find(syms, "Save")
+	for _, want := range []string{"^*.Order", "^*.Receipt", "^*.Cache", "^*.Item"} {
+		if !has(save.CallTargets, want) {
+			t.Fatalf("%s missing in %v", want, save.CallTargets)
+		}
+	}
+	for _, not := range []string{"^*.int", "^*.error", "^*.Server"} {
+		if has(save.CallTargets, not) {
+			t.Fatalf("%s must not be a type reference: %v", not, save.CallTargets)
+		}
+	}
+	if st := find(syms, "store"); st == nil || !has(st.CallTargets, "^*.Store") {
+		t.Fatalf("field type ref missing: %+v", st)
+	}
+	if by := find(syms, "byID"); by == nil || !has(by.CallTargets, "^*.Order") {
+		t.Fatalf("map value type ref missing: %+v", by)
+	}
+}

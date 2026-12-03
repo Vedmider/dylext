@@ -46,14 +46,36 @@ function modifiers(node) {
   return out;
 }
 
+// Global/library generics are never repo types (S5.28).
+const BUILTIN_TYPES = new Set(['Promise', 'PromiseLike', 'Array', 'ReadonlyArray', 'Record', 'Partial', 'Required',
+  'Readonly', 'Pick', 'Omit', 'Exclude', 'Extract', 'NonNullable', 'ReturnType', 'Parameters', 'InstanceType',
+  'Awaited', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date', 'Error', 'RegExp', 'Function', 'Object', 'String', 'Number',
+  'Boolean', 'Symbol', 'BigInt', 'Iterable', 'Iterator', 'AsyncIterable', 'AsyncIterator', 'Generator',
+  'ArrayLike', 'Uint8Array', 'Buffer', 'JSX']);
+
+function typeParamsAround(node) {
+  const names = new Set();
+  for (let n = node; n; n = n.parent) {
+    (n.typeParameters || []).forEach(tp => names.add(tp.name.text));
+  }
+  return names;
+}
+
 function callTargets(node) {
   const out = new Set();
+  const typeParams = typeParamsAround(node);
   (function walk(n) {
     if (ts.isCallExpression(n)) {
       const e = n.expression;
       // Bare qualified name (no arity) per CONTRACT.md, so Dylext's edge resolver can match it.
       if (ts.isIdentifier(e)) out.add(e.text);
       else if (ts.isPropertyAccessExpression(e)) out.add(e.getText());
+    } else if (ts.isTypeReferenceNode(n)) {
+      const tn = n.typeName;
+      const name = ts.isQualifiedName(tn) ? tn.right.text : tn.text;
+      if (name && !BUILTIN_TYPES.has(name) && !typeParams.has(name) && !typeParamsAround(n).has(name)) {
+        out.add('^*.' + name);   // type reference, bound by unique simple name (CONTRACT.md)
+      }
     }
     ts.forEachChild(n, walk);
   })(node);
@@ -90,7 +112,7 @@ function parse(filePath, source) {
     } else if (ts.isPropertyDeclaration(m) || ts.isPropertySignature(m)) {
       const t = m.type ? ': ' + m.type.getText(sf) : '';
       sym('FIELD', nm, owner + '#' + nm, nm + t, m,
-        { receiver: owner, returnType: m.type ? m.type.getText(sf) : undefined });
+        { receiver: owner, returnType: m.type ? m.type.getText(sf) : undefined, callTargets: callTargets(m) });
     }
   }
 

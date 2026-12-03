@@ -160,6 +160,7 @@ func callTargets(fn *ast.FuncDecl) []string {
 		}
 		return true
 	})
+	out = append(out, typeRefs(fn)...)
 	if out == nil {
 		out = []string{}
 	}
@@ -185,7 +186,7 @@ func structFields(typeName string, st *ast.StructType, fset *token.FileSet) []sy
 				Kind: "FIELD", Name: n.Name, SymbolPath: typeName + "." + n.Name,
 				Signature: n.Name + " " + typ, Receiver: typeName, ReturnType: typ,
 				StartLine: fset.Position(n.Pos()).Line, EndLine: fset.Position(n.End()).Line,
-				CallTargets: []string{}, Modifiers: exported(n.Name),
+				CallTargets: fieldRefs(f.Type), Modifiers: exported(n.Name),
 			})
 		}
 	}

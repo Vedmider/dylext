@@ -143,5 +143,21 @@ test('conformance: parse(sample.ts) matches the shared expected fixture', () => 
   assert.deepStrictEqual(mod.imports, expected.moduleImports);
 });
 
+test('S5.28: parameter, return, field and local types are ^*.Name type references; builtins and type params are not', () => {
+  const s = parse('a.ts',
+    'import { Order } from "./order";\n' +
+    'export class Repo<T> {\n' +
+    '  store: Store;\n' +
+    '  save(o: Order, extra: T): Promise<Receipt> { const c: Cache = make(); return c.put(o); }\n' +
+    '}\n' +
+    'export const load = (id: string, opts?: LoadOptions): Order[] => fetch(id);\n');
+  const save = byName(s, 'save');
+  for (const t of ['^*.Order', '^*.Receipt', '^*.Cache']) assert.ok(save.callTargets.includes(t), t + ' in ' + save.callTargets);
+  for (const t of ['^*.Promise', '^*.T', '^*.string']) assert.ok(!save.callTargets.includes(t), t + ' must not be a ref');
+  assert.ok(byName(s, 'store').callTargets.includes('^*.Store'), 'field type');
+  const load = byName(s, 'load');
+  assert.ok(load.callTargets.includes('^*.LoadOptions') && load.callTargets.includes('^*.Order'), String(load.callTargets));
+});
+
 if (process.exitCode) console.error(passed + ' passed, see failures above');
 else console.log(passed + ' passed');
