@@ -43,6 +43,10 @@ public class ContextService implements RetrieveUseCase {
         if (!symbols.isEmpty() && freshness.recheckIfFilesMissing(repo, List.of(filePath))) {
             symbols = store.symbolsInFile(repo, filePath);
         }
+        if (symbols.isEmpty() && freshness.isStale(repo)) {
+            throw new NoSuchElementException("file not indexed yet in repo " + repo + ": " + filePath
+                    + " - index behind HEAD (sync still running or failed); retry in a few seconds");
+        }
         if (symbols.isEmpty()) {
             throw new NoSuchElementException("file not indexed in repo " + repo + ": " + filePath
                     + " - check the path (repo-relative) or (re)index the repo");

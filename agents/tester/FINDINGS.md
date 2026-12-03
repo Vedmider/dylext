@@ -666,3 +666,12 @@ rw-sec-certm semantic median 300 -> 126 ms, top-10 overlap with exact 1.00. Test
 F-061 fix: `EvidenceRanker.rank` puts each file's first row before any file's second row within one distance +
 certainty band (S1.10 [UPDATED]). Test `EvidenceRankerFromSpecTest.eachFilesFirstRowRanksBeforeAnyFilesSecondRow` (red
 first). Bench: sufficiency class 0.80 -> 0.95, interface 0.80 -> 0.90, mean recall 0.97 / 0.94; AnalysisOrchestrator 0.67 -> 1.0.
+
+
+## F-064 `outline` of a just-committed file said "check the path" while the bounded sync was still running   [status: FIXED] [sev: L] [app: dylext]
+Scenario: after committing new files to the 1000-file dylext repo, `outline` of a new file for ~40 s returned
+"file not indexed ... check the path (repo-relative) or (re)index the repo"; the log showed "freshness sync ... still
+running after N ms; serving the previous index". An agent would wrongly re-index or doubt the path.
+Root cause: `ContextService.outline` ignored `FreshnessGate.isStale` (S1.20) when the file had no symbols.
+Fix: when the repo is stale the error says "index behind HEAD (sync still running or failed); retry in a few seconds".
+Test `OutlineWhileSyncRunningTest` (red first).

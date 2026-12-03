@@ -761,3 +761,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G11 phase e: jina-v2-base-code (q8) vs MiniLM on 24 NL code questions: MRR +0.087 (CI > 0), recall@10 -0.042 (CI spans 0), 3x slower -> MiniLM stays default; `e2e/semantic_ab.py`.
 - G28/S5.28 parts 1-2: Go/Python/TS sidecars emit `^*.Name` type refs (IndexGeneration 14); `type_ref` evidence category; type refs no longer downgrade confirmed callers. Bench 0.95/0.90, golden 1.00, e2e 123 + O18. Part 3 (IMPORTS/TESTS/OVERRIDES/endpoint edges, on-demand imports) open.
 - G28.4 on-demand imports (IndexGeneration 15). G22/S5.22: ignored local rules on request, multi-line forbid, truncated flag + `get_review_rule`, linked-doc inline, review metrics. G11 e: MiniLM stays default.
+
+- G29/S5.29: percent-encoded `repo://` URIs (computed on read, no migration), `contractVersion` on every result,
+  `includeTrace`; compact knowledge hits `{source, section, score, text}` (gateway); per-item `cert` on evidence rows
+  (V31 / SQLite V6); McpDispatcher split into `ToolHandler` beans with a golden `tools/list` test. Open: UC-G29.8
+  (default contract 2, needs a deprecation window), UC-G29.9 (constructor injection, deferred).
+- F-064: `outline` of a path not yet indexed while the bounded sync still runs says "retry", not "check the path".
