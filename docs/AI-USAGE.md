@@ -26,6 +26,10 @@ Rules of thumb:
 - Target by name in ONE call (`repo` + `symbol`); pass `workspacePath` instead of `repo` if you only know the folder.
 - Responses are compact by default (`{id,cat,sym,at,sig}`); ask `verbosity:"full"` only when you need provenance.
 - Set `tokenBudget` when context is tight: lowest-ranked rows move to `omitted` (drillable), never silently dropped.
+- `analyze_impact {depth: 2|3}` adds callers of callers (rows carry `d`, all `potential_impact`); `callerCount` is the
+  full `impact_of` caller count. Rows are ranked across categories (confirmed first), so a budget never drops a confirmed
+  test before a potential caller. `omitted[].more: "e121..e300"` is a range: pass it as one `evidenceIds` entry
+  (at most 100 ids per range).
 - Read the envelope honestly: `status:"partial"`, `limitations[]` (`index_partial`, `sestacon_unavailable`,
   `revision_superseded`, `unresolved_dynamic_edges`), `omitted[]` and `potential_impact` mean "widen the search".
 - Escalation to native tools is expected, not a failure, on `INDEX_NOT_READY` (retry shortly), `INVALID_SCOPE`

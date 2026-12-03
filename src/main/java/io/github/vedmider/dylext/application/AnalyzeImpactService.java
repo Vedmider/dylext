@@ -19,21 +19,29 @@ import io.github.vedmider.dylext.domain.analysis.WorkflowStep;
 import io.github.vedmider.dylext.domain.model.Digest;
 import io.github.vedmider.dylext.domain.model.EpochRef;
 import io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase;
+import io.github.vedmider.dylext.domain.port.in.LedgerUseCase;
 import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
 import io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact;
 import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
 import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
+import io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore;
 import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.GraphReader;
 import io.github.vedmider.dylext.domain.port.out.Tokenizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -44,7 +52,10 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     static final String WORKFLOW = "analyze_impact";
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
-    private static final int PERSIST_CAP = 100;
+    private static final int PERSIST_CAP = 1000;
+    private static final int LISTED_IDS = 100;
+    private static final int MAX_DEPTH = 3;
+    private static final int PER_DEPTH_CAP = 50;
 
     private final RetrieveUseCase retrieve;
     private final ImpactUseCase impact;
@@ -53,8 +64,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private final MetricsRecorder metricsRecorder = new MetricsRecorder();
     private final WorkflowLedger workflowLedger = new WorkflowLedger();
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
+    @Autowired(required = false)
+    void setLedger(LedgerUseCase ledger) {
         workflowLedger.use(ledger, retrieve);
     }
     private IndexActivity activity = new IndexActivity();
@@ -72,7 +83,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this(retrieve, impact, catalog, store, tokenizer, orchestrator, timeout, ttl, ringSize, 1.0);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AnalyzeImpactService(RetrieveUseCase retrieve, ImpactUseCase impact, RepoCatalogUseCase catalog,
             AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
             @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
@@ -93,15 +104,15 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     }
 
     private long partialWaitMs = 3000;
-    private io.github.vedmider.dylext.domain.port.out.DigestStore bindStore;
+    private DigestStore bindStore;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setBindStore(io.github.vedmider.dylext.domain.port.out.DigestStore store) {
+    @Autowired(required = false)
+    void setBindStore(DigestStore store) {
         this.bindStore = store;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setPartialWaitMs(@org.springframework.beans.factory.annotation.Value("${dylext.index.partial-wait-ms:3000}")
+    @Autowired(required = false)
+    void setPartialWaitMs(@Value("${dylext.index.partial-wait-ms:3000}")
                           long partialWaitMs) {
         this.partialWaitMs = partialWaitMs;
     }
@@ -114,42 +125,45 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         }
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     void setActivity(IndexActivity activity) {
         this.activity = activity;
     }
 
     private SnapshotParityCheck parity;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     void setParity(SnapshotParityCheck parity) {
         this.parity = parity;
     }
 
     private SnapshotResolver snapshotReads;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     void setSnapshotReads(SnapshotResolver snapshotReads) {
         this.snapshotReads = snapshotReads;
     }
 
-    private io.github.vedmider.dylext.domain.port.out.GraphReader graphFor(String repo, String commit) {
+    private GraphReader graphFor(String repo, String commit) {
         return snapshotReads == null ? null : snapshotReads.readerFor(repo, commit);
     }
 
-    private Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
+    private Impact impactVia(GraphReader graph, String id, int limit) {
         return impact.workflowImpact(id, limit, graph);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
+    @Autowired(required = false)
+    void setMetrics(AnalysisMetricsStore store) {
         metricsRecorder.use(store);
     }
 
     @Override
-    public AnalysisEnvelope analyze(String symbolId, int limit, int tokenBudget, Verbosity verbosity) {
+    public AnalysisEnvelope analyze(String symbolId, int limit, int tokenBudget, Verbosity verbosity, int depth) {
         if (symbolId == null || symbolId.isBlank()) {
             throw new IllegalArgumentException("missing required argument: symbolId");
+        }
+        if (depth < 1 || depth > MAX_DEPTH) {
+            throw new IllegalArgumentException("depth must be 1.." + MAX_DEPTH + ": " + depth);
         }
         String repo = repoOf(symbolId);
         boolean building = IndexNotReady.awaitTarget(activity, repo, symbolId, () -> hasDigest(symbolId),
@@ -165,23 +179,32 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
         int budget = Math.max(tokenBudget, 0);
 
-        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
+        GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
         Impact im = impactVia(graph, symbolId, 0);
         boolean pendingReopen = impact.pendingReopen(symbolId);
         ImpactProjection proj = ImpactProjection.of(im, pendingReopen, building);
-        java.util.Set<String> typeOnly = java.util.Set.copyOf(impact.typeOnlyCallers(symbolId, graph));
+        Set<String> typeOnly = Set.copyOf(impact.typeOnlyCallers(symbolId, graph));
         List<String> callers = proj.callers().stream().filter(c -> !typeOnly.contains(c)).toList();
         List<String> typeRefs = proj.callers().stream().filter(typeOnly::contains).toList();   // S5.28
         List<String> tests = proj.tests();
         List<String> via = proj.viaInterface();
         List<String> fanOut = im.ambiguousOverload() ? impact.ambiguousCallers(symbolId, graph) : List.of();
         Set<String> fanOutIds = Set.copyOf(fanOut);
+        Deeper deeper = depth == 1 ? Deeper.NONE
+                : transitive(symbolId, distinct(callers, tests, typeRefs, via), depth, graph);
+        Map<String, Integer> distance = deeper.distance();
+        List<String> allCallers = deeper.append(callers, false);
+        List<String> allTests = deeper.append(tests, true);
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
-                timeout, List.of(batch("callers", callers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds, initial),
-                        batch("tests", tests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial),
-                        batch("type_refs", typeRefs, EvidenceCategory.TYPE_REF, epoch.commit(), im, typeOnly, initial),
-                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, null, initial))));
+                timeout, List.of(batch("callers", allCallers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds,
+                                initial, distance),
+                        batch("tests", allTests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial,
+                                distance),
+                        batch("type_refs", typeRefs, EvidenceCategory.TYPE_REF, epoch.commit(), im, typeOnly, initial,
+                                Map.of()),
+                        batch("via_interface", via, EvidenceCategory.VIA_INTERFACE, epoch.commit(), im, null, initial,
+                                Map.of()))));
 
         @SuppressWarnings("unchecked")
         Map<String, Object> byStep = (Map<String, Object>) ran.payload();
@@ -198,22 +221,23 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             for (Evidence d : drafts) {
                 evidence.add(EvidenceAssembler.withId(d, "e" + n++, idx++ < initial));
             }
-            int total = cat == EvidenceCategory.CALLER ? callers.size()
-                    : cat == EvidenceCategory.TEST_REF ? tests.size()
+            int total = cat == EvidenceCategory.CALLER ? allCallers.size()
+                    : cat == EvidenceCategory.TEST_REF ? allTests.size()
                     : cat == EvidenceCategory.TYPE_REF ? typeRefs.size() : via.size();
             if (byStep.containsKey(step) && total > PERSIST_CAP) {
                 unpersisted.add(new OmittedEntry(cat.wire() + "_unpersisted", total - PERSIST_CAP, List.of()));
             }
         }
 
-        List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
+        List<Evidence> candidates = EvidenceRanker.globalOrder(
+                evidence.stream().filter(Evidence::includedInInitialResponse).toList());
         ImpactCertainty certainty = proj.certainty(im, pendingReopen, impact.worstIncomingCertainty(symbolId, graph));
         String targetUri = SymbolUri.fromId(symbolId);
         Set<Limitation> base = new LinkedHashSet<>(ExplainSymbolService.withParserUnreachable(ran.limitations(),
                 catalog, repo));
         base.addAll(proj.limitations());
-        java.util.Map<String, Object> detail = im.ambiguousOverload()
-                ? ImpactProjection.ambiguityDetail(fanOut) : java.util.Map.of();
+        Map<String, Object> detail = im.ambiguousOverload()
+                ? ImpactProjection.ambiguityDetail(fanOut) : Map.of();
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {
             List<Evidence> shown = candidates.subList(0, k);
             List<OmittedEntry> omitted = omitted(evidence, shown, unpersisted);
@@ -224,23 +248,23 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new AnalyzeImpactPayload(verbosity == Verbosity.FULL ? targetUri : null,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList(),
-                            AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote()))
+                            AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote(),
+                            im.callers().size()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(List.copyOf(base))
                     .limitationDetails(detail).build();
-        });
+        }, k -> k == 0 ? -1 : contentOf(candidates.subList(0, k), verbosity, targetUri), overheadCeiling);
 
         int shownCount = ((AnalyzeImpactPayload) fitted.payload()).evidence().size();
         List<Evidence> shown = candidates.subList(0, shownCount);
         int content = contentOf(shown, verbosity, targetUri);
-        AnalysisEnvelope result = shown.isEmpty() ? fitted
-                : EnvelopeFitter.flagOverhead(fitted, content, overheadCeiling, tokenizer);
-        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
+        AnalysisEnvelope result = fitted;
+        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(Collectors.toSet());
         List<Evidence> persisted = evidence.stream().map(e -> EvidenceAssembler.withId(
                 e, e.evidenceId(), shownIds.contains(e.evidenceId()))).toList();
         persister.persist(new AnalysisResult(result.analysisId(), repo, epoch.commit(), WORKFLOW, budget,
                 result.tokensUsed(), result.omitted(), result.limitations(), Instant.now().plus(ttl), persisted));
         metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
-                shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
+                shown.size(), result.omitted().stream().mapToInt(OmittedEntry::count).sum()));
         workflowLedger.record("analyze_impact", repo, result.tokensUsed(), shown);
         if (parity != null) {
             parity.afterAnalyze(result.analysisId(), repo, epoch.commit(), symbolId);
@@ -258,27 +282,104 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
     private static List<OmittedEntry> omitted(List<Evidence> all, List<Evidence> shown,
                                               List<OmittedEntry> unpersisted) {
-        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
+        Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(Collectors.toSet());
         List<OmittedEntry> out = new ArrayList<>();
         for (EvidenceCategory cat : List.of(EvidenceCategory.CALLER, EvidenceCategory.TEST_REF,
                 EvidenceCategory.TYPE_REF, EvidenceCategory.VIA_INTERFACE)) {
             List<String> ids = all.stream().filter(e -> e.category() == cat)
                     .map(Evidence::evidenceId).filter(id -> !shownIds.contains(id)).toList();
             if (!ids.isEmpty()) {
-                out.add(new OmittedEntry(cat.wire(), ids.size(), ids));
+                out.add(listed(cat.wire(), ids));
             }
         }
         out.addAll(unpersisted);
         return out;
     }
 
+    /** S5.36: at most {@link #LISTED_IDS} ids; a contiguous rest is given as an {@code eA..eB} range. */
+    static OmittedEntry listed(String category, List<String> ids) {
+        if (ids.size() <= LISTED_IDS) {
+            return new OmittedEntry(category, ids.size(), ids);
+        }
+        List<String> rest = ids.subList(LISTED_IDS, ids.size());
+        int first = ordinal(rest.get(0));
+        int last = ordinal(rest.get(rest.size() - 1));
+        if (first < 0 || last - first + 1 != rest.size()) {
+            return new OmittedEntry(category, ids.size(), ids);
+        }
+        return new OmittedEntry(category, ids.size(), ids.subList(0, LISTED_IDS), "e" + first + "..e" + last);
+    }
+
+    private static int ordinal(String evidenceId) {
+        try {
+            return evidenceId.startsWith("e") ? Integer.parseInt(evidenceId.substring(1)) : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Symbols reached beyond distance 1, with their distance and whether they are tests. */
+    private record Deeper(Map<String, Integer> distance, Map<String, Boolean> isTest) {
+        static final Deeper NONE = new Deeper(Map.of(), Map.of());
+
+        List<String> append(List<String> direct, boolean tests) {
+            if (distance.isEmpty()) {
+                return direct;
+            }
+            List<String> out = new ArrayList<>(direct);
+            distance.keySet().stream().filter(id -> isTest.getOrDefault(id, false) == tests).forEach(out::add);
+            return out;
+        }
+    }
+
+    /** Callers of callers up to {@code depth} (S5.36): smallest distance wins, cycles stop, per-level cap. */
+    private Deeper transitive(String target, List<String> direct, int depth, GraphReader graph) {
+        GraphReader reader = graph != null ? graph : bindStore == null ? null : GraphReaders.global(bindStore);
+        if (reader == null) {
+            return Deeper.NONE;
+        }
+        Map<String, Integer> distance = new LinkedHashMap<>();
+        Map<String, Boolean> isTest = new HashMap<>();
+        Set<String> seen = new HashSet<>(direct);
+        seen.add(target);
+        List<String> frontier = direct;
+        for (int d = 2; d <= depth && !frontier.isEmpty(); d++) {
+            GraphReader.Incoming in = reader.incoming(frontier);
+            List<String> next = new ArrayList<>();
+            for (String f : frontier) {
+                Set<String> testsOfF = Set.copyOf(in.tests().getOrDefault(f, List.of()));
+                List<String> sources = new ArrayList<>(in.callers().getOrDefault(f, List.of()));
+                sources.addAll(testsOfF);
+                for (String c : sources) {
+                    if (next.size() < PER_DEPTH_CAP && seen.add(c)) {
+                        next.add(c);
+                        distance.put(c, d);
+                        isTest.put(c, testsOfF.contains(c));
+                    }
+                }
+            }
+            frontier = next;
+        }
+        return new Deeper(distance, isTest);
+    }
+
+    @SafeVarargs
+    private static List<String> distinct(List<String>... lists) {
+        Set<String> out = new LinkedHashSet<>();
+        for (List<String> l : lists) {
+            out.addAll(l);
+        }
+        return List.copyOf(out);
+    }
+
     /** Ranks on metadata, reads content only for the {@code shown} first rows; the rest persist deferred (S1.18). */
     private WorkflowStep batch(String name, List<String> ids, EvidenceCategory category, String revision, Impact im,
-                               Set<String> fanOut, int shown) {
+                               Set<String> fanOut, int shown, Map<String, Integer> distance) {
         return new WorkflowStep(name, Limitation.INDEX_PARTIAL, () -> {
             List<String> capped = ids.size() <= PERSIST_CAP ? ids : ids.subList(0, PERSIST_CAP);
-            return assembler.materializeFirst(EvidenceRanker.rankDrafts(assembler.stubs(capped, category, revision),
-                    im, fanOut), shown);
+            List<Evidence> stubs = assembler.stubs(capped, category, revision).stream()
+                    .map(e -> e.withDistance(distance.getOrDefault(SymbolUri.toId(e.subjectUri()), 1))).toList();
+            return assembler.materializeFirst(EvidenceRanker.rankDrafts(stubs, im, fanOut), shown);
         });
     }
 

@@ -2206,6 +2206,37 @@ def gf06(ctx, c):
     c.expect(res.get("contractVersion") == 1 and len(res.get("traceId") or "") >= 16, "version/trace: %s" % res)
 
 
+@case("GF07", "analyze_impact depth 2 adds callers of callers; omitted.more is pageable (S5.36)", "M",
+      "d=2 row for the caller's caller, callerCount = impact_of callers, get_evidence accepts the eA..eB range")
+def gf07(ctx, c):
+    name = ctx.rname("gf07")
+    r = Repo.create(name)
+    r.write("T.java", "public class T { public void hot() {} public void cold() {} }\n")
+    r.write("A.java", "public class A { void a(T t) { t.cold(); } }\n")
+    r.write("B.java", "public class B { void b(A x) { x.a(null); } }\n")
+    r.write("Many.java", "public class Many {\n%s}\n" % "".join(
+        "  void m%d(T t) { t.hot(); }\n" % i for i in range(125)))
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    cold = "%s:T.java:T#cold()" % name
+    got = ctx.m.call("analyze_impact", {"symbolId": cold, "depth": 2})
+    p = got.data.get("payload", {}) if got.ok else {}
+    deep = [e for e in p.get("evidence", []) if e.get("d") == 2]
+    c.expect(got.ok and any("B#b" in e.get("sym", "") for e in deep), "no d=2 row for B#b: %s" % show(got))
+    hot = "%s:T.java:T#hot()" % name
+    got = ctx.m.call("analyze_impact", {"symbolId": hot, "limit": 20})
+    p = got.data.get("payload", {}) if got.ok else {}
+    callers = ctx.m.call("impact_of", {"symbolId": hot})
+    n = len(callers.data.get("callers", [])) if callers.ok else -1
+    c.expect(p.get("callerCount") == n, "callerCount %s != impact_of %s" % (p.get("callerCount"), n))
+    more = [o.get("more") for o in got.data.get("omitted", []) if o.get("category") == "caller" and o.get("more")]
+    c.expect(more, "no omitted.more range: %s" % show(got))
+    if more:
+        page = ctx.m.call("get_evidence", {"analysisId": got.data.get("analysisId"), "evidenceIds": [more[0]]})
+        rows = page.data.get("payload", {}).get("evidence", []) if page.ok else []
+        c.expect(page.ok and rows, "range page empty: %s" % show(page))
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):

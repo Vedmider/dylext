@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
+import io.github.vedmider.dylext.domain.analysis.Limitation;
 import io.github.vedmider.dylext.domain.port.out.Tokenizer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.IntUnaryOperator;
 
 /** Finds the largest row prefix whose serialized envelope fits the token budget (§16.A accounting). */
 final class EnvelopeFitter {
@@ -42,21 +46,36 @@ final class EnvelopeFitter {
                 "token_budget " + budget + " cannot hold even an empty response");
     }
 
+    /**
+     * As {@link #fit(int, int, Tokenizer, BiFunction)}, with the {@code metadata_heavy} flag applied before the budget
+     * check so the flag can never push the response over the budget (F-066).
+     *
+     * @param contentOf content tokens of the first {@code k} rows; negative = never flag
+     */
+    static AnalysisEnvelope fit(int rows, int budget, Tokenizer tokenizer,
+                                BiFunction<Integer, Integer, AnalysisEnvelope> build, IntUnaryOperator contentOf,
+                                double ceiling) {
+        return fit(rows, budget, tokenizer, (k, used) -> {
+            AnalysisEnvelope env = build.apply(k, used);
+            int content = contentOf.applyAsInt(k);
+            return used == 0 || content < 0 ? env : flagOverhead(env, content, ceiling, tokenizer);
+        });
+    }
+
     /** Adds {@code metadata_heavy} when metadata tokens / total tokens exceeds the ceiling (§16.A). */
     static AnalysisEnvelope flagOverhead(AnalysisEnvelope env, int contentTokens, double ceiling,
                                          Tokenizer tokenizer) {
         if (env.tokensUsed() == 0 || (env.tokensUsed() - contentTokens) / (double) env.tokensUsed() <= ceiling) {
             return env;
         }
-        java.util.List<io.github.vedmider.dylext.domain.analysis.Limitation> limits =
-                new java.util.ArrayList<>(env.limitations());
-        limits.add(io.github.vedmider.dylext.domain.analysis.Limitation.METADATA_HEAVY);
+        List<Limitation> limits = new ArrayList<>(env.limitations());
+        limits.add(Limitation.METADATA_HEAVY);
         AnalysisEnvelope flagged = with(env, limits, env.tokensUsed());
         return with(flagged, limits, measure(flagged, tokenizer));
     }
 
     private static AnalysisEnvelope with(AnalysisEnvelope e,
-            java.util.List<io.github.vedmider.dylext.domain.analysis.Limitation> limits, int used) {
+            List<Limitation> limits, int used) {
         return AnalysisEnvelope.builder().analysisId(e.analysisId()).repoId(e.repoId())
                 .repoRevision(e.repoRevision()).status(e.status()).payload(e.payload()).tokensUsed(used)
                 .tokenBudget(e.tokenBudget()).omitted(e.omitted()).limitations(limits).snapshotId(e.snapshotId())

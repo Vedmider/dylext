@@ -47,7 +47,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G33 | Process: FALLBACK logging not enforced; merge/PR strategy for 3 repos undecided | handoff | 5c process debt, 5b | 3 | S | DECIDED: helper + check only; no remote/merge strategy |
 | G34 | Agent tooling gaps: non-code files not indexed, no filename lookup, no verbatim file read, no body text search | TOOL-LOG (13 FALLBACK) | `agents/tester/TOOL-LOG.md` | 2 | M | OPEN (R0 first) |
 | G35 | Snapshot limits: full per-snapshot copy, 3.9 s capture, global-table capture guard, digests not snapshot-scoped, manifest omits binaries, 4 snapshot scenarios never run | handoff | 5b snapshots, 5c | 3 | M-L | OPEN (R0 first) |
-| G36 | Impact depth: no transitive impact (distance always 1), tests trimmed first (no cross-category rank), evidence beyond cap only counted, caller count excludes test callers | handoff s4/s5 | decisions 2-5, coverage gaps | 2 | M-L | OPEN (R0 first) |
+| G36 | Impact depth: no transitive impact (distance always 1), tests trimmed first (no cross-category rank), evidence beyond cap only counted, caller count excludes test callers | handoff s4/s5 | decisions 2-5, coverage gaps | 2 | M-L | DONE - S5.36 (bench at end of work) |
 | G37 | Concurrency: `parallelStream` on the common pool in request threads, no workflow load test, `IndexActivity` in-memory per instance | handoff s5 | "Concurrency" doubt | 3 | M | OPEN (R0 first) |
 
 Checked and NOT confirmed (keep for the record):

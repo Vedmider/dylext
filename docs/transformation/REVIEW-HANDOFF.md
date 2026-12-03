@@ -767,3 +767,9 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   (V31 / SQLite V6); McpDispatcher split into `ToolHandler` beans with a golden `tools/list` test. Open: UC-G29.8
   (default contract 2, needs a deprecation window), UC-G29.9 (constructor injection, deferred).
 - F-064: `outline` of a path not yet indexed while the bounded sync still runs says "retry", not "check the path".
+
+- F-065: sync resolves pending edges once per batch (was once per changed file); indexed supertype lookup (V32 / SQLite
+  V7). A 25-file commit on dylext went from >10 min of stale reads to ~2 s.
+- G36/S5.36: `analyze_impact {depth 1..3}` (transitive callers with `d`, potential, cycle-safe, 50 per level), global
+  rank across categories, up to 1000 rows per category persisted with `omitted.more` "eA..eB" ranges accepted by
+  `get_evidence`, `callerCount` = impact_of callers. F-066: the metadata_heavy flag is applied inside the fitter.

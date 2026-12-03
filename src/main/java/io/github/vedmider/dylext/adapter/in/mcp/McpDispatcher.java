@@ -14,10 +14,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
@@ -42,17 +47,17 @@ public class McpDispatcher {
     private final Map<String, ToolHandler> handlers = new HashMap<>();
 
     /** Read tools whose result is tied to a specific repo epoch (cache key + freshness tag). */
-    private static final java.util.Set<String> EPOCH_TOOLS = java.util.Set.of(
+    private static final Set<String> EPOCH_TOOLS = Set.of(
             "outline", "repo_overview", "search_symbols", "get_digest", "expand", "impact_of",
             "recent_changes", "working_changes", "index", "sync", "verify_claims");
 
     /** Deterministic reads cacheable by (tool, args, committed epoch). Excludes mutations and dirty/live reads. */
-    private static final java.util.Set<String> CACHEABLE_TOOLS = java.util.Set.of(
+    private static final Set<String> CACHEABLE_TOOLS = Set.of(
             "outline", "repo_overview", "search_symbols", "get_digest", "expand", "impact_of",
             "recent_changes");
 
     /** Mutations whose effect the epoch (git HEAD) cannot capture — they must flush the read cache. */
-    private static final java.util.Set<String> MUTATION_TOOLS = java.util.Set.of(
+    private static final Set<String> MUTATION_TOOLS = Set.of(
             "index", "sync", "ingest_signals", "set_summary");
 
     @Autowired
@@ -278,6 +283,8 @@ public class McpDispatcher {
                 + "default 20, max 100); the rest are listed under omitted and fetched with get_evidence. "
                 + "tokenBudget caps the whole response (lowest-ranked rows move to omitted; too small -> BUDGET_EXCEEDED). "
                 + "verbosity: compact (default, rows {id,cat,sym,at,sig}) | full. An unknown symbol returns INVALID_SCOPE. "
+                + "depth 1..3 (default 1) adds callers of callers, each row with d=distance (potential_impact). "
+                + "callerCount = all impact_of callers. omitted.more 'eA..eB' is a range get_evidence accepts. "
                 + "Target by symbolId, or in ONE call by repo (or workspacePath) + symbol (exact name; ambiguity lists candidates)."));
         tools.add(tool("explain_symbol",
                 "Explain ONE symbol: kind, signature, purpose, agent summary (if any), true totals of callers/tests/"
@@ -330,7 +337,7 @@ public class McpDispatcher {
 
         JsonNode payloadJson;
         Boolean cached = cacheKey == null ? null : Boolean.FALSE;
-        java.util.Optional<String> hit = cache.get(cacheKey);
+        Optional<String> hit = cache.get(cacheKey);
         if (hit.isPresent()) {
             payloadJson = readTree(hit.get());
             cached = Boolean.TRUE;
@@ -392,7 +399,7 @@ public class McpDispatcher {
         if (name.equals("search_symbols") && !args.path("mode").asText("lexical").equals("lexical")) {
             return null;   // S5.11c: results change as background embedding progresses, the epoch does not
         }
-        java.util.List<String> fields = new java.util.ArrayList<>();
+        List<String> fields = new ArrayList<>();
         args.fieldNames().forEachRemaining(fields::add);
         java.util.Collections.sort(fields);
         StringBuilder sb = new StringBuilder(name).append('|');
@@ -424,56 +431,57 @@ public class McpDispatcher {
     }
 
     private static final String WS = "workspacePath";
-    private static final java.util.List<String> TARGET = java.util.List.of("symbolId", "repo", WS, "symbol", "revision");
-    private static final java.util.List<String> FINDINGS_ARGS = java.util.List.of("repo", WS, "findings", "checkedRules",
+    private static final List<String> TARGET = List.of("symbolId", "repo", WS, "symbol", "revision");
+    private static final List<String> FINDINGS_ARGS = List.of("repo", WS, "findings", "checkedRules",
             "sarif", "executionMode", "limit");
 
     /** Optional arguments per tool (S5.6); required ones come from the {@code tool(...)} call. */
-    private static final java.util.Map<String, java.util.List<String>> OPTIONAL = java.util.Map.ofEntries(
-            java.util.Map.entry("search_symbols", java.util.List.of("topK", "pathPrefix", "mode")),
-            java.util.Map.entry("impact_of", java.util.List.of("limit")),
-            java.util.Map.entry("recent_changes", java.util.List.of("path", "limit")),
-            java.util.Map.entry("working_changes", java.util.List.of("path")),
-            java.util.Map.entry("change_set", java.util.List.of("mode", "commit")),
-            java.util.Map.entry("review_change", concat(FINDINGS_ARGS, java.util.List.of("mode", "commit", "changesetId",
+    private static final Map<String, List<String>> OPTIONAL = Map.ofEntries(
+            Map.entry("search_symbols", List.of("topK", "pathPrefix", "mode")),
+            Map.entry("impact_of", List.of("limit")),
+            Map.entry("recent_changes", List.of("path", "limit")),
+            Map.entry("working_changes", List.of("path")),
+            Map.entry("change_set", List.of("mode", "commit")),
+            Map.entry("review_change", concat(FINDINGS_ARGS, List.of("mode", "commit", "changesetId",
                     "includeIgnoredRules"))),
-            java.util.Map.entry("review_pull_request", concat(FINDINGS_ARGS, java.util.List.of("headRef"))),
-            java.util.Map.entry("code_corpus", java.util.List.of("offset", "limit")),
-            java.util.Map.entry("index_events", java.util.List.of("after", "limit")),
-            java.util.Map.entry("prepare_implementation_context",
-                    java.util.List.of("repo", WS, "revision", "topK", "tokenBudget", "verbosity")),
-            java.util.Map.entry("analyze_impact", concat(TARGET, java.util.List.of("limit", "tokenBudget", "verbosity"))),
-            java.util.Map.entry("explain_symbol", concat(TARGET, java.util.List.of("limit", "tokenBudget", "verbosity"))),
-            java.util.Map.entry("get_evidence", java.util.List.of("maxTokens")),
-            java.util.Map.entry("session_fact", java.util.List.of("repo", "file", "symbol", "branch")),
-            java.util.Map.entry("session_recall", java.util.List.of("full", "sections")),
-            java.util.Map.entry("session_list", java.util.List.of("repo", "status", "text", "topK")));
+            Map.entry("review_pull_request", concat(FINDINGS_ARGS, List.of("headRef"))),
+            Map.entry("code_corpus", List.of("offset", "limit")),
+            Map.entry("index_events", List.of("after", "limit")),
+            Map.entry("prepare_implementation_context",
+                    List.of("repo", WS, "revision", "topK", "tokenBudget", "verbosity")),
+            Map.entry("analyze_impact", concat(TARGET, List.of("limit", "tokenBudget", "verbosity", "depth"))),
+            Map.entry("explain_symbol", concat(TARGET, List.of("limit", "tokenBudget", "verbosity"))),
+            Map.entry("get_evidence", List.of("maxTokens")),
+            Map.entry("session_fact", List.of("repo", "file", "symbol", "branch")),
+            Map.entry("session_recall", List.of("full", "sections")),
+            Map.entry("session_list", List.of("repo", "status", "text", "topK")));
 
-    private static final java.util.Map<String, String> TYPES = java.util.Map.ofEntries(
-            java.util.Map.entry("limit", "integer"), java.util.Map.entry("topK", "integer"),
-            java.util.Map.entry("tokenBudget", "integer"), java.util.Map.entry("offset", "integer"),
-            java.util.Map.entry("maxTokens", "integer"), java.util.Map.entry("after", "integer"),
-            java.util.Map.entry("contractVersion", "integer"), java.util.Map.entry("full", "boolean"),
-            java.util.Map.entry("includeIgnoredRules", "boolean"),
-            java.util.Map.entry("includeTrace", "boolean"),
-            java.util.Map.entry("ids", "array"), java.util.Map.entry("evidenceIds", "array"),
-            java.util.Map.entry("checkedRules", "array"), java.util.Map.entry("findings", "array"),
-            java.util.Map.entry("signals", "array"), java.util.Map.entry("entries", "array"),
-            java.util.Map.entry("sections", "array"));
+    private static final Map<String, String> TYPES = Map.ofEntries(
+            Map.entry("limit", "integer"), Map.entry("topK", "integer"),
+            Map.entry("tokenBudget", "integer"), Map.entry("offset", "integer"),
+            Map.entry("maxTokens", "integer"), Map.entry("after", "integer"),
+            Map.entry("depth", "integer"),
+            Map.entry("contractVersion", "integer"), Map.entry("full", "boolean"),
+            Map.entry("includeIgnoredRules", "boolean"),
+            Map.entry("includeTrace", "boolean"),
+            Map.entry("ids", "array"), Map.entry("evidenceIds", "array"),
+            Map.entry("checkedRules", "array"), Map.entry("findings", "array"),
+            Map.entry("signals", "array"), Map.entry("entries", "array"),
+            Map.entry("sections", "array"));
 
     /** Per-tool enums where an argument name means something else elsewhere ({@code tool.arg}). */
-    private static final java.util.Map<String, java.util.List<String>> TOOL_ENUMS = java.util.Map.of(
-            "search_symbols.mode", java.util.List.of("lexical", "semantic", "hybrid"));
+    private static final Map<String, List<String>> TOOL_ENUMS = Map.of(
+            "search_symbols.mode", List.of("lexical", "semantic", "hybrid"));
 
-    private static final java.util.Map<String, java.util.List<String>> ENUMS = java.util.Map.of(
-            "verbosity", java.util.List.of("compact", "full"),
-            "executionMode", java.util.List.of("fast", "extended"),
-            "mode", java.util.List.of("working_tree", "commit"),
-            "status", java.util.List.of("active", "done"),
-            "contractVersion", java.util.List.of("1", "2"));
+    private static final Map<String, List<String>> ENUMS = Map.of(
+            "verbosity", List.of("compact", "full"),
+            "executionMode", List.of("fast", "extended"),
+            "mode", List.of("working_tree", "commit"),
+            "status", List.of("active", "done"),
+            "contractVersion", List.of("1", "2"));
 
-    private static java.util.List<String> concat(java.util.List<String> a, java.util.List<String> b) {
-        java.util.List<String> out = new java.util.ArrayList<>(a);
+    private static List<String> concat(List<String> a, List<String> b) {
+        List<String> out = new ArrayList<>(a);
         out.addAll(b);
         return out;
     }
@@ -490,7 +498,7 @@ public class McpDispatcher {
             declare(props, name, arg);
             required.add(arg);
         }
-        for (String arg : OPTIONAL.getOrDefault(name, java.util.List.of())) {
+        for (String arg : OPTIONAL.getOrDefault(name, List.of())) {
             declare(props, name, arg);
         }
         declare(props, name, "contractVersion");
@@ -508,7 +516,7 @@ public class McpDispatcher {
             p.putObject("items").put("type", arg.equals("findings") || arg.equals("signals") || arg.equals("entries")
                     ? "object" : "string");
         }
-        java.util.List<String> values = TOOL_ENUMS.getOrDefault(tool + "." + arg, ENUMS.get(arg));
+        List<String> values = TOOL_ENUMS.getOrDefault(tool + "." + arg, ENUMS.get(arg));
         if (values != null) {
             ArrayNode e = p.putArray("enum");
             values.forEach(v -> {
@@ -529,8 +537,8 @@ public class McpDispatcher {
         return r.toString();
     }
 
-    private static final java.util.Set<String> ID_KEYS = java.util.Set.of("id", "symbolId", "srcId", "dstId");
-    private static final java.util.Set<String> ID_ARRAYS = java.util.Set.of("callers", "tests");
+    private static final Set<String> ID_KEYS = Set.of("id", "symbolId", "srcId", "dstId");
+    private static final Set<String> ID_ARRAYS = Set.of("callers", "tests");
 
     /** Output id format: 1 = legacy {@code repo:path:symbolPath}, 2 = stored {@code repo://} URIs (specs/S2.7). */
     private int contractVersion(JsonNode args) {
@@ -545,12 +553,12 @@ public class McpDispatcher {
     }
 
     private JsonNode idsToUris(JsonNode payload) {
-        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        Set<String> ids = new LinkedHashSet<>();
         visitIds(payload, null, ids::add, null);
         if (ids.isEmpty()) {
             return payload;
         }
-        java.util.Map<String, String> uris = resolver.urisFor(ids);
+        Map<String, String> uris = resolver.urisFor(ids);
         if (uris.isEmpty()) {
             return payload;
         }
@@ -560,11 +568,11 @@ public class McpDispatcher {
     }
 
     /** Walks id-bearing fields; collects them, or replaces them in place when {@code uris} is given. */
-    private static void visitIds(JsonNode n, String key, java.util.function.Consumer<String> seen,
-                                 java.util.Map<String, String> uris) {
+    private static void visitIds(JsonNode n, String key, Consumer<String> seen,
+                                 Map<String, String> uris) {
         if (n.isObject()) {
             ObjectNode o = (ObjectNode) n;
-            java.util.List<String> names = new java.util.ArrayList<>();
+            List<String> names = new ArrayList<>();
             o.fieldNames().forEachRemaining(names::add);
             for (String f : names) {
                 JsonNode v = o.get(f);

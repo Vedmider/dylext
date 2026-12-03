@@ -50,7 +50,8 @@ public class GetEvidenceService implements GetEvidenceUseCase {
     }
 
     @Override
-    public AnalysisEnvelope getEvidence(String analysisId, List<String> evidenceIds, int maxTokens) {
+    public AnalysisEnvelope getEvidence(String analysisId, List<String> requestedIds, int maxTokens) {
+        List<String> evidenceIds = expandRanges(requestedIds);
         Instant now = Instant.now();
         AnalysisResult result = store.find(analysisId, now).orElseThrow(() -> new DylextToolException(
                 ErrorCode.ANALYSIS_EXPIRED, "analysis_id is unknown or expired: " + analysisId));
@@ -91,6 +92,41 @@ public class GetEvidenceService implements GetEvidenceUseCase {
                 .omitted(omitted)
                 .limitations(newer == null ? List.of() : List.of(io.github.vedmider.dylext.domain.analysis.Limitation.REVISION_SUPERSEDED))
                 .build();
+    }
+
+    private static final int MAX_RANGE = 100;
+
+    /** S5.36: {@code "eA..eB"} stands for eA, eA+1, ..., eB (at most {@value #MAX_RANGE} ids). */
+    static List<String> expandRanges(List<String> ids) {
+        List<String> out = new ArrayList<>();
+        for (String id : ids) {
+            int dots = id.indexOf("..");
+            if (dots < 0) {
+                out.add(id);
+                continue;
+            }
+            int from = parseOrdinal(id, id.substring(0, dots));
+            int to = parseOrdinal(id, id.substring(dots + 2));
+            if (to < from || to - from + 1 > MAX_RANGE) {
+                throw new IllegalArgumentException("evidence id range " + id + " must be ascending and hold at most "
+                        + MAX_RANGE + " ids");
+            }
+            for (int n = from; n <= to; n++) {
+                out.add("e" + n);
+            }
+        }
+        return out;
+    }
+
+    private static int parseOrdinal(String range, String id) {
+        try {
+            if (id.startsWith("e")) {
+                return Integer.parseInt(id.substring(1));
+            }
+        } catch (NumberFormatException ignored) {
+            // falls through to the error below
+        }
+        throw new IllegalArgumentException("evidence id range must look like e21..e40: " + range);
     }
 
     /** Deferred rows get their content now (one read, written back); rows whose symbol is gone are dropped. */

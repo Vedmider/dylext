@@ -244,15 +244,12 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                             ExplainSymbolService.withAll(ExplainSymbolService.withIndexPartial(ran.limitations(),
                                     building), ruleLimits), projected), catalog, repo))
                     .limitationDetails(ImpactProjection.ambiguityDetail(List.copyOf(ambiguousCallers))).build();
-        });
+        }, n -> prepareContent(targets, evidence.subList(0, n), verbosity), overheadCeiling);
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();
         List<Evidence> shown = evidence.subList(0, shownCount);
-        int content = targets.stream().mapToInt(t -> tokenizer.count(t.signature())).sum();
-        for (Evidence e : shown) {
-            content += EvidenceView.contentTokens(e, verbosity, tokenizer);
-        }
-        AnalysisEnvelope result = EnvelopeFitter.flagOverhead(fitted, content, overheadCeiling, tokenizer);
+        int content = prepareContent(targets, shown, verbosity);
+        AnalysisEnvelope result = fitted;
 
         List<Evidence> persisted = new ArrayList<>();
         for (int i = 0; i < evidence.size(); i++) {
@@ -319,5 +316,13 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             out.add(EvidenceAssembler.withId(e, "e" + n++, e.includedInInitialResponse()));
         }
         return out;
+    }
+
+    private int prepareContent(List<SymbolDigest> targets, List<Evidence> shown, Verbosity verbosity) {
+        int content = targets.stream().mapToInt(t -> tokenizer.count(t.signature())).sum();
+        for (Evidence e : shown) {
+            content += EvidenceView.contentTokens(e, verbosity, tokenizer);
+        }
+        return content;
     }
 }

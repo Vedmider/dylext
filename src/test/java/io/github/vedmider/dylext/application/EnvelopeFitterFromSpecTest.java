@@ -39,4 +39,22 @@ class EnvelopeFitterFromSpecTest {
 
         assertThat((List<String>) fit.payload()).containsExactly("x".repeat(20));
     }
+
+    private static AnalysisEnvelope wide(int rows, int used) {
+        return AnalysisEnvelope.builder().analysisId("A-1").repoId("r").repoRevision("abc")
+                .status(AnalysisStatus.COMPLETE).payload(List.of("x".repeat(100 * rows))).tokensUsed(used).build();
+    }
+
+    @Test
+    void theMetadataHeavyFlagNeverPushesTheResponseOverTheBudget() {
+        int size = EnvelopeFitter.measure(wide(3, 0), TOKENS);
+        int exact = EnvelopeFitter.measure(wide(3, size), TOKENS) + RESERVE;
+
+        AnalysisEnvelope fit = EnvelopeFitter.fit(3, exact, TOKENS, EnvelopeFitterFromSpecTest::wide, k -> 0, 0.20);
+
+        assertThat(fit.limitations()).as("content 0 -> metadata_heavy").isNotEmpty();
+        assertThat(EnvelopeFitter.measure(fit, TOKENS) + RESERVE).isLessThanOrEqualTo(exact);
+        assertThat(fit.tokensUsed()).isLessThanOrEqualTo(exact);
+        assertThat((List<String>) fit.payload()).as("the flag costs a row").containsExactly("x".repeat(200));
+    }
 }

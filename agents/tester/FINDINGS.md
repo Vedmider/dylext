@@ -687,3 +687,14 @@ parallel seq scan of every repo's symbols (47-72 ms) per type.
 Fix: `IndexUseCase.indexFiles` (batched reopen + ONE resolve); SyncService applies committed + overlay paths in one batch;
 supertype query adds `s.repo = ?`; index `symbols(repo, symbol_path)` (V32 / SQLite V7).
 Test `SyncResolvesOncePerSyncFromSpecIT` (red first: 6 resolves for 6 files).
+
+
+## F-066 The `metadata_heavy` flag was added after fitting and could push a response over `tokenBudget`   [status: FIXED] [sev: M] [app: dylext]
+Scenario: e2e WF09 after S5.36 added `callerCount`: `budget 382 used 383`.
+Root cause: analyze_impact, explain_symbol and prepare_implementation_context ran `EnvelopeFitter.fit`, then
+`flagOverhead` appended `metadata_heavy` and re-measured, without re-checking the budget (latent since S1.11; the extra
+field only made it visible).
+Fix: `EnvelopeFitter.fit(rows, budget, tokenizer, build, contentOf, ceiling)` applies the flag inside the fitting loop,
+so the budget check sees the flagged envelope; all three workflow tools use it.
+Test `EnvelopeFitterFromSpecTest.theMetadataHeavyFlagNeverPushesTheResponseOverTheBudget` (red was e2e WF09; the unit
+test targets the new overload); e2e WF09.

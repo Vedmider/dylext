@@ -234,15 +234,12 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
                     .limitations(withParserUnreachable(withAll(ran.limitations(), proj.limitations()), catalog, repo))
                     .limitationDetails(detail).build();
-        });
+        }, k -> explainContent(target, candidates.subList(0, k), verbosity), overheadCeiling);
 
         int shownCount = ((ExplainSymbolPayload) fitted.payload()).evidence().size();
         List<Evidence> shown = candidates.subList(0, shownCount);
-        int content = tokenizer.count(target.symbol().signature()) + tokenizer.count(target.symbol().docFirstLine());
-        for (Evidence e : shown) {
-            content += EvidenceView.contentTokens(e, verbosity, tokenizer);
-        }
-        AnalysisEnvelope result = EnvelopeFitter.flagOverhead(fitted, content, overheadCeiling, tokenizer);
+        int content = explainContent(target, shown, verbosity);
+        AnalysisEnvelope result = fitted;
         Set<String> shownIds = shown.stream().map(Evidence::evidenceId).collect(java.util.stream.Collectors.toSet());
         List<Evidence> persisted = evidence.stream().map(e -> EvidenceAssembler.withId(
                 e, e.evidenceId(), shownIds.contains(e.evidenceId()))).toList();
@@ -252,6 +249,14 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
                 shown.size(), result.omitted().stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum()));
         workflowLedger.record("explain_symbol", repo, result.tokensUsed(), shown);
         return result;
+    }
+
+    private int explainContent(Digest target, List<Evidence> shown, Verbosity verbosity) {
+        int content = tokenizer.count(target.symbol().signature()) + tokenizer.count(target.symbol().docFirstLine());
+        for (Evidence e : shown) {
+            content += EvidenceView.contentTokens(e, verbosity, tokenizer);
+        }
+        return content;
     }
 
     private static List<OmittedEntry> omitted(List<Evidence> all, List<Evidence> shown) {

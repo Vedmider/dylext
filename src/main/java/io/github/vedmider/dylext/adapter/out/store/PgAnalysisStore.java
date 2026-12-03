@@ -51,13 +51,14 @@ public class PgAnalysisStore implements AnalysisStore {
             rows.add(new Object[]{r.analysisId(), e.evidenceId(), seq++, e.category().wire(), e.subjectUri(),
                     e.repoPath(), e.startLine(), e.endLine(), e.revision(), e.sourceProvider(),
                     e.freshness().wire(), e.content(), e.tokenCost(), e.includedInInitialResponse(),
-                    e.certainty() == null ? null : e.certainty().wire()});
+                    e.certainty() == null ? null : e.certainty().wire(), e.distance()});
         }
         jdbc.batchUpdate("""
                 INSERT INTO evidence_items
                     (analysis_id, evidence_id, seq, category, subject_uri, repo_path, start_line,
-                     end_line, revision, source_provider, freshness, content, token_cost, included_initial, certainty)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                     end_line, revision, source_provider, freshness, content, token_cost, included_initial, certainty,
+                     distance)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, rows);
     }
 
@@ -130,7 +131,8 @@ public class PgAnalysisStore implements AnalysisStore {
             rs.getInt("end_line"), rs.getString("revision"), rs.getString("source_provider"),
             Freshness.fromWire(rs.getString("freshness")), rs.getString("content"),
             rs.getInt("token_cost"), rs.getBoolean("included_initial"),
-            rs.getString("certainty") == null ? null : ImpactCertainty.fromWire(rs.getString("certainty")));
+            rs.getString("certainty") == null ? null : ImpactCertainty.fromWire(rs.getString("certainty")),
+            rs.getInt("distance"));
 
     private String writeOmitted(List<OmittedEntry> v) {
         return write(v);

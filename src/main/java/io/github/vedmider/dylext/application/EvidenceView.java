@@ -41,7 +41,8 @@ final class EvidenceView {
                 e.repoPath() + ":" + e.startLine() + "-" + e.endLine(),
                 e.category() == EvidenceCategory.TEST_REF ? null : sig,
                 e.certainty() == null || e.certainty() == ImpactCertainty.CONFIRMED
-                        ? null : e.certainty().wire());
+                        ? null : e.certainty().wire(),
+                e.distance() > 1 ? e.distance() : null);
     }
 
     /** Tokens of what-and-where in a row; the rest of the response is metadata (§16.A overhead). */

@@ -267,7 +267,7 @@ class McpDispatcherTest {
     @Test
     void analyzeImpactIsAdvertisedAndRoutesSymbolIdAndLimit() throws Exception {
         when(analyzeUc.analyze("r:a.java:A#m()", 5, 0,
-                io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT)).thenReturn(
+                io.github.vedmider.dylext.domain.analysis.Verbosity.COMPACT, 1)).thenReturn(
                 io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope.builder()
                         .repoId("r").repoRevision("abc").status(
                                 io.github.vedmider.dylext.domain.analysis.AnalysisStatus.PARTIAL)

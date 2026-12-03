@@ -54,7 +54,7 @@ class WorkflowToolHandler implements ToolHandler {
                         args.path("tokenBudget").asInt(0), verbosity(args));
             }
             case "analyze_impact" -> analyzeImpact.analyze(targetSymbol(args), args.path("limit").asInt(0),
-                    args.path("tokenBudget").asInt(0), verbosity(args));
+                    args.path("tokenBudget").asInt(0), verbosity(args), args.path("depth").asInt(1));
             case "explain_symbol" -> explainSymbol.explain(targetSymbol(args), args.path("limit").asInt(0),
                     args.path("tokenBudget").asInt(0), verbosity(args));
             case "get_evidence" -> getEvidence.getEvidence(req(args, "analysisId"), ToolArgs.parseEvidenceIds(args),

@@ -195,18 +195,20 @@ class AnalyzeImpactFromSpecTest {
     }
 
     @Test
-    void callersBeyondThePersistCapAreCountedWithoutIds() {
+    void callersBeyondTheListedIdsArePersistedAndGivenAsARange() {
         impactIs(callers(130), List.of(), false, null);
 
         AnalysisEnvelope e = service.analyze(TARGET, 20, 0);
 
         ArgumentCaptor<AnalysisResult> saved = ArgumentCaptor.forClass(AnalysisResult.class);
         verify(store).save(saved.capture());
-        assertThat(saved.getValue().evidence()).hasSize(100);
-        OmittedEntry unpersisted = e.omitted().stream()
-                .filter(o -> o.category().equals("caller_unpersisted")).findFirst().orElseThrow();
-        assertThat(unpersisted.count()).isEqualTo(30);
-        assertThat(unpersisted.evidenceIds()).isEmpty();
+        assertThat(saved.getValue().evidence()).hasSize(130);
+        OmittedEntry callers = e.omitted().stream()
+                .filter(o -> o.category().equals("caller")).findFirst().orElseThrow();
+        assertThat(callers.count()).isEqualTo(110);
+        assertThat(callers.evidenceIds()).hasSize(100);
+        assertThat(callers.more()).isEqualTo("e121..e130");
+        assertThat(e.omitted()).noneMatch(o -> o.category().endsWith("_unpersisted"));
     }
 
     @Test

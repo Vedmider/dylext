@@ -77,6 +77,7 @@ final class EvidenceAssembler {
 
     static Evidence withId(Evidence e, String id, boolean included) {
         return new Evidence(id, e.category(), e.subjectUri(), e.repoPath(), e.startLine(), e.endLine(),
-                e.revision(), e.sourceProvider(), e.freshness(), e.content(), e.tokenCost(), included, e.certainty());
+                e.revision(), e.sourceProvider(), e.freshness(), e.content(), e.tokenCost(), included, e.certainty(),
+                e.distance());
     }
 }
