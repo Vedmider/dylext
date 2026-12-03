@@ -54,7 +54,7 @@ or `tokenBudget` on the first call instead of drilling repeatedly.
 
 Defaults: workflow tools read the call graph from the latest complete snapshot (`snapshotId` in the envelope) and sync also indexes uncommitted/untracked files; opt out with `SNAPSHOTS_READ=off` / `WORKTREE_OVERLAY=false`.
 
-Symbol ids: any `symbolId` argument accepts the legacy `repo:path:symbolPath` or the canonical `repo://<repo>/<path>#<symbolPath>`. Pass `contractVersion: 2` (or run with `dylext.contract.version=2`) to receive canonical URIs in engine-tool outputs too; the default (1) keeps legacy ids.
+Symbol ids: any `symbolId` argument accepts the legacy `repo:path:symbolPath` or the canonical `repo://<repo>/<path>#<symbolPath>`. Pass `contractVersion: 2` (or run with `dylext.contract.version=2`) to receive canonical URIs in engine-tool outputs too; the default (1) keeps legacy ids. In a URI, `%`, space, `#` and `?` of the path are percent-encoded (`%25 %20 %23 %3F`), and `%`/space in the symbol path; decode before showing a path. Every tool result carries `contractVersion` (1 or 2; a payload shape change bumps it). Add `includeTrace: true` to get the request's `traceId` in the result (quote it in bug reports).
 
 ## Ground answers before trusting them (anti-hallucination)
 

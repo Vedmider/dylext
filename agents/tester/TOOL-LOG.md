@@ -52,3 +52,4 @@ FALLBACK | time eval/probe runs + read sestacon scripts for M1/M2/M5 | dx index_
 
 FALLBACK | G17 XS02: where the gateway forwards X-Roles (a header string literal) | none (skipped dx first - own rule violation) | symbol search does not match string literals; search_text not tried | bash grep on dylext-gateway/src/main |
 FALLBACK | G17 DX08: which file collides symbolPaths (index 20416 != stored 20415) | list_repos/outline | no tool reports per-file duplicate symbolPaths dropped by upsert | scratch Dups.java over the extractor |
+VERIFY | uri writers across langs | impact_of SymbolUri | need non-call refs (uri column writers) | grep src/main

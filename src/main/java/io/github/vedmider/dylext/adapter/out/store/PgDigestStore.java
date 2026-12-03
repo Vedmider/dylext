@@ -247,8 +247,13 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public Optional<String> idForUri(String symbolUri) {
-        return jdbc.query("SELECT id FROM symbols WHERE symbol_uri = ?", (rs, i) -> rs.getString(1), symbolUri)
-                .stream().findFirst();
+        String id;
+        try {
+            id = io.github.vedmider.dylext.domain.analysis.SymbolUri.toId(symbolUri);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+        return jdbc.query("SELECT id FROM symbols WHERE id = ?", (rs, i) -> rs.getString(1), id).stream().findFirst();
     }
 
     @Override
@@ -263,15 +268,16 @@ public class PgDigestStore implements DigestStore {
         if (symbolIds.isEmpty()) {
             return out;
         }
-        jdbc.query("SELECT id, symbol_uri FROM symbols WHERE id = ANY (?)",
-                rs -> { out.put(rs.getString(1), rs.getString(2)); }, (Object) symbolIds.toArray(String[]::new));
+        jdbc.query("SELECT id FROM symbols WHERE id = ANY (?)",
+                rs -> { out.put(rs.getString(1), io.github.vedmider.dylext.domain.analysis.SymbolUri.fromId(rs.getString(1))); },
+                (Object) symbolIds.toArray(String[]::new));
         return out;
     }
 
     @Override
     public Optional<String> uriForId(String symbolId) {
-        return jdbc.query("SELECT symbol_uri FROM symbols WHERE id = ?", (rs, i) -> rs.getString(1), symbolId)
-                .stream().findFirst();
+        return jdbc.query("SELECT id FROM symbols WHERE id = ?", (rs, i) -> rs.getString(1), symbolId)
+                .stream().findFirst().map(io.github.vedmider.dylext.domain.analysis.SymbolUri::fromId);
     }
 
     @Override

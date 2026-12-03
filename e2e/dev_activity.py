@@ -2187,6 +2187,25 @@ def gf01(ctx, c):
     c.expect(got.ok and got.data.get("stalenessStatus") == "fresh", "staleness: %s" % show(got))
 
 
+@case("GF06", "repo:// URIs of a path with '#', '%' and spaces round-trip; results carry version and trace (S5.29)", "M",
+      "v2 get_digest emits the encoded URI, feeding it back resolves the id; contractVersion 1 by default; traceId on request")
+def gf06(ctx, c):
+    name = ctx.rname("gf06")
+    r = Repo.create(name)
+    r.write("a dir#1/U 1%.java", "package p;\npublic class U { void u() {} }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    sid = "%s:a dir#1/U 1%%.java:p.U#u()" % name
+    uri = "repo://%s/a%%20dir%%231/U%%201%%25.java#p.U#u()" % name
+    v2 = ctx.m.call("get_digest", {"symbolId": sid, "contractVersion": 2})
+    c.expect(v2.ok and uri in json.dumps(v2.data), "v2 uri not encoded: %s" % show(v2))
+    back = ctx.m.call("get_digest", {"symbolId": uri})
+    c.expect(back.ok and sid in json.dumps(back.data), "uri did not resolve: %s" % show(back))
+    raw = ctx.m.rpc("tools/call", {"name": "languages", "arguments": {"includeTrace": True}})
+    res = (raw or {}).get("result", {})
+    c.expect(res.get("contractVersion") == 1 and len(res.get("traceId") or "") >= 16, "version/trace: %s" % res)
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):

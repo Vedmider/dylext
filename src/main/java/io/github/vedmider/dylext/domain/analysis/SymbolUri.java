@@ -22,7 +22,8 @@ public record SymbolUri(String repo, String path, String symbolPath) {
         if (repo.isEmpty() || path.isEmpty() || symbolPath.isEmpty()) {
             throw new IllegalArgumentException("symbol id has an empty component: " + symbolId);
         }
-        return SCHEME + repo + "/" + RepoPathScopeGuard.canonicalize(path) + "#" + symbolPath;
+        return SCHEME + encode(repo, "%/ #?") + "/" + encode(RepoPathScopeGuard.canonicalize(path), "% #?") + "#"
+                + encode(symbolPath, "% ");
     }
 
     public static SymbolUri parse(String uri) {
@@ -35,12 +36,62 @@ public record SymbolUri(String repo, String path, String symbolPath) {
         if (slash <= 0 || hash < 0 || hash == slash + 1 || hash == rest.length() - 1) {
             throw new IllegalArgumentException("malformed symbol uri: " + uri);
         }
-        return new SymbolUri(rest.substring(0, slash), rest.substring(slash + 1, hash),
-                rest.substring(hash + 1));
+        return new SymbolUri(decode(rest.substring(0, slash)), decode(rest.substring(slash + 1, hash)),
+                decode(rest.substring(hash + 1)));
     }
 
     public static String toId(String symbolUri) {
         SymbolUri u = parse(symbolUri);
         return u.repo + ":" + u.path + ":" + u.symbolPath;
+    }
+
+    private static String encode(String s, String reserved) {
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (reserved.indexOf(c) >= 0) {
+                out.append('%').append(String.format("%02X", (int) c));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String decode(String s) {
+        if (s.indexOf('%') < 0) {
+            return s;
+        }
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            int hex = c == '%' ? hexAt(s, i + 1) : -1;
+            if (hex >= 0) {
+                bytes.write(hex);
+                i += 2;
+                continue;
+            }
+            flush(bytes, out);
+            out.append(c);
+        }
+        flush(bytes, out);
+        return out.toString();
+    }
+
+    private static int hexAt(String s, int i) {
+        if (i + 1 >= s.length()) {
+            return -1;
+        }
+        int hi = Character.digit(s.charAt(i), 16);
+        int lo = Character.digit(s.charAt(i + 1), 16);
+        return hi < 0 || lo < 0 ? -1 : hi * 16 + lo;
+    }
+
+    private static void flush(java.io.ByteArrayOutputStream bytes, StringBuilder out) {
+        if (bytes.size() > 0) {
+            out.append(bytes.toString(java.nio.charset.StandardCharsets.UTF_8));
+            bytes.reset();
+        }
     }
 }

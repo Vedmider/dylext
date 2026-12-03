@@ -372,8 +372,11 @@ public class McpDispatcher {
         ObjectNode item = content.addObject();
         item.put("type", "text");
         item.set("json", payloadJson);
-        if (version == 2) {
-            result.put("contractVersion", 2);
+        result.put("contractVersion", version);
+        if (args.path("includeTrace").asBoolean(false)) {
+            String trace = org.slf4j.MDC.get("traceId");
+            result.put("traceId", trace != null && !trace.isBlank() ? trace
+                    : java.util.UUID.randomUUID().toString().replace("-", ""));
         }
         result.set("tokens", json.valueToTree(ledger.totals()));
         if (epoch != null) {
@@ -633,6 +636,7 @@ public class McpDispatcher {
             java.util.Map.entry("maxTokens", "integer"), java.util.Map.entry("after", "integer"),
             java.util.Map.entry("contractVersion", "integer"), java.util.Map.entry("full", "boolean"),
             java.util.Map.entry("includeIgnoredRules", "boolean"),
+            java.util.Map.entry("includeTrace", "boolean"),
             java.util.Map.entry("ids", "array"), java.util.Map.entry("evidenceIds", "array"),
             java.util.Map.entry("checkedRules", "array"), java.util.Map.entry("findings", "array"),
             java.util.Map.entry("signals", "array"), java.util.Map.entry("entries", "array"),
@@ -671,6 +675,7 @@ public class McpDispatcher {
             declare(props, name, arg);
         }
         declare(props, name, "contractVersion");
+        declare(props, name, "includeTrace");
         return t;
     }
 

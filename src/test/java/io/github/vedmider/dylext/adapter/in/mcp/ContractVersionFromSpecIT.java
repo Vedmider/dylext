@@ -39,6 +39,9 @@ class ContractVersionFromSpecIT extends SharedPostgresTestBase {
         Files.createDirectories(dir.resolve("p"));
         Files.writeString(dir.resolve("p/T.java"), "package p;\npublic class T { public void hot() {} }\n");
         Files.writeString(dir.resolve("p/A.java"), "package p;\npublic class A { void a() { new T().hot(); } }\n");
+        Files.createDirectories(dir.resolve("p/odd dir#1"));
+        Files.writeString(dir.resolve("p/odd dir#1/U 100%.java"),
+                "package p;\npublic class U { void u() { new T().hot(); } }\n");
         try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
             git.add().addFilepattern(".").call();
             git.commit().setMessage("one").setAuthor("T", "t@e.com").setSign(false).call();
@@ -85,13 +88,38 @@ class ContractVersionFromSpecIT extends SharedPostgresTestBase {
     }
 
     @Test
-    void version1OrNoArgumentIsUnchangedAndCarriesNoVersionField() throws Exception {
+    void version1OrNoArgumentIsUnchangedAndCarriesVersionOne() throws Exception {
         JsonNode plain = call("impact_of", "{\"symbolId\":\"" + hotId + "\"}").path("result");
         JsonNode v1 = call("impact_of", "{\"symbolId\":\"" + hotId + "\",\"contractVersion\":1}").path("result");
 
         assertThat(v1.path("content")).isEqualTo(plain.path("content"));
-        assertThat(v1.has("contractVersion")).isFalse();
+        assertThat(v1.path("contractVersion").asInt()).isEqualTo(1);
+        assertThat(plain.path("contractVersion").asInt()).isEqualTo(1);
         assertThat(idValues(plain.path("content").get(0).path("json"))).allMatch(i -> i.startsWith("cv1:"));
+    }
+
+    @Test
+    void everyPayloadCarriesItsVersion() throws Exception {
+        for (String[] t : new String[][] {{"list_repos", "{}"}, {"languages", "{}"},
+                {"repo_overview", "{\"repo\":\"cv1\"}"}, {"search_symbols", "{\"repo\":\"cv1\",\"query\":\"hot\"}"},
+                {"analyze_impact", "{\"repo\":\"cv1\",\"symbol\":\"hot\"}"},
+                {"explain_symbol", "{\"repo\":\"cv1\",\"symbol\":\"hot\",\"contractVersion\":2}"}}) {
+            JsonNode r = call(t[0], t[1]);
+            assertThat(r.has("error")).as(t[0] + " " + r).isFalse();
+            assertThat(r.path("result").path("contractVersion").asInt()).as(t[0])
+                    .isEqualTo(t[1].contains("\"contractVersion\":2") ? 2 : 1);
+        }
+    }
+
+    @Test
+    void aPathWithReservedCharactersRoundTripsAsAUri() throws Exception {
+        String id = REPO + ":p/odd dir#1/U 100%.java:p.U#u()";
+        JsonNode r = call("get_digest", "{\"symbolId\":\"" + id + "\",\"contractVersion\":2}").path("result");
+        List<String> ids = idValues(r.path("content").get(0).path("json"));
+        assertThat(ids).contains("repo://cv1/p/odd%20dir%231/U%20100%25.java#p.U#u()");
+        JsonNode back = call("get_digest", "{\"symbolId\":\"repo://cv1/p/odd%20dir%231/U%20100%25.java#p.U#u()\"}");
+        assertThat(back.path("result").path("content").get(0).path("json").path("symbol").path("id").asText())
+                .isEqualTo(id);
     }
 
     @Test
