@@ -656,8 +656,10 @@ Test `SemanticSearchFromSpecIT.aRenamedSymbolIsNeverReturned` (now searches befo
 Also found by GF05: a freshly indexed repo waited behind every other repo's embedding backlog; a semantic search now
 marks its repo as wanted (embedded first). Test `SemanticIndexFromSpecIT.aSearchedRepoIsEmbeddedBeforeOtherRepos`.
 
-## F-063 Semantic search on a 20k-symbol repo adds 80-150 ms over lexical   [status: OPEN] [sev: L] [app: dylext]
+## F-063 Semantic search on a 20k-symbol repo adds 80-150 ms over lexical   [status: FIXED] [sev: L] [app: dylext]
 Scenario: UC-G11.15 (+50 ms). rw-sec-certm: semantic ~245-320 ms vs lexical ~165 ms; the exact cosine scan over the
 repo's vectors is ~110 ms in Postgres. Plan: a per-model HNSW partial index (`(vec::vector(dims)) vector_cosine_ops
 WHERE model = ?`, built by the worker with `max_parallel_maintenance_workers = 0`: the default build hit the 64 MB
 /dev/shm of the container) and `hnsw.iterative_scan = relaxed_order` for the repo filter; re-measure.
+F-063 fix (S5.11e, user 5A): per-model HNSW partial index built by the idle worker, iterative scan for the repo filter;
+rw-sec-certm semantic median 300 -> 126 ms, top-10 overlap with exact 1.00. Test `AnnIndexFromSpecIT`.

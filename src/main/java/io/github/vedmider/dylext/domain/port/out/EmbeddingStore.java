@@ -32,6 +32,11 @@ public interface EmbeddingStore {
     /** Live non-module symbols of the repo ranked by cosine similarity to {@code query} (current model only). */
     List<Scored> nearest(String repo, String model, float[] query, int limit, String pathPrefix);
 
+    /** Builds the approximate-nearest-neighbour index of {@code model} if missing; true when one exists after. */
+    default boolean ensureAnnIndex(String model) {
+        return false;
+    }
+
     /** Drops rows of other models and rows no live symbol uses; returns rows deleted. */
     int collectGarbage(String model);
 }

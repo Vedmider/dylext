@@ -22,7 +22,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G8 | [FIXED in Iteration 62] `prepare_implementation_context` returns no review rules and no limitation saying so (plan S1.6 left open) | code | `ReviewRuleResolver` used only by `ReviewChangeService`; no rule handling in prepare | 2 | S-M | OPEN |
 | G9 | [FIXED in Iteration 62] PR / older-commit review cannot run graph rules without a base snapshot; no fallback | live + code | `ReviewChangeService.baseGraph` 455-475; base never synced -> both rules `unable_to_evaluate`, real caller missed | 2 | M | OPEN |
 | G10 | Code-recall chunks of deleted/renamed symbols are never removed from Sestacon | live + code | gateway `McpAggregator:278-292` embeds `code:<symbolId>`, no delete; renamed method's chunk scored 0.428, dropped as `unverified: 1` | 2 | - | DROPPED (superseded by G11 decision) |
-| G11 | [IN PROGRESS: phase a done; M4 = background embedding, types and public methods first (user, Iteration 63); phase b done (S5.11b), phase c done (S5.11c), phase d done (S5.11d), phase f done (S5.11f); phase e open (needs a code-aware model)] Code-recall score is not used in ranking (ADR-03); root cause: code vectors live in a second store (Sestacon) | code | `EvidenceRanker` orders by certainty, distance, signal weight only; S4.11 pipeline duplicates code into Sestacon | 2 | M-L | DECIDED: vectors in Dylext, Sestacon embeds |
+| G11 | [IN PROGRESS: phase a done; M4 = background embedding, types and public methods first (user, Iteration 63); phase b done (S5.11b), phase c done (S5.11c), phase d done (S5.11d), phase f done (S5.11f); phase e: user chose A (jina-embeddings-v2-base-code A/B); F-063 ANN index done (S5.11e)] Code-recall score is not used in ranking (ADR-03); root cause: code vectors live in a second store (Sestacon) | code | `EvidenceRanker` orders by certainty, distance, signal weight only; S4.11 pipeline duplicates code into Sestacon | 2 | M-L | DECIDED: vectors in Dylext, Sestacon embeds |
 | G12 | [FIXED in Iteration 62] Knowledge features silently missing in `vector` retrieval mode; drafts served as approved; `matchIfMissing` defaults the code to vector | code | `PgVectorDocumentStore` overrides only add/search/replace/delete/isReadable/sourceTokens; `DocumentStore` defaults; `AdapterConfig:88` | 2 | M- | DECIDED: option D |
 | G13 | [FIXED in Iteration 63] Event relay cursor is one global max seq; a second Dylext instance makes the relay skip events | code | `PgDriftStore:45` `SELECT COALESCE(max(seq),0) FROM inbox_events` | 3 | M | FIXED (S5.13) |
 | G14 | [FIXED in Iteration 62] `unresolved_dynamic_edges` limitation does not say which edges or how many | live | `analyze_impact PgStore` -> `["unresolved_dynamic_edges","metadata_heavy"]`, no detail | 3 | S | OPEN |
@@ -592,6 +592,12 @@ Use cases:
   gateway tools, then tokens, calls and correctness are recorded per task from the session transcript.
 - UC-G20.2 Given the two arms, then the S0.4b gate is evaluated on real sessions with paired CI.
 Behavioral tests: `e2e/bench_live.py` produces JSONL per session; `AbComparison`-style paired report.
+Decision (user, Iteration 63): option A, real Kiro agent sessions, run at most once a day (not per commit).
+Mechanism: `kiro-cli chat --no-interactive --output-format stream-json --model <pinned> --agent <arm>`; the ACP event
+stream gives per-run credits (`turn_completion.promptTurnSummaries`), context tokens (`context_usage.breakdown`),
+every tool call, elapsed time and the final answer, which is scored against the grep truth. Two agent configs with
+the same prompt and task text: stock (built-ins only) and dylext (built-ins + `dx`/gateway). `/usage` is an
+interactive slash command (not available headless); it serves as the manual cross-check of the daily account total.
 Steps: decision on which agent/model and budget (costs LLM tokens); script the sessions; keep the emulated arms as a
 cheap regression.
 

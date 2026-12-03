@@ -118,6 +118,29 @@ public class PgEmbeddingStore implements EmbeddingStore {
         String prefix = pathPrefix == null || pathPrefix.isBlank() ? null : pathPrefix.replace("%", "\\%")
                 .replace("_", "\\_") + "%";
         String where = "s.repo = ? AND " + NOT_MODULE + (prefix == null ? "" : " AND s.file_path LIKE ? ESCAPE '\\'");
+        if (!sqlite && annDims(model) == query.length) {
+            String cast = "vector(" + query.length + ")";
+            String q = literal(query);
+            List<Object> annArgs = new ArrayList<>(List.of(q, model, repo));
+            if (prefix != null) {
+                annArgs.add(prefix);
+            }
+            annArgs.add(q);
+            annArgs.add(limit);
+            // iterative scan: the index keeps yielding neighbours until enough rows of this repo pass the filter
+            return tx.execute(st -> {
+                jdbc.execute("SET LOCAL plan_cache_mode = force_custom_plan");
+                jdbc.execute("SET LOCAL hnsw.iterative_scan = relaxed_order");
+                jdbc.execute("SET LOCAL hnsw.ef_search = 100");
+                List<Scored> hits = jdbc.query("SELECT s.id, 1 - ((e.vec::" + cast + ") <=> CAST(? AS " + cast + ")) "
+                                + "AS sim FROM symbol_embeddings e JOIN symbols s ON s.embed_key = e.embed_key "
+                                + "WHERE e.model = ? AND " + where + " ORDER BY (e.vec::" + cast + ") <=> CAST(? AS "
+                                + cast + ") LIMIT ?",
+                        (rs, i) -> new Scored(rs.getString(1), rs.getDouble(2)), annArgs.toArray());
+                return hits.stream().sorted(java.util.Comparator.comparingDouble(Scored::score).reversed()
+                        .thenComparing(Scored::symbolId)).toList();   // relaxed_order may return slightly out of order
+            });
+        }
         if (!sqlite) {
             String q = literal(query);
             List<Object> args = new ArrayList<>(List.of(q, model, repo));
@@ -156,6 +179,52 @@ public class PgEmbeddingStore implements EmbeddingStore {
                 }, args.toArray());
         return all.stream().sorted(java.util.Comparator.comparingDouble(Scored::score).reversed()
                 .thenComparing(Scored::symbolId)).limit(limit).toList();
+    }
+
+    private final Map<String, Integer> annDims = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String annIndexName(String model) {
+        return "symbol_embeddings_ann_" + io.github.vedmider.dylext.domain.model.Hashing.sha256(model).substring(0, 12);
+    }
+
+    /** Dimensions of the model's ANN index, or -1 without one (remembered once found). */
+    private int annDims(String model) {
+        Integer d = annDims.get(model);
+        if (d != null) {
+            return d;
+        }
+        boolean exists = !jdbc.queryForList("SELECT 1 FROM pg_indexes WHERE indexname = ?", Integer.class,
+                annIndexName(model)).isEmpty();
+        int dims = !exists ? -1 : jdbc.queryForList("SELECT dims FROM symbol_embeddings WHERE model = ? LIMIT 1",
+                Integer.class, model).stream().findFirst().orElse(-1);
+        if (dims > 0) {
+            annDims.put(model, dims);
+        }
+        return dims;
+    }
+
+    @Override
+    public boolean ensureAnnIndex(String model) {
+        if (sqlite || model == null) {
+            return false;
+        }
+        if (annDims(model) > 0) {
+            return true;
+        }
+        Integer dims = jdbc.queryForList("SELECT dims FROM symbol_embeddings WHERE model = ? LIMIT 1", Integer.class,
+                model).stream().findFirst().orElse(null);
+        if (dims == null || dims <= 0) {
+            return false;
+        }
+        String literalModel = "'" + model.replace("'", "''") + "'";   // a partial index predicate cannot be a bind value
+        tx.executeWithoutResult(st -> {
+            jdbc.execute("SET LOCAL maintenance_work_mem = '64MB'");   // the default build overflowed a 64 MB /dev/shm
+            jdbc.execute("SET LOCAL max_parallel_maintenance_workers = 0");
+            jdbc.execute("CREATE INDEX IF NOT EXISTS " + annIndexName(model) + " ON symbol_embeddings USING hnsw "
+                    + "((vec::vector(" + dims + ")) vector_cosine_ops) WHERE model = " + literalModel);
+        });
+        annDims.remove(model);
+        return annDims(model) > 0;
     }
 
     private static double norm(float[] v) {

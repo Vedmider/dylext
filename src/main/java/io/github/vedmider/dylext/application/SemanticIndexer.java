@@ -141,7 +141,9 @@ public class SemanticIndexer {
         }
         lastGc = System.currentTimeMillis();
         try {
-            return store.collectGarbage(e.model());
+            int dropped = store.collectGarbage(e.model());
+            store.ensureAnnIndex(e.model());   // built once, when the backlog is empty
+            return dropped;
         } catch (RuntimeException ex) {
             LOG.debug("embedding garbage collection failed: {}", ex.toString());
             return 0;
