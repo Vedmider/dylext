@@ -41,6 +41,10 @@ def worktree(repo_root):
         os.makedirs(WORK, exist_ok=True)
         subprocess.run(["git", "-C", repo_root, "worktree", "add", "-q", "--detach", dst, "HEAD"], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    head = subprocess.run(["git", "-C", repo_root, "rev-parse", "HEAD"], stdout=subprocess.PIPE,
+                          universal_newlines=True).stdout.strip()
+    subprocess.run(["git", "-C", dst, "checkout", "-q", "--force", "--detach", head], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)   # same revision Dylext indexed; drops edits a session made
     return dst
 
 
