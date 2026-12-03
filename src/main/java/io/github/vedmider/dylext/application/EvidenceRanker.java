@@ -45,7 +45,17 @@ final class EvidenceRanker {
                         ? io.github.vedmider.dylext.domain.analysis.ImpactCertainty.POTENTIAL_IMPACT
                         : io.github.vedmider.dylext.domain.analysis.ImpactCertainty.CONFIRMED,
                 weight.getOrDefault(d.subjectUri(), 0.0), d.tokenCost())).toList();
-        return rank(items).stream().map(i -> byUri.get(i.id())).toList();
+        return rank(items).stream().map(i -> byUri.get(i.id()).withCertainty(itemCertainty(byUri.get(i.id()), i)))
+                .toList();
+    }
+
+    /** UC-G29.4: type references and interface users are potential by kind; a call row keeps its ranked certainty. */
+    private static io.github.vedmider.dylext.domain.analysis.ImpactCertainty itemCertainty(
+            io.github.vedmider.dylext.domain.analysis.Evidence e, RankItem i) {
+        return switch (e.category()) {
+            case TYPE_REF, VIA_INTERFACE -> io.github.vedmider.dylext.domain.analysis.ImpactCertainty.POTENTIAL_IMPACT;
+            default -> i.certainty();
+        };
     }
 
     static List<RankItem> rank(List<RankItem> items) {

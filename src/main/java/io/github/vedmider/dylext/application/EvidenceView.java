@@ -38,7 +38,9 @@ final class EvidenceView {
         String sig = first.length() > SIG_MAX ? first.substring(0, SIG_MAX) : first;
         return new CompactEvidence(e.evidenceId(), e.category().wire(), sym,
                 e.repoPath() + ":" + e.startLine() + "-" + e.endLine(),
-                e.category() == EvidenceCategory.TEST_REF ? null : sig);
+                e.category() == EvidenceCategory.TEST_REF ? null : sig,
+                e.certainty() == null || e.certainty() == io.github.vedmider.dylext.domain.analysis.ImpactCertainty.CONFIRMED
+                        ? null : e.certainty().wire());
     }
 
     /** Tokens of what-and-where in a row; the rest of the response is metadata (§16.A overhead). */

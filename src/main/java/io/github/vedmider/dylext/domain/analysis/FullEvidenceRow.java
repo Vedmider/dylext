@@ -71,7 +71,9 @@ public record FullEvidenceRow(@JsonIgnore Evidence evidence,
             g.writeString(r.uri());
             g.writeString(r.lines());
             g.writeString(r.content());
-            if (r.revision() != null || r.provider() != null || r.freshness() != null) {
+            ImpactCertainty c = r.evidence().certainty();
+            String cert = c == null || c == ImpactCertainty.CONFIRMED ? null : c.wire();
+            if (r.revision() != null || r.provider() != null || r.freshness() != null || cert != null) {
                 g.writeStartObject();
                 if (r.revision() != null) {
                     g.writeStringField("revision", r.revision());
@@ -81,6 +83,9 @@ public record FullEvidenceRow(@JsonIgnore Evidence evidence,
                 }
                 if (r.freshness() != null) {
                     g.writeObjectField("freshness", r.freshness());
+                }
+                if (cert != null) {
+                    g.writeStringField("certainty", cert);
                 }
                 g.writeEndObject();
             }

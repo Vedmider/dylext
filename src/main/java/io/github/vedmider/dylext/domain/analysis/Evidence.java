@@ -9,7 +9,17 @@ import java.util.Objects;
 public record Evidence(String evidenceId, EvidenceCategory category, String subjectUri, String repoPath,
                        int startLine, int endLine, String revision, String sourceProvider,
                        Freshness freshness, String content, int tokenCost,
-                       boolean includedInInitialResponse) {
+                       boolean includedInInitialResponse,
+                       @com.fasterxml.jackson.annotation.JsonInclude(
+                               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       ImpactCertainty certainty) {
+
+    public Evidence(String evidenceId, EvidenceCategory category, String subjectUri, String repoPath,
+                    int startLine, int endLine, String revision, String sourceProvider,
+                    Freshness freshness, String content, int tokenCost, boolean includedInInitialResponse) {
+        this(evidenceId, category, subjectUri, repoPath, startLine, endLine, revision, sourceProvider, freshness,
+                content, tokenCost, includedInInitialResponse, null);
+    }
 
     public Evidence {
         Objects.requireNonNull(evidenceId, "evidenceId");
@@ -30,6 +40,11 @@ public record Evidence(String evidenceId, EvidenceCategory category, String subj
 
     public Evidence withContent(String text, int cost, Freshness f) {
         return new Evidence(evidenceId, category, subjectUri, repoPath, startLine, endLine, revision, sourceProvider,
-                f, text, cost, includedInInitialResponse);
+                f, text, cost, includedInInitialResponse, certainty);
+    }
+
+    public Evidence withCertainty(ImpactCertainty c) {
+        return new Evidence(evidenceId, category, subjectUri, repoPath, startLine, endLine, revision, sourceProvider,
+                freshness, content, tokenCost, includedInInitialResponse, c);
     }
 }
