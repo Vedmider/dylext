@@ -95,6 +95,14 @@ public interface DigestStore {
     /** Persist the git sha last indexed for a repo (incremental-sync cursor). */
     void saveRepoCursor(String repo, String sha);
 
+    /** The branch the owner indexed (S5.30 UC-G30.6); a null branch (detached HEAD) is stored as null. */
+    default void saveRepoBranch(String repo, String branch) {
+    }
+
+    default Optional<String> repoBranch(String repo) {
+        return Optional.empty();
+    }
+
     /** Generation that built the repo's index (0 = unknown/pre-versioning). */
     default int indexGeneration(String repo) {
         return io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT;

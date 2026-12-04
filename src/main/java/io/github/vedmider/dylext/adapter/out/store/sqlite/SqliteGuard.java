@@ -105,6 +105,28 @@ public final class SqliteGuard {
         return out;
     }
 
+    /** S5.30: drops {@code <db>.corrupt-<epoch ms>[-wal|-shm]} files older than {@code retentionMs}; returns the count. */
+    public static int removeOldQuarantines(Path db, long retentionMs, long now) {
+        String prefix = db.getFileName() + ".corrupt-";
+        int removed = 0;
+        try (var files = Files.list(db.toAbsolutePath().getParent())) {
+            for (Path p : files.toList()) {
+                String name = p.getFileName().toString();
+                if (!name.startsWith(prefix)) {
+                    continue;
+                }
+                String stamp = name.substring(prefix.length()).replaceAll("-(wal|shm)$", "");
+                if (stamp.chars().allMatch(Character::isDigit) && !stamp.isEmpty()
+                        && now - Long.parseLong(stamp) > retentionMs && Files.deleteIfExists(p)) {
+                    removed++;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            return removed;   // a listing failure only skips the cleanup
+        }
+        return removed;
+    }
+
     private static Path quarantine(Path db) {
         Path target = db.resolveSibling(db.getFileName() + ".corrupt-" + System.currentTimeMillis());
         try {

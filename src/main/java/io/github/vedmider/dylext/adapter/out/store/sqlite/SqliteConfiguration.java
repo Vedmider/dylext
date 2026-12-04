@@ -1,5 +1,9 @@
 package io.github.vedmider.dylext.adapter.out.store.sqlite;
 
+import org.springframework.context.event.EventListener;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import io.github.vedmider.dylext.application.RepoIndexedEvent;
 import io.github.vedmider.dylext.domain.port.in.IndexUseCase;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -57,6 +61,11 @@ public class SqliteConfiguration {
             createParentDirectory(db);
             Recovery r = factory.getBean(Recovery.class);
             r.db = db;
+            long retentionDays = Long.parseLong(env.getProperty("dylext.sqlite.corrupt-retention-days", "7"));
+            int removed = SqliteGuard.removeOldQuarantines(db, retentionDays * 24 * 3600 * 1000, System.currentTimeMillis());
+            if (removed > 0) {
+                LOG.info("removed {} quarantined SQLite file(s) older than {} days", removed, retentionDays);
+            }
             r.outcome = SqliteGuard.check(db, knownSchemaVersion());
             if (r.outcome.status() == SqliteGuard.Status.QUARANTINED) {
                 LOG.warn("SQLite index {} quarantined to {} ({}); rebuilding {} repo(s) from Git: {}", db,
@@ -81,7 +90,14 @@ public class SqliteConfiguration {
             if (recovery.outcome().status() != SqliteGuard.Status.QUARANTINED) {
                 return;
             }
-            Thread t = new Thread(() -> recovery.outcome().repos().forEach((repo, root) -> {
+            Map<String, String> repos = recovery.outcome().repos();
+            int threads = Math.max(1, Math.min(repos.size(), Math.min(4, Runtime.getRuntime().availableProcessors())));
+            ExecutorService pool = Executors.newFixedThreadPool(threads, r -> {
+                Thread t = new Thread(r, "dylext-sqlite-rebuild");
+                t.setDaemon(true);
+                return t;
+            });
+            repos.forEach((repo, root) -> pool.submit(() -> {
                 if (!Files.isDirectory(Path.of(root, ".git")) && !Files.isRegularFile(Path.of(root, ".git"))) {
                     LOG.warn("not rebuilding {}: {} is no longer a Git work tree", repo, root);
                     return;
@@ -92,9 +108,8 @@ public class SqliteConfiguration {
                 } catch (RuntimeException e) {
                     LOG.warn("rebuild of {} failed: {}", repo, e.toString());
                 }
-            }), "dylext-sqlite-rebuild");
-            t.setDaemon(true);
-            t.start();
+            }));
+            pool.shutdown();   // S5.30: repos rebuild in parallel; the threads end when the queue is empty
         };
     }
 
@@ -113,8 +128,14 @@ public class SqliteConfiguration {
             this.jdbc = jdbc;
         }
 
+        /** S5.30: a newly indexed repo is registered at once, not at the next scheduled refresh. */
+        @EventListener
+        public void onRepoIndexed(RepoIndexedEvent event) {
+            write();
+        }
+
         @Scheduled(initialDelay = 0, fixedDelay = 60_000)
-        public void write() {
+        public synchronized void write() {
             if (recovery.db == null) {
                 return;
             }

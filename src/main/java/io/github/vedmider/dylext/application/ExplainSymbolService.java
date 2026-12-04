@@ -101,6 +101,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         if (!out.contains(Limitation.STALENESS_UNVERIFIED) && catalog.stale(repo)) {
             out.add(Limitation.STALENESS_UNVERIFIED);   // S1.20: the previous index answered
         }
+        if (!out.contains(Limitation.BRANCH_NOT_INDEXED) && catalog.branchNotIndexed(repo)) {
+            out.add(Limitation.BRANCH_NOT_INDEXED);   // S5.30: the owner indexes another branch
+        }
         return out.size() == base.size() ? base : out;
     }
 

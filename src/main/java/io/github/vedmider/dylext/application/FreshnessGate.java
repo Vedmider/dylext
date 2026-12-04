@@ -96,6 +96,18 @@ public class FreshnessGate {
         } catch (RuntimeException e) {
             log.debug("reader checkout of {} unreadable: {}", repo, e.toString());
         }
+        String indexedBranch = store.repoBranch(repo).orElse(null);
+        String localBranch = null;
+        try {
+            localBranch = local != null && head != null ? vcs.currentBranch(local) : null;
+        } catch (RuntimeException e) {
+            log.debug("reader branch of {} unreadable: {}", repo, e.toString());
+        }
+        if (indexedBranch != null && localBranch != null && !indexedBranch.equals(localBranch)) {
+            otherBranch.add(repo);   // S5.30: the owner never indexes this branch, so waiting does not help
+        } else {
+            otherBranch.remove(repo);
+        }
         if (head != null && head.equals(store.repoCursor(repo).orElse(null))) {
             stale.remove(repo);
         } else {
@@ -145,6 +157,13 @@ public class FreshnessGate {
         t.setDaemon(true);
         return t;
     });
+
+    private final java.util.Set<String> otherBranch = ConcurrentHashMap.newKeySet();
+
+    /** S5.30 UC-G30.6: a reader's checkout is on a branch other than the one the owner indexed. */
+    public boolean branchNotIndexed(String repo) {
+        return repo != null && otherBranch.contains(repo);
+    }
 
     /** S1.20: the index may lag HEAD (a sync is still running or the last one failed). */
     public boolean isStale(String repo) {

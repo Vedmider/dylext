@@ -19,6 +19,11 @@ public interface RepoCatalogUseCase {
     }
 
     /** The index may lag HEAD: a freshness sync is still running or the last one failed (S1.20). */
+    /** S5.30 UC-G30.6: a reader's checkout is on a branch the owner never indexed. */
+    default boolean branchNotIndexed(String repo) {
+        return false;
+    }
+
     default boolean stale(String repo) {
         return false;
     }

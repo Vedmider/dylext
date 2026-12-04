@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.context.ApplicationEventPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.model.CodeEdge;
@@ -53,17 +54,25 @@ public class IndexService implements IndexUseCase {
     private final Tokenizer tokenizer;
     private final VcsClient vcs;
     private final MeterRegistry metrics;
+    private final ApplicationEventPublisher events;
     private final IndexActivity activity;
     private final SnapshotRecorder snapshots;
 
     public IndexService(LanguageRouter router, DigestStore store, Tokenizer tokenizer, VcsClient vcs,
                         MeterRegistry metrics) {
-        this(router, store, tokenizer, vcs, metrics, new SnapshotRecorder(null), new IndexActivity());
+        this(router, store, tokenizer, vcs, metrics, new SnapshotRecorder(null), new IndexActivity(), e -> { });
+    }
+
+    public IndexService(LanguageRouter router, DigestStore store, Tokenizer tokenizer, VcsClient vcs,
+                        MeterRegistry metrics, SnapshotRecorder snapshots, IndexActivity activity) {
+        this(router, store, tokenizer, vcs, metrics, snapshots, activity, e -> { });
     }
 
     @Autowired
     public IndexService(LanguageRouter router, DigestStore store, Tokenizer tokenizer, VcsClient vcs,
-                        MeterRegistry metrics, SnapshotRecorder snapshots, IndexActivity activity) {
+                        MeterRegistry metrics, SnapshotRecorder snapshots, IndexActivity activity,
+                        ApplicationEventPublisher events) {
+        this.events = events;
         this.router = router;
         this.store = store;
         this.tokenizer = tokenizer;
@@ -164,8 +173,10 @@ public class IndexService implements IndexUseCase {
         String head = vcs.headSha(rootStr);
         if (head != null) {
             store.saveRepoCursor(repo, head);
+            store.saveRepoBranch(repo, vcs.currentBranch(rootStr));
         }
         recordIndexMetrics(tally);
+        events.publishEvent(new RepoIndexedEvent(repo, rootStr));
         return new IndexResult(repo, tally.scanned, tally.indexed, tally.unchanged, tally.symbols,
                 tally.failed, tally.degraded, tally.unsupported, tally.unreachable, tally.problems,
                 vcs.currentBranch(rootStr), head, replaced);

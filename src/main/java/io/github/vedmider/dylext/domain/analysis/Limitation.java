@@ -15,7 +15,8 @@ public enum Limitation {
     PARSER_UNREACHABLE("parser_unreachable"),
     RULES_UNAVAILABLE("rules_unavailable"),
     SEMANTIC_UNAVAILABLE("semantic_unavailable"),
-    SEMANTIC_PARTIAL("semantic_partial");
+    SEMANTIC_PARTIAL("semantic_partial"),
+    BRANCH_NOT_INDEXED("branch_not_indexed");
 
     private final String wire;
 

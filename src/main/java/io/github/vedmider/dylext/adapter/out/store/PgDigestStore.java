@@ -181,7 +181,7 @@ public class PgDigestStore implements DigestStore {
                 WHERE repo = ? AND symbol_path <> '<module>'
                   AND (lower(name) LIKE ? OR lower(signature) LIKE ? OR lower(doc_first_line) LIKE ?)
                   AND left(file_path, length(?::text)) = ?::text
-                ORDER BY relevance DESC, name
+                ORDER BY relevance DESC, name COLLATE "C", id COLLATE "C"
                 LIMIT ?
                 """, SYMBOL,
                 query.toLowerCase(), like, like, like,
@@ -323,6 +323,17 @@ public class PgDigestStore implements DigestStore {
     @Override
     public void saveRepoCursor(String repo, String sha) {
         jdbc.update("UPDATE repo_state SET git_cursor=?, updated_at=now() WHERE repo=?", sha, repo);
+    }
+
+    @Override
+    public void saveRepoBranch(String repo, String branch) {
+        jdbc.update("UPDATE repo_state SET branch=? WHERE repo=?", branch, repo);
+    }
+
+    @Override
+    public Optional<String> repoBranch(String repo) {
+        return jdbc.query("SELECT branch FROM repo_state WHERE repo=?", (rs, i) -> rs.getString(1), repo).stream()
+                .filter(java.util.Objects::nonNull).findFirst();
     }
 
     @Override

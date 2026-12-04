@@ -152,6 +152,11 @@ public class RepoCatalogService implements RepoCatalogUseCase {
     }
 
     @Override
+    public boolean branchNotIndexed(String repo) {
+        return freshness != null && freshness.branchNotIndexed(repo);
+    }
+
+    @Override
     public boolean stale(String repo) {
         return freshness != null && freshness.isStale(repo);
     }

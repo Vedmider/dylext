@@ -62,6 +62,7 @@ public class SyncService implements SyncUseCase {
             int changed = index.index(repo, root).filesIndexed();
             if (head != null) {
                 store.saveRepoCursor(repo, head);
+                store.saveRepoBranch(repo, branch);
             }
             store.saveIndexGeneration(repo, IndexGeneration.CURRENT);
             return new SyncResult(repo, null, head, changed, true, branch);
@@ -80,6 +81,7 @@ public class SyncService implements SyncUseCase {
             }
             if (head != null) {
                 store.saveRepoCursor(repo, head);
+                store.saveRepoBranch(repo, branch);
             }
             snapshots.ready(snapshot, changed, () -> head != null && head.equals(store.repoCursor(repo).orElse(null)));
             return new SyncResult(repo, cursor.get(), head, changed.size(), false, branch);
@@ -107,6 +109,7 @@ public class SyncService implements SyncUseCase {
         }
         if (head != null) {
             store.saveRepoCursor(repo, head);
+            store.saveRepoBranch(repo, branch);
         }
         store.saveWorktreeState(repo, fp, dirtyNow);
         snapshots.ready(snapshot, List.copyOf(touched), parent, () -> head != null

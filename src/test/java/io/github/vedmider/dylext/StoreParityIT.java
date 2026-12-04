@@ -1,5 +1,9 @@
 package io.github.vedmider.dylext;
 
+import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
+import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
+import io.github.vedmider.dylext.domain.port.in.ExplainSymbolUseCase;
+import io.github.vedmider.dylext.domain.analysis.ExplainSymbolPayload;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.vedmider.dylext.domain.analysis.AnalyzeImpactPayload;
@@ -63,6 +67,8 @@ class StoreParityIT {
                 + "('CLASS', 'INTERFACE')", String.class)).stream().limit(40).toList();   // Java order: collations differ
         ImpactUseCase impact = ctx.getBean(ImpactUseCase.class);
         AnalyzeImpactUseCase analyze = ctx.getBean(AnalyzeImpactUseCase.class);
+        ExplainSymbolUseCase explain = ctx.getBean(ExplainSymbolUseCase.class);
+        RetrieveUseCase retrieve = ctx.getBean(RetrieveUseCase.class);
         for (String t : new TreeSet<>(types)) {
             ImpactUseCase.Impact im = impact.impactOf(t);
             out.put("impact " + t, List.of(new TreeSet<>(im.callers()), new TreeSet<>(im.tests()),
@@ -73,7 +79,22 @@ class StoreParityIT {
                 rows.add(c.cat() + " " + c.sym() + " " + c.at());
             }
             out.put("analyze " + t, rows);
+            List<String> explained = new ArrayList<>();
+            ExplainSymbolPayload ex = (ExplainSymbolPayload) explain.explain(t, 20, 0, Verbosity.COMPACT).payload();
+            explained.add(ex.callers() + "/" + ex.tests() + "/" + ex.callees());
+            for (Object r : ex.evidence()) {
+                CompactEvidence c = (CompactEvidence) r;
+                explained.add(c.cat() + " " + c.sym() + " " + c.at());
+            }
+            out.put("explain " + t, explained);   // UC-G30.7: every workflow tool, row by row
+            String file = t.split(":", 3)[1];
+            out.put("outline " + file, retrieve.outline("par", file).stream()
+                    .map(d -> d.id() + " " + d.startLine() + "-" + d.endLine()).toList());
+            String name = t.substring(t.lastIndexOf('.') + 1);
+            out.put("search " + name, new TreeSet<>(retrieve.searchSymbols("par", name, 10).stream()
+                    .map(RetrieveUseCase.SymbolDigest::id).toList()));
         }
+        out.put("overview", ctx.getBean(RepoCatalogUseCase.class).overview("par").toString());
         return out;
     }
 

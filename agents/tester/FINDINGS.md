@@ -723,3 +723,9 @@ returned only the constructors, so the class (the linked symbol) was never a tar
 Fix: `PrepareImplementationContextService.typesBeforeTheirConstructors` (hybrid and lexical; the lexical path widens to
 3k only when constructors are among the hits). Test
 `PrepareImplementationContextFromSpecTest.aTypeRanksBeforeItsOwnConstructorsAmongTheTargets` (red first). Probe XS02/XS05 PASS.
+
+## F-071 search_symbols returned a different top-k on Postgres and SQLite   [status: FIXED] [sev: M] [app: dylext]
+Scenario: UC-G30.7 row-by-row parity. `search_symbols(par, "Handler", 10)`: Postgres listed `McpDispatcher#handlers`,
+SQLite `WorkflowToolHandler` at the cut. Root cause: ties were ordered by `name` in each store's collation (en_US vs
+binary: "handlers" vs "WorkflowToolHandler"). Fix: `ORDER BY relevance DESC, name COLLATE "C", id COLLATE "C"`
+(SQLite: BINARY via the dialect). Test `StoreParityIT` (red first).

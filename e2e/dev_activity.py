@@ -2491,6 +2491,19 @@ def gf10(ctx, c):
              "no semgrep finding at line 4: %s" % show(got))
 
 
+@case("RD02", "a reader on a branch the owner never indexes says branch_not_indexed (S5.30 UC-G30.6)", "M",
+      "owner indexes main; the reader's checkout is on feature -> limitation branch_not_indexed, not only staleness")
+def rd02(ctx, c):
+    name, r = _callers_repo(ctx, "rd02", 1)
+    other = tempfile.mkdtemp(prefix="tester-rd02-")
+    subprocess.check_call(["git", "clone", "-q", r.path, other])
+    subprocess.check_call(["git", "-C", other, "checkout", "-q", "-b", "feature"])
+    reader = ctx.server(extra=["--dylext.store.role=reader", "--dylext.reader.root.%s=%s" % (name, other)])
+    got = reader.call("analyze_impact", {"symbolId": "%s:Target.java:p.Target#hot()" % name})
+    c.expect(got.ok and "branch_not_indexed" in got.data.get("limitations", []),
+             "no branch_not_indexed: %s" % show(got))
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):
