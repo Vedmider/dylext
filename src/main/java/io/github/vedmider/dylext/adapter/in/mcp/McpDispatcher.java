@@ -191,7 +191,7 @@ public class McpDispatcher {
         ObjectNode r = json.createObjectNode();
         r.put("protocolVersion", "2024-11-05");
         r.putObject("capabilities").putObject("tools");
-        r.putObject("serverInfo").put("name", "dylext").put("version", "0.2.0");
+        r.putObject("serverInfo").put("name", "dylext").put("version", "1.0.0");
         return r;
     }
 

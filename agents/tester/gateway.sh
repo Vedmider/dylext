@@ -2,7 +2,7 @@
 # dylext-gateway lifecycle for the agents: up | down | status | logs.
 # The gateway is the SINGLE INGRESS (:18070) in front of Dylext (/mcp) and Sestacon (/api).
 GW=/local/IdeaProjects/dylext-gateway
-JAR="$GW/target/dylext-gateway-0.2.0.jar"
+JAR="$GW/target/dylext-gateway-1.0.0.jar"
 LOG=/tmp/dylext-gateway.log
 PORT=18070
 ENV=/local/IdeaProjects/dylext/env.sh

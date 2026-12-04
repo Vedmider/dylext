@@ -13,7 +13,7 @@ services:
       retries: 20
 
   app:
-    image: ${APP_IMAGE:-dylext:0.2.0}
+    image: ${APP_IMAGE:-dylext:1.0.0}
     depends_on:
       pg:
         condition: service_healthy
@@ -43,18 +43,18 @@ services:
       context: ./parsers/python
       args:
         REGISTRY: ${REGISTRY:-docker.io/library}
-    image: ${PY_PARSER_IMAGE:-dylext-python-parser:0.2.0}
+    image: ${PY_PARSER_IMAGE:-dylext-python-parser:1.0.0}
 
   go-parser:
     build:
       context: ./parsers/go
       args:
         REGISTRY: ${REGISTRY:-docker.io/library}
-    image: ${GO_PARSER_IMAGE:-dylext-go-parser:0.2.0}
+    image: ${GO_PARSER_IMAGE:-dylext-go-parser:1.0.0}
 
   ts-parser:
     build:
       context: ./parsers/ts
       args:
         REGISTRY: ${REGISTRY:-docker.io/library}
-    image: ${TS_PARSER_IMAGE:-dylext-ts-parser:0.2.0}
+    image: ${TS_PARSER_IMAGE:-dylext-ts-parser:1.0.0}

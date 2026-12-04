@@ -16,7 +16,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MIRROR="${MIRROR:-docker.io}"
 export REGISTRY="${REGISTRY:-$MIRROR/library}"
 export PGVECTOR_IMAGE="${PGVECTOR_IMAGE:-$MIRROR/pgvector/pgvector:pg16}"
-export APP_IMAGE="${APP_IMAGE:-dylext:0.2.0}"
+export APP_IMAGE="${APP_IMAGE:-dylext:1.0.0}"
 export APP_PORT="${APP_PORT:-8080}"
 BASE="http://localhost:${APP_PORT}"
 
