@@ -48,7 +48,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G34 | Agent tooling gaps: non-code files not indexed, no filename lookup, no verbatim file read, no body text search | TOOL-LOG (13 FALLBACK) | `agents/tester/TOOL-LOG.md` | 2 | M | DONE - S5.34 (find_files, read_file, search_text) |
 | G35 | Snapshot limits: full per-snapshot copy, 3.9 s capture, global-table capture guard, digests not snapshot-scoped, manifest omits binaries, 4 snapshot scenarios never run | handoff | 5b snapshots, 5c | 3 | M-L | IN PROGRESS - S5.35 part 1 (SN01-04, F-073); UC-G35.1-4 need design decisions |
 | G36 | Impact depth: no transitive impact (distance always 1), tests trimmed first (no cross-category rank), evidence beyond cap only counted, caller count excludes test callers | handoff s4/s5 | decisions 2-5, coverage gaps | 2 | M-L | DONE - S5.36 (bench at end of work) |
-| G37 | Concurrency: `parallelStream` on the common pool in request threads, no workflow load test, `IndexActivity` in-memory per instance | handoff s5 | "Concurrency" doubt | 3 | M | OPEN (R0 first) |
+| G37 | Concurrency: `parallelStream` on the common pool in request threads, no workflow load test, `IndexActivity` in-memory per instance | handoff s5 | "Concurrency" doubt | 3 | M | DONE (S5.37; UC-G37.1 bound CORRECTED: queueing; F-074, F-075) |
 
 Checked and NOT confirmed (keep for the record):
 - "A class is `body_changed` whenever a member changes": live, a method edit mapped to the method and a field edit to
@@ -932,6 +932,8 @@ Use cases:
 Behavioral tests: `WorkflowLoadFromSpecIT.fiftyConcurrentCallsStayWithinBound` (+ `e2e/latency.py --concurrency 50`);
 `IndexActivitySharedFromSpecIT.secondInstanceSeesIndexing`.
 Steps: R0 (load test now); dedicated executor; store-backed activity table (Postgres + SQLite migration).
+Result (S5.37): done. UC-G37.1 "p95 within 2x" [CORRECTED]: 50 callers on 6 cores queue (Little's law); measured
+c=50 p95 analyze 2.8 s, 0 errors, sync under load 7.7 s vs 2.3 s idle. R0 also found F-074 and F-075.
 
 ### Final live MCP pass (after all steps)
 Repeat the 35-call pass through the gateway on a fresh fixture; each use case marked "MCP-checkable" (G1.1, G2.1, G3.1,

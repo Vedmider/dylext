@@ -10,5 +10,6 @@ spring:
     password: ""
     hikari:
       maximum-pool-size: 4
+      connection-init-sql: PRAGMA foreign_keys = ON
   flyway:
     locations: classpath:db/migration-sqlite

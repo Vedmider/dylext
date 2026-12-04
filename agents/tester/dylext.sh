@@ -59,6 +59,9 @@ up() {
 down() {
   running && kill "$(cat "$PIDF")" 2>/dev/null
   rm -f "$PIDF"
+  # a server whose pid file was lost keeps the port and answers health checks (F-075)
+  pkill -f "server.port=$PORT .*tester-dylext-run.jar" 2>/dev/null
+  for _ in $(seq 1 20); do pgrep -f "server.port=$PORT .*tester-dylext-run.jar" >/dev/null || break; sleep 0.5; done
   [ "${1:-}" = "--keep-db" ] || docker rm -fv "$PG" >/dev/null 2>&1
   echo "down"
 }

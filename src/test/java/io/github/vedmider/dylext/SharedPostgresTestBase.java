@@ -56,6 +56,7 @@ public abstract class SharedPostgresTestBase {
             r.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
             r.add("spring.datasource.username", () -> "");
             r.add("spring.datasource.password", () -> "");
+            r.add("spring.datasource.hikari.connection-init-sql", () -> "PRAGMA foreign_keys = ON");   // mirrors application-sqlite.yml
             r.add("spring.flyway.locations", () -> "classpath:db/migration-sqlite");
         } else {
             r.add("spring.datasource.url", Pg.CONTAINER::getJdbcUrl);

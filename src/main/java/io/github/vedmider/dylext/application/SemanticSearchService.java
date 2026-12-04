@@ -17,6 +17,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 /** Semantic and hybrid symbol search over Dylext's own symbol vectors (specs/S5.11c). */
 @Service
@@ -75,15 +80,15 @@ public class SemanticSearchService implements SemanticSearchUseCase {
             indexer.want(repo);
         }
         int depth = m.equals("hybrid") ? 3 * k : k;
-        java.util.concurrent.Callable<List<Hit>> lexicalHalf = Mdc.wrap(() -> lexical(repo, query, depth, pathPrefix, recorded));
-        java.util.concurrent.CompletableFuture<List<Hit>> lexicalRun = !m.equals("hybrid") ? null   // runs while embedding
-                : java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+        Callable<List<Hit>> lexicalHalf = Mdc.wrap(() -> lexical(repo, query, depth, pathPrefix, recorded));
+        CompletableFuture<List<Hit>> lexicalRun = !m.equals("hybrid") ? null   // runs while embedding
+                : CompletableFuture.supplyAsync(() -> {
                     try {
                         return lexicalHalf.call();
                     } catch (Exception ex) {
-                        throw new java.util.concurrent.CompletionException(ex);
+                        throw new CompletionException(ex);
                     }
-                });
+                }, LEXICAL_HALF);
         Embedder e = embedder.getIfAvailable();
         String model;
         float[] q;
@@ -132,6 +137,10 @@ public class SemanticSearchService implements SemanticSearchUseCase {
     }
 
     private static final long PROGRESS_TTL_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+    // blocking JDBC must not run on the common ForkJoin pool (UC-G37.1)
+    private static final Executor LEXICAL_HALF = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("dylext-semantic-lexical-", 0).factory());
+
     private final Map<String, CachedProgress> progressCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     // The count over every symbol costs ~30 ms per query; it moves with embedding (TTL) and with the index (state).

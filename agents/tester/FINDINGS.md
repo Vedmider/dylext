@@ -741,3 +741,17 @@ Scenario: SN01 (UC-G35.5): async capture queued after a commit sync, server kill
 HEAD stayed BUILDING (no later sync of that identity, so `begin` never re-ran). Fix: `SnapshotJanitor` re-captures an
 abandoned BUILDING snapshot of the current identity and fails older ones (`dylext.snapshots.abandoned-after`, default
 60 s). Tests `SnapshotAbandonedFromSpecIT`, e2e SN01 (red first).
+
+
+## F-074 Snapshot `incoming` switched to a generic nested-loop plan after 5 executions (~4x workflow latency)   [status: FIXED] [sev: M] [app: dylext]
+Scenario: G37 R0, analyze_impact p50 ~600 ms vs ~140 ms before. Profile: 5 `incoming` executions ~120 ms each; the same
+query with literals 8 ms (hash join). `force_generic_plan` reproduced 133 ms (nested loop + BitmapAnd per file).
+Root cause: pgjdbc server-prepares after 5 executions and Postgres then keeps the cheaper-estimated generic plan for
+`dst_id = ANY(?)`. Fix: Hikari `connection-init-sql: SET plan_cache_mode = force_custom_plan` (SQLite profile and IT
+base use a PRAGMA instead). Test `PlanCacheModeIT` (red first). Live: `incoming` p50 2.4 ms; analyze c=1 p50 ~150 ms.
+A/B O18 index throughput with and without the setting: 122 vs 120 files/s (no planning-cost regression).
+
+## F-075 `dylext.sh restart` left an orphan server holding the port; health checks hit the old jar   [status: FIXED] [sev: M] [app: agent]
+A server whose pid file was lost kept :18090, so `restart` reported UP while the old jar answered (part of the G37
+"regression"). Also two stray stdio servers from earlier e2e/A-B runs were still alive. Fix: `down` also kills
+`server.port=$PORT ... tester-dylext-run.jar` and waits for it to exit.

@@ -18,13 +18,33 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Runs a workflow's steps concurrently and degrades failures into limitations (§15, §17, INV-02/03). */
 @Component
 public class AnalysisOrchestrator {
 
-    private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
+    static final int DEFAULT_MAX_CONCURRENT_STEPS = 8;
+
+    private final ExecutorService pool;
+
+    public AnalysisOrchestrator() {
+        this(DEFAULT_MAX_CONCURRENT_STEPS);
+    }
+
+    // default stays below Hikari's 10 connections so sync/index never wait behind workflow steps (UC-G37.1)
+    @Autowired
+    public AnalysisOrchestrator(@Value("${dylext.workflow.max-concurrent-steps:8}") int maxConcurrentSteps) {
+        AtomicInteger n = new AtomicInteger();
+        this.pool = Executors.newFixedThreadPool(Math.max(1, maxConcurrentSteps), r -> {
+            Thread t = new Thread(r, "dylext-workflow-" + n.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        });
+    }
 
     public AnalysisEnvelope run(WorkflowRequest req) {
         Set<String> names = new HashSet<>();
