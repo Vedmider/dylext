@@ -1,5 +1,9 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
+import org.springframework.util.function.SingletonSupplier;
+import org.springframework.beans.factory.ObjectProvider;
+import java.util.function.Supplier;
+import io.github.vedmider.dylext.domain.port.out.WriteFence;
 import org.springframework.beans.factory.annotation.Value;
 import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.model.CodeEdge;
@@ -36,19 +40,29 @@ public class PgDigestStore implements DigestStore {
                          @Value("${dylext.edges.resolve:type}") String resolveMode,
                          @Value("${dylext.edges.max-fanout:16}") int maxFanout,
                          @Value("${dylext.edges.hot-name-threshold:2000}") int hotNameThreshold,
-                         @Value("${dylext.edges.max-sync-reopen:5000}") int maxSyncReopen) {
+                         @Value("${dylext.edges.max-sync-reopen:5000}") int maxSyncReopen,
+                         ObjectProvider<WriteFence> fence) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(transactionManager);
         this.resolveMode = resolveMode;
         this.maxFanout = Math.max(1, maxFanout);
         this.hotNameThreshold = hotNameThreshold;
         this.maxSyncReopen = maxSyncReopen;
+        this.fence = SingletonSupplier.of(fence::getIfAvailable);
     }
+
+    private final Supplier<WriteFence> fence;
 
     /** One commit for a whole file's writes instead of one fsync per statement. */
     @Override
     public void atomically(Runnable work) {
-        tx.executeWithoutResult(status -> work.run());
+        tx.executeWithoutResult(status -> {
+            WriteFence f = fence.get();
+            if (f != null) {
+                f.check();   // S5.30: a stale owner must not commit after another took the lease
+            }
+            work.run();
+        });
     }
 
     @Override

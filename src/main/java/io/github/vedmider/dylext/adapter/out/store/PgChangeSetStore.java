@@ -32,15 +32,16 @@ public class PgChangeSetStore implements ChangeSetStore {
         }
         jdbc.update("DELETE FROM change_sets WHERE expires_at < ?", now);
         jdbc.update("""
-                INSERT INTO change_sets (changeset_id, repo, payload, expires_at) VALUES (?,?,?,?)
+                INSERT INTO change_sets (changeset_id, repo, payload, expires_at, principal) VALUES (?,?,?,?,?)
                 ON CONFLICT (changeset_id) DO UPDATE SET repo = EXCLUDED.repo, payload = EXCLUDED.payload,
-                    expires_at = EXCLUDED.expires_at""", cs.changesetId(), cs.repo(), payload, now + ttl.toMillis());
+                    expires_at = EXCLUDED.expires_at WHERE change_sets.principal = EXCLUDED.principal""",
+                cs.changesetId(), cs.repo(), payload, now + ttl.toMillis(), Principals.current());
     }
 
     @Override
     public Optional<ChangeSet> find(String changesetId) {
-        return jdbc.query("SELECT payload FROM change_sets WHERE changeset_id = ? AND expires_at >= ?",
-                (rs, i) -> rs.getString(1), changesetId, System.currentTimeMillis()).stream().findFirst().map(p -> {
+        return jdbc.query("SELECT payload FROM change_sets WHERE changeset_id = ? AND expires_at >= ? AND principal = ?",
+                (rs, i) -> rs.getString(1), changesetId, System.currentTimeMillis(), Principals.current()).stream().findFirst().map(p -> {
                     try {
                         return json.readValue(p, ChangeSet.class);
                     } catch (com.fasterxml.jackson.core.JsonProcessingException e) {

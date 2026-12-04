@@ -69,6 +69,9 @@ public abstract class SharedPostgresTestBase {
         List<String> dirty = new ArrayList<>();
         try (Connection c = connect(); Statement st = c.createStatement()) {
             for (String t : tables(st)) {
+                if (t.equals("owner_lease")) {
+                    continue;   // S5.30: the starting context takes the write lease before the test runs
+                }
                 try (ResultSet rs = st.executeQuery("SELECT EXISTS (SELECT 1 FROM " + t + ")")) {
                     if (rs.next() && rs.getBoolean(1)) {
                         dirty.add(t);

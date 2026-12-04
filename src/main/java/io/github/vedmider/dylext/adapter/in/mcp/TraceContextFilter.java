@@ -25,6 +25,8 @@ public class TraceContextFilter extends OncePerRequestFilter {
 
     static final String TRACE_ID = "X-Trace-Id";
     static final String REQUEST_ID = "X-Request-Id";
+    /** The authenticated caller, set by the gateway (S5.30 UC-G30.3); partitions sessions, ledger and analyses. */
+    static final String PRINCIPAL = "X-Dylext-Principal";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -33,6 +35,10 @@ public class TraceContextFilter extends OncePerRequestFilter {
         String requestId = headerOr(request, REQUEST_ID, UUID.randomUUID().toString());
         MDC.put("traceId", traceId);
         MDC.put("requestId", requestId);
+        String principal = request.getHeader(PRINCIPAL);
+        if (principal != null && !principal.isBlank()) {
+            MDC.put("principal", principal.strip());
+        }
         response.setHeader(TRACE_ID, traceId);
         response.setHeader(REQUEST_ID, requestId);
         try {
@@ -40,6 +46,7 @@ public class TraceContextFilter extends OncePerRequestFilter {
         } finally {
             MDC.remove("traceId");
             MDC.remove("requestId");
+            MDC.remove("principal");
         }
     }
 

@@ -39,12 +39,12 @@ public class PgAnalysisStore implements AnalysisStore {
         jdbc.update("""
                 INSERT INTO analysis_results
                     (analysis_id, repo_id, repo_revision, workflow, token_budget, tokens_used,
-                     omitted, limitations, expires_at)
-                VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?)
+                     omitted, limitations, expires_at, principal)
+                VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?,?)
                 """,
                 r.analysisId(), r.repoId(), r.repoRevision(), r.workflow(), r.tokenBudget(),
                 r.tokensUsed(), writeOmitted(r.omitted()), writeLimitations(r.limitations()),
-                Timestamp.from(r.expiresAt()));
+                Timestamp.from(r.expiresAt()), Principals.current());
         List<Object[]> rows = new java.util.ArrayList<>();
         int seq = 0;
         for (Evidence e : r.evidence()) {
@@ -73,8 +73,8 @@ public class PgAnalysisStore implements AnalysisStore {
     @Override
     public Optional<AnalysisResult> find(String analysisId, Instant now) {
         List<AnalysisResult> rows = jdbc.query("""
-                SELECT * FROM analysis_results WHERE analysis_id=? AND expires_at > ?
-                """, RESULT, analysisId, Timestamp.from(now));
+                SELECT * FROM analysis_results WHERE analysis_id=? AND expires_at > ? AND principal = ?
+                """, RESULT, analysisId, Timestamp.from(now), Principals.current());
         if (rows.isEmpty()) {
             return Optional.empty();
         }

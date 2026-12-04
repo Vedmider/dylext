@@ -30,14 +30,15 @@ public class PgSessionStore implements SessionStore {
     @Override
     public void save(Session s) {
         jdbc.update("""
-                INSERT INTO session (id, task, status, repos, decisions, facts, updated_at)
-                VALUES (?,?,?,?::jsonb,?::jsonb,?::jsonb, now())
+                INSERT INTO session (id, task, status, repos, decisions, facts, updated_at, principal)
+                VALUES (?,?,?,?::jsonb,?::jsonb,?::jsonb, now(), ?)
                 ON CONFLICT (id) DO UPDATE SET
                     task=EXCLUDED.task, status=EXCLUDED.status, repos=EXCLUDED.repos,
                     decisions=EXCLUDED.decisions, facts=EXCLUDED.facts, updated_at=now()
+                WHERE session.principal = EXCLUDED.principal
                 """,
                 s.id(), s.task(), s.status().name(),
-                w(s.repos()), w(s.decisions()), w(s.facts()));
+                w(s.repos()), w(s.decisions()), w(s.facts()), Principals.current());
     }
 
     @Override
@@ -63,7 +64,7 @@ public class PgSessionStore implements SessionStore {
 
     @Override
     public Optional<Session> findById(String id) {
-        return jdbc.query("SELECT * FROM session WHERE id=?", FULL, id).stream().findFirst();
+        return jdbc.query("SELECT * FROM session WHERE id=? AND principal=?", FULL, id, Principals.current()).stream().findFirst();
     }
 
     @Override
@@ -74,8 +75,9 @@ public class PgSessionStore implements SessionStore {
                        jsonb_array_length(decisions) AS dcount,
                        jsonb_array_length(facts)     AS fcount,
                        updated_at
-                FROM session WHERE 1=1""");
+                FROM session WHERE principal = ?""");
         List<Object> args = new ArrayList<>();
+        args.add(Principals.current());
         if (repoFilter != null && !repoFilter.isBlank()) {
             if (StoreDialect.isSqlite(jdbc)) {
                 sql.append(" AND EXISTS (SELECT 1 FROM json_each(repos) WHERE value = ?)");
@@ -100,7 +102,7 @@ public class PgSessionStore implements SessionStore {
 
     @Override
     public void deleteById(String id) {
-        jdbc.update("DELETE FROM session WHERE id=?", id);
+        jdbc.update("DELETE FROM session WHERE id=? AND principal=?", id, Principals.current());
     }
 
     @Override

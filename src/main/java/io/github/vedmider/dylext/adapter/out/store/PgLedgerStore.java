@@ -17,9 +17,9 @@ public class PgLedgerStore implements LedgerStore {
     @Override
     public void record(LedgerEntry e) {
         jdbc.update("""
-                INSERT INTO ledger (task_id, tool, tokens_served, baseline_tokens)
-                VALUES (?,?,?,?)
-                """, e.taskId(), e.tool(), e.tokensServed(), e.baselineTokens());
+                INSERT INTO ledger (task_id, tool, tokens_served, baseline_tokens, principal)
+                VALUES (?,?,?,?,?)
+                """, e.taskId(), e.tool(), e.tokensServed(), e.baselineTokens(), Principals.current());
     }
 
     @Override
@@ -28,19 +28,19 @@ public class PgLedgerStore implements LedgerStore {
                 SELECT COUNT(*) AS calls,
                        COALESCE(SUM(tokens_served),0) AS served,
                        COALESCE(SUM(baseline_tokens),0) AS baseline
-                FROM ledger
+                FROM ledger WHERE principal = ?
                 """, (rs, i) -> new Totals(rs.getLong("calls"),
-                rs.getLong("served"), rs.getLong("baseline")));
+                rs.getLong("served"), rs.getLong("baseline")), Principals.current());
         java.util.List<ToolTotal> byTool = jdbc.query("""
                 SELECT tool,
                        COUNT(*) AS calls,
                        COALESCE(SUM(tokens_served),0) AS served,
                        COALESCE(SUM(baseline_tokens),0) AS baseline
-                FROM ledger
+                FROM ledger WHERE principal = ?
                 GROUP BY tool
                 ORDER BY baseline DESC, tool
                 """, (rs, i) -> new ToolTotal(rs.getString("tool"),
-                rs.getLong("calls"), rs.getLong("served"), rs.getLong("baseline")));
+                rs.getLong("calls"), rs.getLong("served"), rs.getLong("baseline")), Principals.current());
         return new Totals(agg.calls(), agg.tokensServed(), agg.baselineTokens(), byTool);
     }
 }
