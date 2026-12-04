@@ -12,14 +12,24 @@ import random
 import re
 import subprocess
 
-APP = "src/main/java/io/github/vedmider/dylext/application/"
+SRC = "src/main/java/io/github/vedmider/dylext/"
+APP = SRC + "application/"
 TARGETS = ["RequestResolver", "AnalysisOrchestrator", "EnvelopeFitter", "EvidenceAssembler", "EvidenceRanker",
            "AnalyzeImpactService", "ExplainSymbolService", "PrepareImplementationContextService",
-           "GetEvidenceService", "AnalysisPersister", "IndexNotReady"]
+           "GetEvidenceService", "AnalysisPersister", "IndexNotReady",
+           # S5.19 (UC-G19.5): review, change set, snapshot, freshness, sync and relationship classes
+           "ReviewChangeService", "ChangeSetService", "SnapshotRecorder", "SnapshotResolver", "SyncService",
+           "FreshnessGate", "../adapter/out/parser/Relationships"]
 RULES = [(r"==", "!="), (r"!=", "=="), (r">=", ">"), (r"<=", "<"), (r"&&", "||"), (r"\|\|", "&&"),
          (r"return true;", "return false;"), (r"return false;", "return true;"),
-         (r"\.isEmpty\(\)", ".isEmpty() == false"), (r"\bmin\(", "max("), (r"\bmax\(", "min(")]
+         (r"\.isEmpty\(\)", ".isEmpty() == false"), (r"\bmin\(", "max("), (r"\bmax\(", "min("),
+         # S5.19: boundaries (spaced comparators only, so generics are untouched), negated conditions, null returns
+         (r"(?<= )<(?= )", "<="), (r"(?<= )>(?= )", ">="), (r"\bif \(", "if (!"),
+         (r"return (?!null;|true;|false;)[^;]+;", "return null;")]
+# a whole statement that is only a call is removed (replaced by an empty statement)
+CALL_STATEMENT = re.compile(r"^\s*(?:this\.)?[a-z][\w.]*\([^;]*\);\s*$")
 TIMEOUT_S = 600
+UNIT = os.environ.get("MUTATE_UNIT", "*FromSpecTest")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -32,11 +42,13 @@ def mutants(path):
         for pat, rep in RULES:
             for m in re.finditer(pat, line):
                 out.append((no, m.start(), m.end(), rep, s))
+        if CALL_STATEMENT.match(line) and not s.startswith("return"):
+            out.append((no, 0, len(line), ";", s))
     return out
 
 
 def run_tests(its=None):
-    cmd = ["mvn", "-B", "-o", "-q", "test", "-Dtest=*FromSpecTest"] if not its else [
+    cmd = ["mvn", "-B", "-o", "-q", "test", "-Dtest=" + UNIT] if not its else [
         "mvn", "-B", "-o", "-q", "verify", "-Dtest=*Test", "-Dit.test=" + its, "-Dsurefire.failIfNoSpecifiedTests=false"]
     env = dict(os.environ, DOCKER_HOST="unix:///var/run/docker.sock", DOCKER_API_VERSION="1.43")
     try:
@@ -83,8 +95,17 @@ def main():
     killed = sum(r["status"] == "KILLED" for r in valid)
     print("mutation score: %d/%d = %.2f (invalid skipped: %d)" % (killed, len(valid),
                                                                    killed / float(max(1, len(valid))), len(rows) - len(valid)))
+    per_class = {}
+    for r in valid:
+        k = per_class.setdefault(r["file"], [0, 0])
+        k[0] += r["status"] == "KILLED"
+        k[1] += 1
+    for f, (k, n) in sorted(per_class.items()):
+        print("  %-40s %d/%d" % (f, k, n))
     if a.out:
-        json.dump({"score": killed / float(max(1, len(valid))), "rows": rows}, open(a.out, "w"), indent=1)
+        json.dump({"score": killed / float(max(1, len(valid))), "perClass": {f: {"killed": k, "valid": n}
+                   for f, (k, n) in per_class.items()}, "unit": UNIT, "its": a.its, "rows": rows},
+                  open(a.out, "w"), indent=1)
 
 
 if __name__ == "__main__":

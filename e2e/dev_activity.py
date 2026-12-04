@@ -13,6 +13,7 @@ import io
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import tempfile
@@ -2276,6 +2277,144 @@ def gf08(ctx, c):
     got = ctx.m.call("review_change", {"repo": name})
     rules = [f.get("ruleId") for f in got.data.get("payload", {}).get("findings", [])] if got.ok else []
     c.expect("dylext.override_contract" in rules and "dylext.endpoint_changed" in rules, "rules: %s" % rules)
+
+
+@case("BRK01", "break: an overloaded name via analyze_impact {repo,symbol} lists candidates, an id from the list works", "M",
+      "two same-named methods -> INVALID_SCOPE with candidates; passing one listed id back answers for that overload")
+def brk01(ctx, c):
+    name = ctx.rname("brk01")
+    r = Repo.create(name)
+    r.write("A.java", "package p;\npublic class A { public void go(int x){} }\n")
+    r.write("B.java", "package p;\npublic class B { public void go(String s){} }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    amb = ctx.m.call("analyze_impact", {"repo": name, "symbol": "go"})
+    cands = re.findall(r"[\w.-]+:[\w/.]+:[\w.]+#go\([^)]*\)", amb.msg or "")
+    c.expect(not amb.ok and "go" in (amb.msg or ""), "ambiguous name answered: %s" % show(amb))
+    if cands:
+        one = ctx.m.call("analyze_impact", {"repo": name, "symbol": cands[0]})
+        c.expect(one.ok, "listed id rejected: %s" % show(one))
+
+
+@case("BRK02", "break: a workspacePath that escapes the repo through a symlink is rejected", "H",
+      "symlink inside the repo pointing outside -> INVALID_SCOPE, never resolved to another repo")
+def brk02(ctx, c):
+    name, r = _callers_repo(ctx, "brk02", 1)
+    outside = tempfile.mkdtemp(prefix="tester-brk02-")
+    os.symlink(outside, os.path.join(r.path, "escape"))
+    got = ctx.m.call("analyze_impact", {"workspacePath": os.path.join(r.path, "escape"), "symbol": "hot"})
+    c.expect(not got.ok, "symlink escape accepted: %s" % show(got))
+
+
+@case("BRK03", "break: tokenBudget 1 is BUDGET_EXCEEDED, a huge budget returns everything", "M",
+      "budget 1 -> error code BUDGET_EXCEEDED (-32003 family); budget 10^9 -> complete, nothing omitted")
+def brk03(ctx, c):
+    name, r = _callers_repo(ctx, "brk03", 3)
+    sid = legacy_id(_hot(ctx.m, name))
+    tiny = ctx.m.call("analyze_impact", {"symbolId": sid, "tokenBudget": 1})
+    c.expect(not tiny.ok and "budget" in (tiny.msg or "").lower(), "budget 1: %s" % show(tiny))
+    huge = ctx.m.call("analyze_impact", {"symbolId": sid, "tokenBudget": 1000000000})
+    c.expect(huge.ok and huge.data.get("status") == "complete" and not huge.data.get("omitted"),
+             "huge budget: %s" % show(huge))
+
+
+@case("BRK04", "break: a workflow call while an index of the same repo runs is partial, not wrong", "H",
+      "analyze_impact during a concurrent index returns ok with status complete or partial+index_partial")
+def brk04(ctx, c):
+    name, r = _callers_repo(ctx, "brk04", 2)
+    for i in range(400):
+        r.write("Gen%d.java" % i, "package p;\npublic class Gen%d { void g(){ new Target().hot(); } }\n" % i)
+    r.commit("many")
+    other = ctx.server()
+    t = threading.Thread(target=lambda: other.call("index", {"repo": name, "root": r.path}))
+    t.start()
+    time.sleep(0.5)
+    sid = legacy_id(_hot(ctx.m, name))
+    got = ctx.m.call("analyze_impact", {"symbolId": sid})
+    t.join()
+    after = ctx.m.call("analyze_impact", {"symbolId": sid})
+    lim = got.data.get("limitations", []) if got.ok else []
+    n_during = got.data.get("payload", {}).get("callerCount") if got.ok else None
+    n_after = after.data.get("payload", {}).get("callerCount") if after.ok else None
+    flagged = "index_partial" in lim or "staleness_unverified" in lim
+    c.expect(got.ok and (n_during == n_after or flagged),
+             "during index: callerCount %s of %s, limitations %s (incomplete and not flagged)" % (n_during, n_after, lim))
+
+
+@case("BRK05", "break: a symbol with zero callers is complete with no rows and callerCount 0", "M",
+      "status complete, evidence [], callerCount 0, no limitation")
+def brk05(ctx, c):
+    name = ctx.rname("brk05")
+    r = Repo.create(name)
+    r.write("Lonely.java", "package p;\npublic class Lonely { public void alone(){} }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    got = ctx.m.call("analyze_impact", {"repo": name, "symbol": "alone"})
+    p = got.data.get("payload", {}) if got.ok else {}
+    c.expect(got.ok and got.data.get("status") == "complete" and p.get("evidence") == []
+             and p.get("callerCount") == 0, "zero callers: %s" % show(got))
+
+
+@case("BRK06", "break: a class used only through its interface shows the users as via_interface", "H",
+      "Impl has no direct caller; a Port field user is a via_interface row, potential")
+def brk06(ctx, c):
+    name = ctx.rname("brk06")
+    r = Repo.create(name)
+    r.write("p/Port.java", "package p;\npublic interface Port { void put(String k); }\n")
+    r.write("p/Impl.java", "package p;\npublic class Impl implements Port { public void put(String k){} }\n")
+    r.write("p/User.java", "package p;\npublic class User { private Port port; void u(){ port.put(\"k\"); } }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    got = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Impl"})
+    rows = got.data.get("payload", {}).get("evidence", []) if got.ok else []
+    c.expect(any(e.get("cat") == "via_interface" and "User" in e.get("sym", "") for e in rows),
+             "no via_interface User row: %s" % show(got))
+
+
+@case("F050LIVE", "a real sync longer than max-wait-ms returns within the bound with staleness_unverified (S1.20)", "H",
+      "max-wait 100 ms, 600 changed files: the first read is fast and stale; after the sync it is fresh")
+def f050live(ctx, c):
+    m = ctx.server(extra=["--dylext.freshness.max-wait-ms=100"])
+    name, r = _callers_repo(ctx, "f050", 2, server=m)
+    for i in range(600):
+        r.write("Big%d.java" % i, "package p;\npublic class Big%d { void b%d(){ new Target().hot(); } }\n" % (i, i))
+    r.commit("big")
+    sid = "%s:Target.java:p.Target#hot()" % name
+    t0 = time.time()
+    first = m.call("analyze_impact", {"symbolId": sid})
+    took = time.time() - t0
+    c.expect(first.ok and "staleness_unverified" in first.data.get("limitations", []),
+             "first read not flagged stale: %s" % show(first))
+    c.expect(took < 5, "first read took %.1fs (bound 100 ms + overhead)" % took)
+    fresh = None
+    for _ in range(120):
+        fresh = m.call("analyze_impact", {"symbolId": sid})
+        if fresh.ok and "staleness_unverified" not in fresh.data.get("limitations", []):
+            break
+        time.sleep(0.5)
+    c.expect(fresh is not None and fresh.ok and "staleness_unverified" not in fresh.data.get("limitations", []),
+             "never fresh again: %s" % show(fresh))
+
+
+@case("RD01", "owner + reader on one store: the reader reads, never writes, and reports staleness (S4.10)", "H",
+      "reader outline ok; index/sync rejected; symbol count unchanged; a new commit -> reader staleness_unverified")
+def rd01(ctx, c):
+    name, r = _callers_repo(ctx, "rd01", 2)
+    reader = ctx.server(extra=["--dylext.store.role=reader"])
+    out = reader.call("outline", {"repo": name, "path": "Target.java"})
+    c.expect(out.ok, "reader outline: %s" % show(out))
+    before = ctx.m.call("repo_overview", {"repo": name})
+    for tool in ("index", "sync"):
+        w = reader.call(tool, {"repo": name, "root": r.path})
+        c.expect(not w.ok, "reader %s accepted: %s" % (tool, show(w)))
+    r.write("Late.java", "package p;\npublic class Late { void l(){ new Target().hot(); } }\n")
+    r.commit("late")
+    stale = reader.call("analyze_impact", {"symbolId": "%s:Target.java:p.Target#hot()" % name})
+    c.expect(stale.ok and "staleness_unverified" in stale.data.get("limitations", []),
+             "reader not stale after a new commit: %s" % show(stale))
+    after = reader.call("repo_overview", {"repo": name})
+    count = lambda x: (x.data or {}).get("symbols") if x.ok else None
+    c.expect(count(before) == count(after), "reader changed the store: %s -> %s" % (count(before), count(after)))
 
 
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
