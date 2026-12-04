@@ -14,8 +14,8 @@ grep/find/cat is fine when it is clearly quicker and enough:
 - verifying an app answer against ground truth;
 - the app tool was tried in this task and could not answer (error, empty, wrong).
 Before each grep ask: "Is this a simple literal lookup, or does it need structure, callers, history or
-knowledge?" Structure/callers/history/knowledge -> app. In strict mode the hook blocks the grep until the
-command carries `# app-checked: <reason>` (e.g. `# app-checked: literal error text in /tmp/build.log`).
+knowledge?" Structure/callers/history/knowledge -> app. If the optional strict hook is installed, it blocks the
+grep until the command carries `# app-checked: <reason>` (e.g. `# app-checked: literal error text in /tmp/build.log`).
 
 ## Call
 `agents/tester/dx <tool> '<json>'` -> `POST http://localhost:18070/mcp` (gateway). `dx tools` lists all tools

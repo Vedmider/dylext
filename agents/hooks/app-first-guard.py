@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""preToolUse hook: before grep/find/cat-style searches, make the agent check whether an app tool answers it.
+"""Optional preToolUse hook (install-agent.sh --strict): make the agent justify grep/find/cat before running it.
 
 stdin: the hook event JSON (tool_name, tool_input). Mode from argv[1] or DYLEXT_APP_FIRST: warn | strict | off.
 warn   -> exit 0, prints a one-line reminder (shown to the agent).
