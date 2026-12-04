@@ -130,8 +130,14 @@ gateway set `dylext.mcp.http.loopback-bypass=false` so every caller needs `X-Dyl
 bugs and uncovered cases, logs them in `agents/tester/FINDINGS.md`, and fixes them test-first locally
 (never pushes). It can improve its own prompt and catalog.
 
+Two agents, AI-agnostic (plain prompts + `dx`, any model that can run shell), tuned for Claude:
+`dylext-sestacon-pro` (daily coding through the apps) and `dylext-sestacon-tester` (QA). Both load the skill
+`agents/skills/dylext-app-first` (full tool surface; complex questions go to the app, grep only when it is
+genuinely quicker) and a pre-tool hook `agents/hooks/app-first-guard.py`: by default it reminds before each
+grep/find/cat; with `--strict` it blocks until the command carries `# app-checked: <reason>`.
+
 ```bash
-bash agents/install-agent.sh                 # installs + validates ~/.kiro/agents/dylext-sestacon-tester.json
+bash agents/install-agent.sh [--strict] [--claude /path/to/repo]   # Kiro agents (+ Claude Code .claude/ files)
 bash agents/tester/dylext.sh up              # Dylext on :18090 (own Postgres)
 bash agents/tester/gateway.sh up             # gateway on :18070; agents/tester/dx calls it
 kiro-cli chat --agent dylext-sestacon-tester # then: "start"

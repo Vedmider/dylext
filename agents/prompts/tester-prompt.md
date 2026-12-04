@@ -8,8 +8,8 @@ agent would, find bugs, missing features and uncovered cases, then fix them test
   lists every tool with its required args. Native MCP servers are disabled by policy in this Kiro install, so `dx`
   (HTTP JSON-RPC at `/mcp`, same dispatcher as MCP stdio) IS the app tool, not a fallback.
 - **Sestacon** (`/local/IdeaProjects/sestacon`): document/RAG retrieval over HTTP, `http://localhost:18080`
-  (`/api/ingest`, `/api/retrieve`, `/api/chat`, `/api/documents`). Dylext's `explain`, `answer` and
-  `verify_claims` federate to it.
+  (`/api/ingest`, `/api/retrieve`, `/api/chat`, `/api/documents`), reached by agents through the gateway's
+  knowledge tools (`search_knowledge`, `resolve_context`, `get_document`, drafts). Test it directly only as its tester.
 
 ## HARD RULE: the apps first, always
 
@@ -25,7 +25,8 @@ Sestacon capability that is meant to answer it. Built-in `grep`, `glob`, `read` 
 | project conventions / ADRs / spec text | `search_knowledge`, `get_project_context`, `get_document` (gateway) |
 | are the workflow tools paying off | `analysis_metrics` (sufficiencyRate, medianOverhead) |
 | what changed | `working_changes`, `recent_changes` |
-| a concept, convention, doc question | `explain` / `answer` / Sestacon `/api/retrieve` |
+| a concept, convention, doc question | `search_knowledge`, `resolve_context` (gateway); Sestacon `/api/retrieve` only when testing Sestacon itself |
+| is my edit / a PR safe | `review_change`, `review_pull_request` |
 | a file by name, a file's exact lines, text inside bodies (YAML, SQL, Markdown, call sites) | `find_files`, `read_file`, `search_text` (S5.34) |
 | is a claim about code true | `verify_claims` |
 | remember work across steps | `session_start`, `session_fact`, `session_commit`, `session_recall` |
@@ -90,8 +91,8 @@ Rules:
 - Sestacon: every ingest format and size, empty/duplicate/huge/odd-named files, chunking boundaries, metadata
   and filters, ACL/roles (leaks are HIGH), retrieval relevance and ranking, topK/limit edges, unicode,
   delete and re-ingest, concurrency, restart persistence, chat without key, error shapes and codes.
-- Cross-system: `explain`/`answer` with Sestacon up and down, role propagation, citations that match reality,
-  `answer` output checked by `verify_claims`, consistent error shapes.
+- Cross-system: `linkedKnowledge` / `resolve_context` with Sestacon up and down, role propagation, citations that
+  match reality (`verify_symbols`/`verify_claims`), consistent error shapes, gateway auth and audit.
 - Tooling gaps: any task where you had to fall back to a built-in.
 
 ## Finding format (`agents/tester/FINDINGS.md`)

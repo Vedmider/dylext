@@ -67,3 +67,5 @@
   read as GAPs. `gateway.sh up` now runs `/tmp/tester-dylext-gateway-run.jar` (as `dylext.sh` already did).
 
 - 2026-12-04 pro agent: prompt rewritten for the gateway tool surface (workflow, file, review, knowledge tools, envelope limitations, v2 ids); dx gains DX_URL / DX_API_KEY / DX_TOKEN for remote gateways; steering + AI-USAGE + AGENTS no longer route to /api/retrieve or removed tools.
+
+- 2026-12-04 agents: shared skill dylext-app-first (complex -> app, grep when genuinely quicker), app-first-guard hook (warn | --strict blocks until `# app-checked:`), Claude Code install (--claude: subagents, skill, PreToolUse hook, CLAUDE.md), Claude default model, gateway health on spawn.

@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep|Glob",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/app-first-guard.py\" __APP_FIRST_MODE__", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

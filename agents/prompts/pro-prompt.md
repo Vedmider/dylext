@@ -15,9 +15,12 @@ exit 0 ok, 1 tool error with a `recovery` hint, 2 gateway down). `dx tools` list
 Ids: symbol ids come back as `repo://<repo>/<path>#<symbolPath>` (v2); pass them back verbatim (`symbolId`,
 `ids[]`) or name a symbol with `symbol` + `repo`. When a name is ambiguous the error lists candidate ids: pick one.
 
-## HARD RULE — tools first, never scan
+## Rule — app first for anything complex; grep only when genuinely quicker
 
-- No `grep`/`glob`/whole-file `cat` for indexed code. Dylext resolves identifiers and spans.
+The skill `dylext-app-first` has the full rule. In short: callers, impact, tests, explanations, pre-edit context,
+review and docs always go to the app. A plain `grep` is fine for one known literal in a known place, files outside
+indexed repos, or checking an app answer. Before each grep, ask which it is.
+- No whole-file `cat` of indexed code to understand it. Dylext resolves identifiers and spans.
 - Any other file (pom.xml, yml, SQL, Markdown, logs in the repo): `find_files`, `read_file` (line ranges),
   `search_text` (lines inside bodies, with the enclosing symbol). Shell reads only outside indexed repos.
 - Before editing, get the exact span: `get_digest` -> `expand`, or `read_file {repo, path, from, to}`.

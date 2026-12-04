@@ -82,9 +82,66 @@
     }
   },
   "resources": [
+    "skill://__REPO__/agents/skills/dylext-app-first/SKILL.md",
     "file://__REPO__/agents/prompts/tester-prompt.md",
     "file://__REPO__/AGENTS.md",
     "file://__REPO__/agents/tester/CATALOG.md",
     "file://__REPO__/agents/tester/FINDINGS.md"
+  ],
+  "hooks": [
+    {
+      "name": "app-first-shell",
+      "trigger": "preToolUse",
+      "matcher": "execute_bash",
+      "action": {
+        "type": "command",
+        "command": "python3 __REPO__/agents/hooks/app-first-guard.py __APP_FIRST_MODE__"
+      },
+      "timeout": 5,
+      "maxOutputSize": 600
+    },
+    {
+      "name": "app-first-shell-alias",
+      "trigger": "preToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
+        "command": "python3 __REPO__/agents/hooks/app-first-guard.py __APP_FIRST_MODE__"
+      },
+      "timeout": 5,
+      "maxOutputSize": 600
+    },
+    {
+      "name": "app-first-grep",
+      "trigger": "preToolUse",
+      "matcher": "grep",
+      "action": {
+        "type": "command",
+        "command": "python3 __REPO__/agents/hooks/app-first-guard.py __APP_FIRST_MODE__"
+      },
+      "timeout": 5,
+      "maxOutputSize": 600
+    },
+    {
+      "name": "app-first-glob",
+      "trigger": "preToolUse",
+      "matcher": "glob",
+      "action": {
+        "type": "command",
+        "command": "python3 __REPO__/agents/hooks/app-first-guard.py __APP_FIRST_MODE__"
+      },
+      "timeout": 5,
+      "maxOutputSize": 600
+    },
+    {
+      "name": "gateway-check",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "curl -s -m2 -o /dev/null -w 'gateway %{http_code}\\n' http://localhost:18070/actuator/health || echo 'gateway down: bash agents/tester/gateway.sh up'"
+      },
+      "timeout": 4,
+      "maxOutputSize": 80
+    }
   ]
 }
