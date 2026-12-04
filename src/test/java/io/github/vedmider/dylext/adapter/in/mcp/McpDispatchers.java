@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.adapter.in.mcp;
 
+import io.github.vedmider.dylext.domain.port.in.FileToolsUseCase;
 import static org.mockito.Mockito.mock;
 
 import io.github.vedmider.dylext.application.RequestResolver;
@@ -56,7 +57,8 @@ final class McpDispatchers {
                         null, semantic, null),
                 new WorkflowToolHandler(prepare, analyze, explain, getEvidence, metrics, resolver),
                 new ReviewToolHandler(changeSet, review, resolver),
-                new SessionToolHandler(session, ledger, cache, metrics));
+                new SessionToolHandler(session, ledger, cache, metrics),
+                new FileToolHandler(mock(FileToolsUseCase.class)));
         return new McpDispatcher(handlers, ledger, catalog, epochEnabled, cache, resolver,
                 (io.github.vedmider.dylext.application.InteractiveActivity) null, 1);
     }

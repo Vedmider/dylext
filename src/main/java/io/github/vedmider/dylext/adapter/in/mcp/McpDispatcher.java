@@ -201,6 +201,18 @@ public class McpDispatcher {
         tools.add(tool("repo_overview", "Languages, modules (maven/gradle/go/node/...) and top-level folders of an indexed repo.", "repo"));
         tools.add(tool("languages", "Languages Dylext can parse and how (in-process or sidecar); unavailable ones are not indexed."));
         tools.add(tool("outline", "File skeleton: every symbol's one-line signature.", "repo", "path"));
+        tools.add(tool("find_files", "Repo-relative paths of the repo's working files (not ignored ones) by name: a plain "
+                + "pattern is a case-insensitive substring, one with * ? [ a glob (** crosses directories). Optional "
+                + "limit (default 200, max 1000); truncated when cut. For any file type (pom.xml, *.yml, *.sql, *.md).",
+                "repo", "pattern"));
+        tools.add(tool("read_file", "Verbatim lines of a working-tree file for editing: from/to (1-based, inclusive; "
+                + "default the whole file, max 2000 lines) with totalLines, the indexed revision and dirty (differs from "
+                + "HEAD). Paths outside the repo and binary files are rejected.", "repo", "path"));
+        tools.add(tool("search_text", "Lines inside file bodies (any text file: code, XML, YAML, SQL, Markdown) matching "
+                + "query - literal and case-sensitive, or a Java regex with regex:true. Each hit: path, line, text "
+                + "(max 200 chars) and section (enclosing symbol, Markdown heading, YAML top-level key, SQL statement). "
+                + "Optional pathPrefix, limit (default 50, max 500); files over 1 MB and binary files are skipped.",
+                "repo", "query"));
         tools.add(tool("search_symbols",
                 "Find a symbol by name/identifier (fuzzy token match — a near or partial name also hits). "
                         + "Optional pathPrefix (e.g. 'web/') limits it to one module/folder. mode: lexical (default, "
@@ -440,6 +452,9 @@ public class McpDispatcher {
     /** Optional arguments per tool (S5.6); required ones come from the {@code tool(...)} call. */
     private static final Map<String, List<String>> OPTIONAL = Map.ofEntries(
             Map.entry("search_symbols", List.of("topK", "pathPrefix", "mode")),
+            Map.entry("find_files", List.of("limit")),
+            Map.entry("read_file", List.of("from", "to")),
+            Map.entry("search_text", List.of("regex", "pathPrefix", "limit")),
             Map.entry("impact_of", List.of("limit")),
             Map.entry("recent_changes", List.of("path", "limit")),
             Map.entry("working_changes", List.of("path")),
@@ -462,7 +477,8 @@ public class McpDispatcher {
             Map.entry("limit", "integer"), Map.entry("topK", "integer"),
             Map.entry("tokenBudget", "integer"), Map.entry("offset", "integer"),
             Map.entry("maxTokens", "integer"), Map.entry("after", "integer"),
-            Map.entry("depth", "integer"),
+            Map.entry("depth", "integer"), Map.entry("from", "integer"), Map.entry("to", "integer"),
+            Map.entry("regex", "boolean"),
             Map.entry("contractVersion", "integer"), Map.entry("full", "boolean"),
             Map.entry("includeIgnoredRules", "boolean"),
             Map.entry("includeTrace", "boolean"),

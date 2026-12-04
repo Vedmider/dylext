@@ -2697,6 +2697,64 @@ def dx22(ctx, c):
     c.expect(results.count(200) == 20, "concurrent calls: %s" % results)
 
 
+def _files_repo(ctx, cid):
+    name = ctx.rname(cid)
+    r = Repo.create(name)
+    r.write("pom.xml", "<project>\n  <artifactId>demo</artifactId>\n</project>\n")
+    r.write("src/main/resources/application.yml", "server:\n  port: 8080\n")
+    r.write("db/V1__init.sql", "CREATE TABLE a (id INT);\nDELETE FROM a\n  WHERE id = 1;\n")
+    r.write("docs/GUIDE.md", "# Guide\n## Deleting\nNever DELETE rows by hand.\n")
+    r.write("src/main/java/p/Svc.java", "package p;\npublic class Svc {\n  void purge() {\n    repo.deleteAll();\n  }\n}\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    return name, r
+
+
+@case("AT01", "non-code files are searchable: XML, YAML, SQL, Markdown (S5.34 UC-G34.1)", "H",
+      "search_text finds a SQL statement, a YAML key and a Markdown line with their sections")
+def at01(ctx, c):
+    name, r = _files_repo(ctx, "at01")
+    got = ctx.m.call("search_text", {"repo": name, "query": "DELETE"})
+    hits = (got.data or {}).get("hits", []) if got.ok else []
+    c.expect(any(h["path"] == "db/V1__init.sql" and h["section"] == "DELETE FROM a" for h in hits), show(got))
+    c.expect(any(h["path"] == "docs/GUIDE.md" and h["section"] == "Deleting" for h in hits), show(got))
+    y = ctx.m.call("search_text", {"repo": name, "query": "port"})
+    c.expect(y.ok and any(h["section"] == "server" for h in y.data.get("hits", [])), show(y))
+
+
+@case("AT02", "find_files by substring, file-name glob and path glob (S5.34 UC-G34.2)", "M",
+      "'application' and '*.yml' find the YAML; 'src/**/*.java' finds the Java file; pom.xml by name")
+def at02(ctx, c):
+    name, r = _files_repo(ctx, "at02")
+    for pattern, want in (("application", "src/main/resources/application.yml"),
+                          ("*.yml", "src/main/resources/application.yml"),
+                          ("src/**/*.java", "src/main/java/p/Svc.java"), ("pom.xml", "pom.xml")):
+        got = ctx.m.call("find_files", {"repo": name, "pattern": pattern})
+        c.expect(got.ok and want in got.data.get("files", []), "%s: %s" % (pattern, show(got)))
+
+
+@case("AT03", "read_file returns verbatim lines with the revision; traversal is rejected (S5.34 UC-G34.3)", "H",
+      "lines 2..3 of the SQL file verbatim (with the ;); revision is the HEAD sha; '../x' is INVALID_SCOPE")
+def at03(ctx, c):
+    name, r = _files_repo(ctx, "at03")
+    got = ctx.m.call("read_file", {"repo": name, "path": "db/V1__init.sql", "from": 2, "to": 3})
+    head = subprocess.check_output(["git", "-C", r.path, "rev-parse", "HEAD"]).decode().strip()
+    c.expect(got.ok and got.data.get("text") == "DELETE FROM a\n  WHERE id = 1;",
+             "text %r" % (got.data or {}).get("text"))
+    c.expect(got.ok and got.data.get("revision") == head, "revision %s, HEAD %s" % ((got.data or {}).get("revision"), head))
+    bad = ctx.m.call("read_file", {"repo": name, "path": "../etc/passwd"})
+    c.expect(not bad.ok, "traversal accepted: %s" % show(bad))
+
+
+@case("AT04", "search_text regex and pathPrefix; the enclosing symbol is the section for code (S5.34 UC-G34.4)", "M",
+      "regex 'delete\\w+' in src/ finds Svc.java:4 with section purge")
+def at04(ctx, c):
+    name, r = _files_repo(ctx, "at04")
+    got = ctx.m.call("search_text", {"repo": name, "query": "delete\\w+", "regex": True, "pathPrefix": "src/"})
+    hits = got.data.get("hits", []) if got.ok else []
+    c.expect(len(hits) == 1 and hits[0]["line"] == 4 and hits[0]["section"] == "purge", show(got))
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):

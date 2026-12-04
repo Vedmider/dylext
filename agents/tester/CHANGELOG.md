@@ -56,3 +56,7 @@
 
 - 2026-12-03: dylext.sh passes `-Ddylext.embedder.url` (default Sestacon :18080, override `EMBEDDER_URL`) so the tester runs S5.11b background embedding.
 - 2026-12-03: prompt rule 2 names `agents/tester/fallback` and the session-end `check-toollog.sh` (S5.33, UC-G33.1). Takes effect next session.
+
+## S5.34 routing rows
+- tester-prompt.md: the routing table lists `find_files`, `read_file` and `search_text` (S5.34) for file lookups,
+  verbatim reads and body search, so those needs no longer fall back to grep/read. Takes effect next session.

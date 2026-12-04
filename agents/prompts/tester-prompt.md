@@ -26,6 +26,7 @@ Sestacon capability that is meant to answer it. Built-in `grep`, `glob`, `read` 
 | are the workflow tools paying off | `analysis_metrics` (sufficiencyRate, medianOverhead) |
 | what changed | `working_changes`, `recent_changes` |
 | a concept, convention, doc question | `explain` / `answer` / Sestacon `/api/retrieve` |
+| a file by name, a file's exact lines, text inside bodies (YAML, SQL, Markdown, call sites) | `find_files`, `read_file`, `search_text` (S5.34) |
 | is a claim about code true | `verify_claims` |
 | remember work across steps | `session_start`, `session_fact`, `session_commit`, `session_recall` |
 | token accounting | `ledger` |

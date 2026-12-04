@@ -21,6 +21,9 @@ One call returns ranked, budgeted, revision-stamped evidence; drill down only if
 | what is X, who uses it, what it calls | `explain_symbol {repo, symbol}` | reading whole files |
 | more detail on omitted/compact rows | `get_evidence {analysisId, evidenceIds[]}` (batch ids, one call) | re-running the analysis |
 | project conventions / ADRs / "why" (prose) | `get_project_context {project}`, `search_knowledge {query}`, `get_document {documentId}` | grep over docs |
+| a file by name (pom.xml, *.yml, a migration) | `find_files {repo, pattern}` | `find` / glob |
+| exact lines of a file you are about to edit | `read_file {repo, path, from, to}` | `cat` / reading the whole file |
+| a statement, call site, YAML key or SQL inside bodies | `search_text {repo, query, regex?, pathPrefix?}` | `grep -rn` |
 
 Rules of thumb:
 - Target by name in ONE call (`repo` + `symbol`); pass `workspacePath` instead of `repo` if you only know the folder.

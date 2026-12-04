@@ -73,6 +73,90 @@
       "required" : [ "repo", "path" ]
     }
   }, {
+    "name" : "find_files",
+    "description" : "Repo-relative paths of the repo's working files (not ignored ones) by name: a plain pattern is a case-insensitive substring, one with * ? [ a glob (** crosses directories). Optional limit (default 200, max 1000); truncated when cut. For any file type (pom.xml, *.yml, *.sql, *.md).",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "repo" : {
+          "type" : "string"
+        },
+        "pattern" : {
+          "type" : "string"
+        },
+        "limit" : {
+          "type" : "integer"
+        },
+        "contractVersion" : {
+          "type" : "integer",
+          "enum" : [ 1, 2 ]
+        },
+        "includeTrace" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "repo", "pattern" ]
+    }
+  }, {
+    "name" : "read_file",
+    "description" : "Verbatim lines of a working-tree file for editing: from/to (1-based, inclusive; default the whole file, max 2000 lines) with totalLines, the indexed revision and dirty (differs from HEAD). Paths outside the repo and binary files are rejected.",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "repo" : {
+          "type" : "string"
+        },
+        "path" : {
+          "type" : "string"
+        },
+        "from" : {
+          "type" : "integer"
+        },
+        "to" : {
+          "type" : "integer"
+        },
+        "contractVersion" : {
+          "type" : "integer",
+          "enum" : [ 1, 2 ]
+        },
+        "includeTrace" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "repo", "path" ]
+    }
+  }, {
+    "name" : "search_text",
+    "description" : "Lines inside file bodies (any text file: code, XML, YAML, SQL, Markdown) matching query - literal and case-sensitive, or a Java regex with regex:true. Each hit: path, line, text (max 200 chars) and section (enclosing symbol, Markdown heading, YAML top-level key, SQL statement). Optional pathPrefix, limit (default 50, max 500); files over 1 MB and binary files are skipped.",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "repo" : {
+          "type" : "string"
+        },
+        "query" : {
+          "type" : "string"
+        },
+        "regex" : {
+          "type" : "boolean"
+        },
+        "pathPrefix" : {
+          "type" : "string"
+        },
+        "limit" : {
+          "type" : "integer"
+        },
+        "contractVersion" : {
+          "type" : "integer",
+          "enum" : [ 1, 2 ]
+        },
+        "includeTrace" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "repo", "query" ]
+    }
+  }, {
     "name" : "search_symbols",
     "description" : "Find a symbol by name/identifier (fuzzy token match — a near or partial name also hits). Optional pathPrefix (e.g. 'web/') limits it to one module/folder. mode: lexical (default, array of digests) | semantic (by meaning, for natural-language questions) | hybrid (both, exact name first); semantic/hybrid return {mode, hits[+score], limitations, embedded, total}.",
     "inputSchema" : {
