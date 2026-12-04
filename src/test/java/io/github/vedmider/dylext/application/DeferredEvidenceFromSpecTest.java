@@ -109,10 +109,7 @@ class DeferredEvidenceFromSpecTest {
         when(store.find(eq("a1"), any())).thenReturn(Optional.of(result));
         when(store.findEvidence(eq("a1"), anyList(), any())).thenReturn(stored);
         lenient().when(catalog.epochFor("r")).thenReturn(EpochRef.committed("r", "abc123"));
-        GetEvidenceService s = new GetEvidenceService(store);
-        s.setCatalog(catalog);
-        s.setRetrieve(retrieve, String::length);
-        return s;
+        return new GetEvidenceService(store, () -> catalog, retrieve, String::length, () -> null);
     }
 
     @Test

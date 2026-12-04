@@ -44,8 +44,7 @@ class SnapshotShadowWriteFromSpecTest {
     @BeforeEach
     void setup() {
         index = new IndexService(mock(LanguageRouter.class), digests, text -> text.length(), vcs,
-                new SimpleMeterRegistry());
-        index.setSnapshots(new SnapshotRecorder(snapshots));
+                new SimpleMeterRegistry(), new SnapshotRecorder(snapshots), new IndexActivity());
         when(digests.repoCursor("r")).thenReturn(Optional.of("abc123"));
     }
 

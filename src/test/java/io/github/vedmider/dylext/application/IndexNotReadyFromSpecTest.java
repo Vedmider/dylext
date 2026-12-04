@@ -65,10 +65,8 @@ class IndexNotReadyFromSpecTest {
     }
 
     private IndexService indexService(IndexActivity activity, DigestStore store) {
-        IndexService s = new IndexService(mock(LanguageRouter.class), store, text -> text.length(),
-                mock(VcsClient.class), new SimpleMeterRegistry());
-        s.setActivity(activity);
-        return s;
+        return new IndexService(mock(LanguageRouter.class), store, text -> text.length(),
+                mock(VcsClient.class), new SimpleMeterRegistry(), new SnapshotRecorder(null), activity);
     }
 
     @Test
@@ -114,19 +112,14 @@ class IndexNotReadyFromSpecTest {
         AnalysisOrchestrator orchestrator = new AnalysisOrchestrator();
         when(catalog.epochFor(anyString())).thenReturn(EpochRef.committed("r", "abc1234abc1234"));
         IndexActivity activity = new IndexActivity();
+        WorkflowContext ctx = WorkflowContext.builder().activity(activity).partialWaitMs(0).build();
 
         PrepareImplementationContextService prepare = new PrepareImplementationContextService(retrieve, impact,
-                catalog, store, t -> t.length(), orchestrator, Duration.ofSeconds(1), Duration.ofHours(1), 10, 1.0);
+                catalog, store, t -> t.length(), orchestrator, ctx, () -> null, () -> null, Duration.ofSeconds(1), Duration.ofHours(1), 10, 1.0);
         AnalyzeImpactService analyze = new AnalyzeImpactService(retrieve, impact, catalog, store, t -> t.length(),
-                orchestrator, Duration.ofSeconds(1), Duration.ofHours(1), 10, 1.0);
+                orchestrator, ctx, Duration.ofSeconds(1), Duration.ofHours(1), 10, 1.0);
         ExplainSymbolService explain = new ExplainSymbolService(retrieve, impact, digests, catalog, store,
-                t -> t.length(), orchestrator, Duration.ofSeconds(1), Duration.ofHours(1), 10, 1.0);
-        prepare.setActivity(activity);
-        analyze.setActivity(activity);
-        explain.setActivity(activity);
-
-        analyze.setPartialWaitMs(0);
-        explain.setPartialWaitMs(0);
+                t -> t.length(), orchestrator, ctx, Duration.ofSeconds(1), Duration.ofHours(1), 10, 1.0);
         when(retrieve.findSymbols(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(java.util.List.of());
         activity.begin("r");
         assertThat(prepare.prepare("r", "q", 5, 0, Verbosity.COMPACT).status())

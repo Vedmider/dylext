@@ -1,5 +1,12 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.util.function.SingletonSupplier;
+import io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase;
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.GraphReader;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
 import io.github.vedmider.dylext.domain.analysis.AnalysisMetric;
@@ -46,14 +53,11 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     private final ImpactUseCase impact;
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
-    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
-    private final WorkflowLedger workflowLedger = new WorkflowLedger();
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
-        workflowLedger.use(ledger, retrieve);
-    }
-    private IndexActivity activity = new IndexActivity();
+    private final WorkflowContext context;
+    private final Supplier<ReviewRuleResolver> rules;
+    private final Supplier<SemanticSearchUseCase> semantics;
+    private final MetricsRecorder metricsRecorder;
+    private final WorkflowLedger workflowLedger;
     private final Tokenizer tokenizer;
     private final EvidenceAssembler assembler;
     private final AnalysisOrchestrator orchestrator;
@@ -65,21 +69,37 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
     public PrepareImplementationContextService(RetrieveUseCase retrieve, ImpactUseCase impact,
             RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer,
             AnalysisOrchestrator orchestrator, Duration timeout, Duration ttl, int ringSize) {
-        this(retrieve, impact, catalog, store, tokenizer, orchestrator, timeout, ttl, ringSize, 1.0);
+        this(retrieve, impact, catalog, store, tokenizer, orchestrator, WorkflowContext.none(), () -> null,
+                () -> null, timeout, ttl, ringSize, 1.0);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public PrepareImplementationContextService(RetrieveUseCase retrieve, ImpactUseCase impact,
             RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer,
-            AnalysisOrchestrator orchestrator,
+            AnalysisOrchestrator orchestrator, WorkflowContext context, ObjectProvider<ReviewRuleResolver> rules,
+            ObjectProvider<SemanticSearchUseCase> semantics,
             @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
             @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
             @Value("${dylext.analysis.ring-size:1000}") int ringSize,
             @Value("${dylext.analysis.envelope-overhead-ceiling:0.20}") double overheadCeiling) {
+        this(retrieve, impact, catalog, store, tokenizer, orchestrator, context, SingletonSupplier.of(rules::getIfAvailable),
+                SingletonSupplier.of(semantics::getIfAvailable), timeout, ttl, ringSize, overheadCeiling);
+    }
+
+    PrepareImplementationContextService(RetrieveUseCase retrieve, ImpactUseCase impact,
+            RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer,
+            AnalysisOrchestrator orchestrator, WorkflowContext context, Supplier<ReviewRuleResolver> rules,
+            Supplier<SemanticSearchUseCase> semantics, Duration timeout,
+            Duration ttl, int ringSize, double overheadCeiling) {
         this.retrieve = retrieve;
         this.impact = impact;
         this.catalog = catalog;
         this.persister = new AnalysisPersister(store, ringSize);
+        this.context = context;
+        this.rules = rules;
+        this.semantics = semantics;
+        this.metricsRecorder = new MetricsRecorder(context::metrics);
+        this.workflowLedger = new WorkflowLedger(context::ledger, retrieve);
         this.tokenizer = tokenizer;
         this.assembler = new EvidenceAssembler(retrieve, tokenizer);
         this.orchestrator = orchestrator;
@@ -89,45 +109,21 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         this.overheadCeiling = overheadCeiling;
     }
 
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setActivity(IndexActivity activity) {
-        this.activity = activity;
-    }
-
-    private SnapshotResolver snapshotReads;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSnapshotReads(SnapshotResolver snapshotReads) {
-        this.snapshotReads = snapshotReads;
-    }
-
-    private io.github.vedmider.dylext.domain.port.out.GraphReader graphFor(String repo, String commit) {
+    private GraphReader graphFor(String repo, String commit) {
+        SnapshotResolver snapshotReads = context.snapshotReads();
         return snapshotReads == null ? null : snapshotReads.readerFor(repo, commit);
     }
 
-    private ImpactUseCase.Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
+    private ImpactUseCase.Impact impactVia(GraphReader graph, String id, int limit) {
         return impact.workflowImpact(id, limit, graph);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
-        metricsRecorder.use(store);
-    }
-
-    private ReviewRuleResolver ruleResolver;
-    private io.github.vedmider.dylext.domain.port.out.DigestStore digests;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setRules(ReviewRuleResolver ruleResolver, io.github.vedmider.dylext.domain.port.out.DigestStore digests) {
-        this.ruleResolver = ruleResolver;
-        this.digests = digests;
     }
 
     static final int MAX_RULES = 10;
 
     /** S5.8: rules covering any target file, most specific first; null = no readable checkout. */
     private List<io.github.vedmider.dylext.domain.model.ReviewRule> rulesFor(String repo, List<SymbolDigest> targets) {
+        ReviewRuleResolver ruleResolver = rules.get();
+        DigestStore digests = context.digests();
         if (ruleResolver == null || digests == null) {
             return List.of();
         }
@@ -158,15 +154,10 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                 r.forbid(), r.truncated(), r.linkedText());
     }
 
-    private io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSemantic(io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase semantic) {
-        this.semantic = semantic;
-    }
 
     // S5.11d: hybrid when an embedder answers; otherwise exactly the lexical targets of S5.5.
     private List<SymbolDigest> targets(String repo, String query, int k, java.util.Set<Limitation> limits) {
+        SemanticSearchUseCase semantic = semantics.get();
         if (semantic != null) {
             var r = semantic.targets(repo, query, 3 * k);
             if (r.mode().equals("hybrid")) {
@@ -192,8 +183,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("missing required argument: query");
         }
-        boolean building = IndexNotReady.awaitTarget(activity, repo, null, () -> true, 0);
-        EpochRef epoch = IndexNotReady.epochOf(activity, catalog.epochFor(repo), repo, building);
+        boolean building = IndexNotReady.awaitTarget(context.activity(), repo, null, () -> true, 0);
+        EpochRef epoch = IndexNotReady.epochOf(context.activity(), catalog.epochFor(repo), repo, building);
         if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
@@ -202,7 +193,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         java.util.Set<Limitation> semanticLimits = new java.util.HashSet<>();
         List<SymbolDigest> targets = targets(repo, query, k, semanticLimits);
         if (building) {
-            targets.forEach(t -> IndexNotReady.bindTargetCallers(digests, t.id()));
+            targets.forEach(t -> IndexNotReady.bindTargetCallers(context.digests(), t.id()));
         }
         List<io.github.vedmider.dylext.domain.model.ReviewRule> found = rulesFor(repo, targets);
         List<PrepareContextPayload.Rule> rules = found == null ? List.of()
@@ -211,7 +202,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         java.util.Set<Limitation> ruleLimits = found == null ? java.util.Set.of(Limitation.RULES_UNAVAILABLE)
                 : java.util.Set.of();
 
-        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
+        GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
         List<WorkflowStep> steps = new ArrayList<>();
         java.util.Set<Limitation> projected = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -275,7 +266,7 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
         return out;
     }
 
-    private List<Evidence> impactEvidence(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String targetId,
+    private List<Evidence> impactEvidence(GraphReader graph, String targetId,
                                           String revision, boolean building, java.util.Set<Limitation> limits,
                                           java.util.concurrent.atomic.AtomicBoolean degraded,
                                           java.util.Set<String> ambiguousCallers) {

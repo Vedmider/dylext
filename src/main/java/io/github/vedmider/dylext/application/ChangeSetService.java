@@ -1,5 +1,10 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.port.out.ChangeSetStore;
+import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import io.github.vedmider.dylext.domain.model.ChangeSet;
 import io.github.vedmider.dylext.domain.model.ChangeSet.ChangedFile;
 import io.github.vedmider.dylext.domain.model.ChangeSet.SymbolChange;
@@ -31,10 +36,23 @@ public class ChangeSetService implements ChangeSetUseCase {
     private final VcsClient vcs;
     private final LanguageRouter router;
 
+    private final SnapshotStore snapshots;
+    private final ChangeSetStore changeSets;
+    private final Duration ttl;
+
     public ChangeSetService(DigestStore store, VcsClient vcs, LanguageRouter router) {
+        this(store, vcs, router, null, null, Duration.ofHours(24));
+    }
+
+    @Autowired
+    public ChangeSetService(DigestStore store, VcsClient vcs, LanguageRouter router, SnapshotStore snapshots,
+                            ChangeSetStore changeSets, @Value("${dylext.changeset.ttl:PT24H}") Duration ttl) {
         this.store = store;
         this.vcs = vcs;
         this.router = router;
+        this.snapshots = snapshots;
+        this.changeSets = changeSets;
+        this.ttl = ttl;
     }
 
     @Override
@@ -122,20 +140,6 @@ public class ChangeSetService implements ChangeSetUseCase {
             changeSets.save(cs, ttl);
         }
         return cs;
-    }
-
-    private io.github.vedmider.dylext.domain.port.out.SnapshotStore snapshots;
-    private io.github.vedmider.dylext.domain.port.out.ChangeSetStore changeSets;
-    private java.time.Duration ttl = java.time.Duration.ofHours(24);
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setStores(io.github.vedmider.dylext.domain.port.out.SnapshotStore snapshots,
-                   io.github.vedmider.dylext.domain.port.out.ChangeSetStore changeSets,
-                   @org.springframework.beans.factory.annotation.Value("${dylext.changeset.ttl:PT24H}")
-                   java.time.Duration ttl) {
-        this.snapshots = snapshots;
-        this.changeSets = changeSets;
-        this.ttl = ttl;
     }
 
     @Override

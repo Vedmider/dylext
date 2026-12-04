@@ -776,3 +776,5 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - UC-G29.8: contract version 2 is the default (`dylext.contract.version=1` still works). Id arrays and signals accept
   URIs. User decisions: UC-G22.6 dropped (PR review out of focus); G29.9 constructor injection now; G28.3 all four
   relationship kinds in all four languages.
+- UC-G29.9: no setter/field injection left (guarded by `NoSetterInjectionTest`); `WorkflowContext` bundles the workflow
+  tools' optional collaborators; lazy `ObjectProvider` + `SingletonSupplier` where a collaborator is optional or cyclic.

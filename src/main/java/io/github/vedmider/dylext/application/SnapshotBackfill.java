@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import org.slf4j.Logger;
@@ -19,18 +20,19 @@ public class SnapshotBackfill implements ApplicationRunner {
     private final SnapshotStore snapshots;
     private final boolean enabled;
 
-    private StoreRole role;
+    private final StoreRole role;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setRole(StoreRole role) {
-        this.role = role;
+    public SnapshotBackfill(DigestStore digests, SnapshotStore snapshots, boolean enabled) {
+        this(digests, snapshots, enabled, null);
     }
 
+    @Autowired
     public SnapshotBackfill(DigestStore digests, SnapshotStore snapshots,
-                            @Value("${dylext.snapshots.backfill:true}") boolean enabled) {
+                            @Value("${dylext.snapshots.backfill:true}") boolean enabled, StoreRole role) {
         this.digests = digests;
         this.snapshots = snapshots;
         this.enabled = enabled;
+        this.role = role;
     }
 
     @Override

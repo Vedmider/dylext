@@ -24,8 +24,8 @@ class SemanticIndexerYieldTest {
     private SemanticIndexer indexer(InteractiveActivity activity) {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("embedder", embedder);
-        SemanticIndexer s = new SemanticIndexer(store, beans.getBeanProvider(Embedder.class), 32, 600_000);
-        s.setInteractive(activity, 3000);
+        SemanticIndexer s = new SemanticIndexer(store, beans.getBeanProvider(Embedder.class), 32, 600_000, null,
+                activity, 3000);
         when(embedder.model()).thenReturn("m");
         when(store.missing(anyString(), anyInt(), org.mockito.ArgumentMatchers.anyList())).thenReturn(List.of());
         return s;

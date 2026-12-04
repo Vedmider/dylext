@@ -1,12 +1,28 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.analysis.DylextToolException;
+import io.github.vedmider.dylext.domain.analysis.ErrorCode;
+import io.github.vedmider.dylext.domain.model.IndexGeneration;
 import io.github.vedmider.dylext.domain.port.in.SyncUseCase;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import io.github.vedmider.dylext.domain.port.out.VcsClient;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
 
 /**
  * Keeps the static index consistent with the live repo before a read: if the repo's on-disk git
@@ -21,45 +37,53 @@ public class FreshnessGate {
     private final VcsClient vcs;
     private final SyncUseCase sync;
     private final boolean onRead;
-    private final io.micrometer.core.instrument.MeterRegistry metrics;
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FreshnessGate.class);
+    private final MeterRegistry metrics;
+    private static final Logger log = LoggerFactory.getLogger(FreshnessGate.class);
 
-    private boolean overlay;
-    private long worktreeIntervalNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
-    private final java.util.concurrent.ConcurrentHashMap<String, Long> lastWorktreeCheck =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final boolean overlay;
+    private final long worktreeIntervalNanos;
+    private final ConcurrentHashMap<String, Long> lastWorktreeCheck = new ConcurrentHashMap<>();
+    private final IndexActivity activity;
+    private final StoreRole role;
+    private final Environment env;
+    private final long maxWaitMs;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setOverlay(@Value("${dylext.sync.worktree-overlay:false}") boolean overlay,
-                    @Value("${dylext.freshness.worktree-interval:2}") long intervalSeconds) {
-        this.overlay = overlay;
-        this.worktreeIntervalNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(Math.max(0, intervalSeconds));
+    /** Tunables; {@link #DEFAULTS} matches the property defaults. */
+    public record Settings(boolean overlay, long worktreeIntervalSeconds, long maxWaitMs) {
+        public static final Settings DEFAULTS = new Settings(false, 2, 10_000);
+
+        public Settings withMaxWaitMs(long ms) {
+            return new Settings(overlay, worktreeIntervalSeconds, ms);
+        }
     }
 
-    private IndexActivity activity;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setActivity(IndexActivity activity) {
-        this.activity = activity;
+    public FreshnessGate(DigestStore store, VcsClient vcs, SyncUseCase sync, boolean onRead, MeterRegistry metrics) {
+        this(store, vcs, sync, onRead, metrics, Settings.DEFAULTS, null, null, null);
     }
 
-    public FreshnessGate(DigestStore store, VcsClient vcs, SyncUseCase sync,
-                         @Value("${dylext.freshness.on-read:true}") boolean onRead,
-                         io.micrometer.core.instrument.MeterRegistry metrics) {
+    public FreshnessGate(DigestStore store, VcsClient vcs, SyncUseCase sync, boolean onRead, MeterRegistry metrics,
+                         Settings settings, IndexActivity activity, StoreRole role, Environment env) {
         this.metrics = metrics;
         this.store = store;
         this.vcs = vcs;
         this.sync = sync;
         this.onRead = onRead;
-    }
-
-    private StoreRole role;
-    private org.springframework.core.env.Environment env;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setRole(StoreRole role, org.springframework.core.env.Environment env) {
+        this.overlay = settings.overlay();
+        this.worktreeIntervalNanos = TimeUnit.SECONDS.toNanos(Math.max(0, settings.worktreeIntervalSeconds()));
+        this.maxWaitMs = Math.max(0, settings.maxWaitMs());
+        this.activity = activity;
         this.role = role;
         this.env = env;
+    }
+
+    @Autowired
+    public FreshnessGate(DigestStore store, VcsClient vcs, SyncUseCase sync,
+                         @Value("${dylext.freshness.on-read:true}") boolean onRead, MeterRegistry metrics,
+                         @Value("${dylext.sync.worktree-overlay:false}") boolean overlay,
+                         @Value("${dylext.freshness.worktree-interval:2}") long intervalSeconds,
+                         @Value("${dylext.freshness.max-wait-ms:10000}") long maxWaitMs,
+                         IndexActivity activity, StoreRole role, Environment env) {
+        this(store, vcs, sync, onRead, metrics, new Settings(overlay, intervalSeconds, maxWaitMs), activity, role, env);
     }
 
     /** S4.10 reader: never syncs; stale unless a local checkout is at the indexed revision. */
@@ -93,9 +117,9 @@ public class FreshnessGate {
             return;   // never indexed
         }
         if (!vcs.isRepo(root.get())) {
-            if (!root.get().isBlank() && !java.nio.file.Files.isDirectory(java.nio.file.Path.of(root.get()))) {
-                throw new io.github.vedmider.dylext.domain.analysis.DylextToolException(
-                        io.github.vedmider.dylext.domain.analysis.ErrorCode.INVALID_SCOPE,
+            if (!root.get().isBlank() && !Files.isDirectory(Path.of(root.get()))) {
+                throw new DylextToolException(
+                        ErrorCode.INVALID_SCOPE,
                         "root not found: " + root.get() + " (repo " + repo + " was moved or deleted) - re-index with "
                                 + "index(repo=\"" + repo + "\", root=<new path>)");
             }
@@ -106,27 +130,21 @@ public class FreshnessGate {
             return;
         }
         if (!head.equals(store.repoCursor(repo).orElse(null))
-                || store.indexGeneration(repo) < io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT
+                || store.indexGeneration(repo) < IndexGeneration.CURRENT
                 || worktreeDrifted(repo, root.get())) {
             awaitSync(repo, root.get());
         }
     }
 
-    private long maxWaitMs = 10_000;
-    private final java.util.Set<String> stale = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> lastOk = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Void>> inFlight =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ExecutorService syncPool = java.util.concurrent.Executors.newCachedThreadPool(r -> {
+    private final java.util.Set<String> stale = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<String, Boolean> lastOk = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CompletableFuture<Void>> inFlight =
+            new ConcurrentHashMap<>();
+    private final ExecutorService syncPool = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "dylext-freshness-sync");
         t.setDaemon(true);
         return t;
     });
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMaxWaitMs(@Value("${dylext.freshness.max-wait-ms:10000}") long maxWaitMs) {
-        this.maxWaitMs = maxWaitMs;
-    }
 
     /** S1.20: the index may lag HEAD (a sync is still running or the last one failed). */
     public boolean isStale(String repo) {
@@ -135,18 +153,18 @@ public class FreshnessGate {
 
     // Single flight per repo; the reader waits at most maxWaitMs, the sync keeps running past that.
     private void awaitSync(String repo, String root) {
-        java.util.concurrent.CompletableFuture<Void> f = inFlight.computeIfAbsent(repo, r ->
-                java.util.concurrent.CompletableFuture.runAsync(Mdc.wrap(() -> runSync(r, root)), syncPool)
+        CompletableFuture<Void> f = inFlight.computeIfAbsent(repo, r ->
+                CompletableFuture.runAsync(Mdc.wrap(() -> runSync(r, root)), syncPool)
                         .whenComplete((ok, err) -> inFlight.remove(r)));
         try {
-            f.get(maxWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.TimeoutException slow) {
+            f.get(maxWaitMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException slow) {
             stale.add(repo);
             if (f.isDone() && Boolean.TRUE.equals(lastOk.get(repo))) {
                 stale.remove(repo);   // it finished between the timeout and the flag
             }
             log.info("freshness sync for repo {} still running after {} ms; serving the previous index", repo, maxWaitMs);
-        } catch (java.util.concurrent.ExecutionException | InterruptedException e) {
+        } catch (ExecutionException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
@@ -174,7 +192,7 @@ public class FreshnessGate {
             return false;
         }
         String root = store.repoRoot(repo).orElse(null);
-        if (root == null || filePaths.stream().allMatch(f -> java.nio.file.Files.exists(java.nio.file.Path.of(root, f)))) {
+        if (root == null || filePaths.stream().allMatch(f -> Files.exists(Path.of(root, f)))) {
             return false;
         }
         lastWorktreeCheck.remove(repo);

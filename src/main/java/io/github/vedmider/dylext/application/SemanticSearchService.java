@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.analysis.Limitation;
 import io.github.vedmider.dylext.domain.model.Symbol;
 import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
@@ -29,19 +30,21 @@ public class SemanticSearchService implements SemanticSearchUseCase {
     private final ObjectProvider<Embedder> embedder;
     private final FreshnessGate freshness;
 
+    private final SemanticIndexer indexer;
+
     public SemanticSearchService(RetrieveUseCase retrieve, DigestStore digests, EmbeddingStore embeddings,
                                  ObjectProvider<Embedder> embedder, FreshnessGate freshness) {
+        this(retrieve, digests, embeddings, embedder, freshness, null);
+    }
+
+    @Autowired
+    public SemanticSearchService(RetrieveUseCase retrieve, DigestStore digests, EmbeddingStore embeddings,
+                                 ObjectProvider<Embedder> embedder, FreshnessGate freshness, SemanticIndexer indexer) {
         this.retrieve = retrieve;
         this.digests = digests;
         this.embeddings = embeddings;
         this.embedder = embedder;
         this.freshness = freshness;
-    }
-
-    private SemanticIndexer indexer;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setIndexer(SemanticIndexer indexer) {
         this.indexer = indexer;
     }
 

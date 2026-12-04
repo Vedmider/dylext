@@ -1,5 +1,13 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.util.function.SingletonSupplier;
+import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
+import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
+import io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore;
+import io.github.vedmider.dylext.domain.port.out.Tokenizer;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
 import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
@@ -23,30 +31,27 @@ import org.springframework.stereotype.Service;
 public class GetEvidenceService implements GetEvidenceUseCase {
 
     private final AnalysisStore store;
-    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
-    private io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog;
+    private final MetricsRecorder metricsRecorder;
+    private final Supplier<RepoCatalogUseCase> catalogs;
+    private final EvidenceAssembler assembler;
 
     public GetEvidenceService(AnalysisStore store) {
+        this(store, () -> null, null, null, () -> null);
+    }
+
+    @Autowired
+    public GetEvidenceService(AnalysisStore store, ObjectProvider<RepoCatalogUseCase> catalog, RetrieveUseCase retrieve,
+                              Tokenizer tokenizer, WorkflowContext context) {
+        this(store, SingletonSupplier.of(catalog::getIfAvailable), retrieve, tokenizer, context::metrics);
+    }
+
+    /** {@code retrieve} null = deferred rows are not materialized. */
+    GetEvidenceService(AnalysisStore store, Supplier<RepoCatalogUseCase> catalogs, RetrieveUseCase retrieve,
+                       Tokenizer tokenizer, Supplier<AnalysisMetricsStore> metrics) {
         this.store = store;
-    }
-
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setCatalog(io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog) {
-        this.catalog = catalog;
-    }
-
-    private EvidenceAssembler assembler;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setRetrieve(io.github.vedmider.dylext.domain.port.in.RetrieveUseCase retrieve,
-                     io.github.vedmider.dylext.domain.port.out.Tokenizer tokenizer) {
-        this.assembler = new EvidenceAssembler(retrieve, tokenizer);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
-        metricsRecorder.use(store);
+        this.catalogs = catalogs;
+        this.assembler = retrieve == null ? null : new EvidenceAssembler(retrieve, tokenizer);
+        this.metricsRecorder = new MetricsRecorder(metrics);
     }
 
     @Override
@@ -158,6 +163,7 @@ public class GetEvidenceService implements GetEvidenceUseCase {
 
     /** The current commit when HEAD moved since the analysis; null when unchanged or not determinable. */
     private String supersededBy(AnalysisResult result) {
+        RepoCatalogUseCase catalog = catalogs.get();
         if (catalog == null) {
             return null;
         }

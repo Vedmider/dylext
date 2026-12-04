@@ -82,24 +82,21 @@ class AnalysisMetricsWiringFromSpecTest {
     }
 
     private AnalyzeImpactService analyze() {
-        AnalyzeImpactService s = new AnalyzeImpactService(retrieve, impact, catalog, store, t -> (t.length() + 3) / 4,
-                orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
-        s.setMetrics(metrics);
-        return s;
+        return new AnalyzeImpactService(retrieve, impact, catalog, store, t -> (t.length() + 3) / 4,
+                orchestrator, WorkflowContext.builder().metrics(metrics).build(), Duration.ofSeconds(5),
+                Duration.ofHours(1), 1000, 1.0);
     }
 
     private PrepareImplementationContextService prepare() {
-        PrepareImplementationContextService s = new PrepareImplementationContextService(retrieve, impact, catalog,
-                store, t -> (t.length() + 3) / 4, orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
-        s.setMetrics(metrics);
-        return s;
+        return new PrepareImplementationContextService(retrieve, impact, catalog, store, t -> (t.length() + 3) / 4,
+                orchestrator, WorkflowContext.builder().metrics(metrics).build(), () -> null, () -> null,
+                Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
     }
 
     private ExplainSymbolService explain() {
-        ExplainSymbolService s = new ExplainSymbolService(retrieve, impact, digests, catalog, store,
-                t -> (t.length() + 3) / 4, orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
-        s.setMetrics(metrics);
-        return s;
+        return new ExplainSymbolService(retrieve, impact, digests, catalog, store, t -> (t.length() + 3) / 4,
+                orchestrator, WorkflowContext.builder().metrics(metrics).build(), Duration.ofSeconds(5),
+                Duration.ofHours(1), 1000, 1.0);
     }
 
     private AnalysisMetric recorded() {
@@ -144,8 +141,7 @@ class AnalysisMetricsWiringFromSpecTest {
                         "rev", "dylext_ast", Freshness.VERIFIED, "sig", 1, true)));
         when(store.find(org.mockito.ArgumentMatchers.eq("A-1"), any(Instant.class))).thenReturn(Optional.of(known));
         when(store.findEvidence(org.mockito.ArgumentMatchers.eq("A-1"), any(), any())).thenReturn(known.evidence());
-        GetEvidenceService svc = new GetEvidenceService(store);
-        svc.setMetrics(metrics);
+        GetEvidenceService svc = new GetEvidenceService(store, () -> null, null, null, () -> metrics);
 
         svc.getEvidence("A-1", List.of("e1", "e1"), 0);
         verify(metrics).followup("A-1");
@@ -165,8 +161,7 @@ class AnalysisMetricsWiringFromSpecTest {
         when(store.find(org.mockito.ArgumentMatchers.eq("A-2"), any(Instant.class))).thenReturn(Optional.of(known));
         when(store.findEvidence(org.mockito.ArgumentMatchers.eq("A-2"), any(), any())).thenReturn(List.of());
         doThrow(new IllegalStateException("db")).when(metrics).followup("A-2");
-        GetEvidenceService svc = new GetEvidenceService(store);
-        svc.setMetrics(metrics);
+        GetEvidenceService svc = new GetEvidenceService(store, () -> null, null, null, () -> metrics);
         assertThat(svc.getEvidence("A-2", List.of(), 0).analysisId()).isEqualTo("A-2");
     }
 }

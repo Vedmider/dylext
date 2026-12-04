@@ -153,8 +153,8 @@ class RequestResolverFromSpecTest {
         assertThat(resolver.resolveSymbol("outer", null, "outer:a:A#run()")).isEqualTo("outer:a:A#run()");
         var digests = org.mockito.Mockito.mock(io.github.vedmider.dylext.domain.port.out.DigestStore.class);
         when(digests.idForUri("repo://outer/a#A.run()")).thenReturn(java.util.Optional.of("outer:a:A#run()"));
-        resolver.setDigests(digests);
-        assertThat(resolver.resolveSymbol("outer", null, "repo://outer/a#A.run()")).isEqualTo("outer:a:A#run()");
+        assertThat(new RequestResolver(catalog, retrieve, digests).resolveSymbol("outer", null, "repo://outer/a#A.run()"))
+                .isEqualTo("outer:a:A#run()");
         verify(retrieve, never()).searchSymbols(anyString(), anyString(), anyInt());
     }
 

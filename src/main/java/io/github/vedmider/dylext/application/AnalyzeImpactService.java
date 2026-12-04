@@ -19,12 +19,10 @@ import io.github.vedmider.dylext.domain.analysis.WorkflowStep;
 import io.github.vedmider.dylext.domain.model.Digest;
 import io.github.vedmider.dylext.domain.model.EpochRef;
 import io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase;
-import io.github.vedmider.dylext.domain.port.in.LedgerUseCase;
 import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
 import io.github.vedmider.dylext.domain.port.in.ImpactUseCase.Impact;
 import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
 import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
-import io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore;
 import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import io.github.vedmider.dylext.domain.port.out.GraphReader;
@@ -61,31 +59,26 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
     private final ImpactUseCase impact;
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
-    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
-    private final WorkflowLedger workflowLedger = new WorkflowLedger();
-
-    @Autowired(required = false)
-    void setLedger(LedgerUseCase ledger) {
-        workflowLedger.use(ledger, retrieve);
-    }
-    private IndexActivity activity = new IndexActivity();
+    private final WorkflowContext context;
+    private final MetricsRecorder metricsRecorder;
+    private final WorkflowLedger workflowLedger;
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
     private final EvidenceAssembler assembler;
     private final Duration timeout;
     private final Duration ttl;
-    private final int ringSize;
     private final double overheadCeiling;
 
     public AnalyzeImpactService(RetrieveUseCase retrieve, ImpactUseCase impact, RepoCatalogUseCase catalog,
             AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
             Duration timeout, Duration ttl, int ringSize) {
-        this(retrieve, impact, catalog, store, tokenizer, orchestrator, timeout, ttl, ringSize, 1.0);
+        this(retrieve, impact, catalog, store, tokenizer, orchestrator, WorkflowContext.none(), timeout, ttl, ringSize,
+                1.0);
     }
 
     @Autowired
     public AnalyzeImpactService(RetrieveUseCase retrieve, ImpactUseCase impact, RepoCatalogUseCase catalog,
-            AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
+            AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator, WorkflowContext context,
             @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
             @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
             @Value("${dylext.analysis.ring-size:1000}") int ringSize,
@@ -94,27 +87,15 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         this.impact = impact;
         this.catalog = catalog;
         this.persister = new AnalysisPersister(store, ringSize);
+        this.context = context;
+        this.metricsRecorder = new MetricsRecorder(context::metrics);
+        this.workflowLedger = new WorkflowLedger(context::ledger, retrieve);
         this.tokenizer = tokenizer;
         this.orchestrator = orchestrator;
         this.assembler = new EvidenceAssembler(retrieve, tokenizer);
         this.timeout = timeout;
         this.ttl = ttl;
-        this.ringSize = ringSize;
         this.overheadCeiling = overheadCeiling;
-    }
-
-    private long partialWaitMs = 3000;
-    private DigestStore bindStore;
-
-    @Autowired(required = false)
-    void setBindStore(DigestStore store) {
-        this.bindStore = store;
-    }
-
-    @Autowired(required = false)
-    void setPartialWaitMs(@Value("${dylext.index.partial-wait-ms:3000}")
-                          long partialWaitMs) {
-        this.partialWaitMs = partialWaitMs;
     }
 
     private boolean hasDigest(String symbolId) {
@@ -125,36 +106,13 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         }
     }
 
-    @Autowired(required = false)
-    void setActivity(IndexActivity activity) {
-        this.activity = activity;
-    }
-
-    private SnapshotParityCheck parity;
-
-    @Autowired(required = false)
-    void setParity(SnapshotParityCheck parity) {
-        this.parity = parity;
-    }
-
-    private SnapshotResolver snapshotReads;
-
-    @Autowired(required = false)
-    void setSnapshotReads(SnapshotResolver snapshotReads) {
-        this.snapshotReads = snapshotReads;
-    }
-
     private GraphReader graphFor(String repo, String commit) {
+        SnapshotResolver snapshotReads = context.snapshotReads();
         return snapshotReads == null ? null : snapshotReads.readerFor(repo, commit);
     }
 
     private Impact impactVia(GraphReader graph, String id, int limit) {
         return impact.workflowImpact(id, limit, graph);
-    }
-
-    @Autowired(required = false)
-    void setMetrics(AnalysisMetricsStore store) {
-        metricsRecorder.use(store);
     }
 
     @Override
@@ -166,15 +124,15 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             throw new IllegalArgumentException("depth must be 1.." + MAX_DEPTH + ": " + depth);
         }
         String repo = repoOf(symbolId);
-        boolean building = IndexNotReady.awaitTarget(activity, repo, symbolId, () -> hasDigest(symbolId),
-                partialWaitMs);
-        EpochRef epoch = IndexNotReady.epochOf(activity, repo == null ? null : catalog.epochFor(repo), repo, building);
+        boolean building = IndexNotReady.awaitTarget(context.activity(), repo, symbolId, () -> hasDigest(symbolId),
+                context.partialWaitMs());
+        EpochRef epoch = IndexNotReady.epochOf(context.activity(), repo == null ? null : catalog.epochFor(repo), repo, building);
         if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
         Digest target = digestOrInvalidScope(symbolId);
         if (building) {
-            IndexNotReady.bindTargetCallers(bindStore, symbolId);
+            IndexNotReady.bindTargetCallers(context.digests(), symbolId);
         }
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
         int budget = Math.max(tokenBudget, 0);
@@ -266,6 +224,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         metricsRecorder.record(new AnalysisMetric(result.analysisId(), WORKFLOW, result.tokensUsed(), content,
                 shown.size(), result.omitted().stream().mapToInt(OmittedEntry::count).sum()));
         workflowLedger.record("analyze_impact", repo, result.tokensUsed(), shown);
+        SnapshotParityCheck parity = context.parity();
         if (parity != null) {
             parity.afterAnalyze(result.analysisId(), repo, epoch.commit(), symbolId);
         }
@@ -334,7 +293,8 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
 
     /** Callers of callers up to {@code depth} (S5.36): smallest distance wins, cycles stop, per-level cap. */
     private Deeper transitive(String target, List<String> direct, int depth, GraphReader graph) {
-        GraphReader reader = graph != null ? graph : bindStore == null ? null : GraphReaders.global(bindStore);
+        DigestStore digests = context.digests();
+        GraphReader reader = graph != null ? graph : digests == null ? null : GraphReaders.global(digests);
         if (reader == null) {
             return Deeper.NONE;
         }

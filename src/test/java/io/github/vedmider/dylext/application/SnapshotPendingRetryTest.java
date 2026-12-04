@@ -11,6 +11,7 @@ import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -24,8 +25,7 @@ class SnapshotPendingRetryTest {
         when(store.find("s1")).thenReturn(Optional.of(new Snapshot("s1", "r", "head", null, null,
                 Snapshot.Status.BUILDING, Instant.now(), Instant.now())));
         when(gate.hasPendingReopen("r")).thenReturn(true);
-        SnapshotRecorder recorder = new SnapshotRecorder(store, 20, true);
-        recorder.setPendingGate(gate, null);
+        SnapshotRecorder recorder = new SnapshotRecorder(store, 20, true, gate, null, List.of());
         recorder.setPendingRetry(1, 3);
 
         recorder.ready(Optional.of("s1"));

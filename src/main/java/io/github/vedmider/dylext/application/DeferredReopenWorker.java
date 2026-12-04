@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,20 +18,22 @@ public class DeferredReopenWorker {
     private final ResponseCache cache;
     private final int batch;
 
+    private final StoreRole role;
+
+    public DeferredReopenWorker(DigestStore store, ResponseCache cache, int batch) {
+        this(store, cache, batch, null);
+    }
+
+    @Autowired
     public DeferredReopenWorker(DigestStore store, ResponseCache cache,
-                                @Value("${dylext.edges.reopen-batch:5000}") int batch) {
+                                @Value("${dylext.edges.reopen-batch:5000}") int batch, StoreRole role) {
         this.store = store;
         this.cache = cache;
         this.batch = batch;
+        this.role = role;
     }
 
     private volatile boolean failing;
-    private StoreRole role;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setRole(StoreRole role) {
-        this.role = role;
-    }
 
     @Scheduled(fixedDelayString = "${dylext.edges.reopen-interval-ms:2000}")
     void scheduled() {

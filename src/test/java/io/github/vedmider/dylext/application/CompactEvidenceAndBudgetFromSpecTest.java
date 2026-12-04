@@ -74,13 +74,13 @@ class CompactEvidenceAndBudgetFromSpecTest {
     }
 
     private AnalyzeImpactService analyzer(double ceiling) {
-        return new AnalyzeImpactService(retrieve, impact, catalog, store, tokenizer, orchestrator,
+        return new AnalyzeImpactService(retrieve, impact, catalog, store, tokenizer, orchestrator, WorkflowContext.none(),
                 Duration.ofSeconds(5), Duration.ofHours(1), 1000, ceiling);
     }
 
     private PrepareImplementationContextService preparer() {
         return new PrepareImplementationContextService(retrieve, impact, catalog, store, tokenizer,
-                orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
+                orchestrator, WorkflowContext.none(), () -> null, () -> null, Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
     }
 
     private void digestOf(String id, String sig) {

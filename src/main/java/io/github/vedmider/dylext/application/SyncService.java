@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import io.github.vedmider.dylext.domain.model.IndexGeneration;
 import io.github.vedmider.dylext.domain.port.in.IndexUseCase;
 import io.github.vedmider.dylext.domain.port.in.SyncUseCase;
@@ -30,26 +32,22 @@ public class SyncService implements SyncUseCase {
     private final VcsClient vcs;
     private final LanguageRouter router;
 
-    private SnapshotRecorder snapshots = new SnapshotRecorder(null);
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSnapshots(SnapshotRecorder snapshots) {
-        this.snapshots = snapshots;
-    }
-
-    private boolean overlay;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setOverlay(@org.springframework.beans.factory.annotation.Value("${dylext.sync.worktree-overlay:false}")
-                    boolean overlay) {
-        this.overlay = overlay;
-    }
+    private final SnapshotRecorder snapshots;
+    private final boolean overlay;
 
     public SyncService(IndexUseCase index, DigestStore store, VcsClient vcs, LanguageRouter router) {
+        this(index, store, vcs, router, new SnapshotRecorder(null), false);
+    }
+
+    @Autowired
+    public SyncService(IndexUseCase index, DigestStore store, VcsClient vcs, LanguageRouter router,
+                       SnapshotRecorder snapshots, @Value("${dylext.sync.worktree-overlay:false}") boolean overlay) {
         this.index = index;
         this.store = store;
         this.vcs = vcs;
         this.router = router;
+        this.snapshots = snapshots;
+        this.overlay = overlay;
     }
 
     @Override

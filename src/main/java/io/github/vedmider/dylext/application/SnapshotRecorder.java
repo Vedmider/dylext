@@ -1,5 +1,9 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.util.function.SingletonSupplier;
+import org.springframework.beans.factory.ObjectProvider;
+import java.util.function.Supplier;
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import io.github.vedmider.dylext.domain.model.Snapshot;
 import io.github.vedmider.dylext.domain.port.out.SnapshotStore;
 import jakarta.annotation.PreDestroy;
@@ -31,8 +35,9 @@ public class SnapshotRecorder {
     private final ScheduledExecutorService async;
     private int pendingRetryMs = 1000;
     private int pendingMaxRetries = 120;
-    private io.github.vedmider.dylext.domain.port.out.DigestStore pendingGate;
-    private DeferredReopenWorker drainer;
+    private final Supplier<DigestStore> pendingGates;
+    private final Supplier<DeferredReopenWorker> drainers;
+    private final Supplier<List<SnapshotReadyListener>> readyListeners;
 
     /** Retry cadence while a deferred reopen is queued (specs/S2.10); default 120 x 1 s. */
     void setPendingRetry(int retryMs, int maxRetries) {
@@ -40,22 +45,38 @@ public class SnapshotRecorder {
         this.pendingMaxRetries = maxRetries;
     }
 
-    /** Snapshots must not freeze bindings that a deferred reopen is about to change (specs/S2.10). */
-    @Autowired(required = false)
-    void setPendingGate(io.github.vedmider.dylext.domain.port.out.DigestStore pendingGate, DeferredReopenWorker drainer) {
-        this.pendingGate = pendingGate;
-        this.drainer = drainer;
-    }
-
     public SnapshotRecorder(SnapshotStore store) {
         this(store, DEFAULT_KEEP, false);
     }
 
+    public SnapshotRecorder(SnapshotStore store, int keep, boolean async) {
+        this(store, keep, async, null, null, List.of());
+    }
+
+    /** {@code pendingGate}: snapshots must not freeze bindings a deferred reopen is about to change (S2.10). */
+    SnapshotRecorder(SnapshotStore store, int keep, boolean async, DigestStore pendingGate,
+                     DeferredReopenWorker drainer, List<SnapshotReadyListener> listeners) {
+        this(store, keep, async, () -> pendingGate, () -> drainer, () -> listeners);
+    }
+
     @Autowired
     public SnapshotRecorder(SnapshotStore store, @Value("${dylext.snapshots.keep:20}") int keep,
-                            @Value("${dylext.snapshots.async:false}") boolean async) {
+                            @Value("${dylext.snapshots.async:false}") boolean async,
+                            ObjectProvider<DigestStore> pendingGate, ObjectProvider<DeferredReopenWorker> drainer,
+                            ObjectProvider<SnapshotReadyListener> listeners) {
+        this(store, keep, async, SingletonSupplier.of(pendingGate::getIfAvailable),
+                SingletonSupplier.of(drainer::getIfAvailable),
+                SingletonSupplier.of(() -> listeners.orderedStream().toList()));
+    }
+
+    private SnapshotRecorder(SnapshotStore store, int keep, boolean async, Supplier<DigestStore> pendingGates,
+                             Supplier<DeferredReopenWorker> drainers,
+                             Supplier<List<SnapshotReadyListener>> readyListeners) {
         this.store = store;
         this.keep = keep;
+        this.pendingGates = pendingGates;
+        this.drainers = drainers;
+        this.readyListeners = readyListeners;
         if (async) {
             var pool = new java.util.concurrent.ScheduledThreadPoolExecutor(1, r -> {
                 Thread t = new Thread(r, "dylext-snapshot-capture");
@@ -76,9 +97,9 @@ public class SnapshotRecorder {
         }
         try {
             Snapshot s = store.begin(repo, head, worktreeFingerprint);
-            if (s.status() == Snapshot.Status.READY && pendingGate != null) {
+            if (s.status() == Snapshot.Status.READY && pendingGate() != null) {
                 Long captured = store.graphVersionOf(s.snapshotId());
-                if (captured == null || captured != pendingGate.graphVersion(repo)) {
+                if (captured == null || captured != pendingGate().graphVersion(repo)) {
                     store.retire(s.snapshotId());
                     s = store.begin(repo, head, worktreeFingerprint);
                 }
@@ -113,8 +134,8 @@ public class SnapshotRecorder {
                       BooleanSupplier stillCurrent) {
         id.ifPresent(s -> {
             if (async == null) {
-                if (drainer != null) {
-                    repoOf(s).ifPresent(r -> drainer.drainAll(r));
+                if (drainer() != null) {
+                    repoOf(s).ifPresent(r -> drainer().drainAll(r));
                 }
                 publish(s, changedPaths, parentSnapshotId, stillCurrent);
             } else {
@@ -138,7 +159,7 @@ public class SnapshotRecorder {
 
     private void publishWhenSettled(String snapshotId, List<String> changedPaths, String parentSnapshotId,
                                     BooleanSupplier stillCurrent, int attempt) {
-        boolean pending = pendingGate != null && repoOf(snapshotId).map(pendingGate::hasPendingReopen).orElse(false);
+        boolean pending = pendingGate() != null && repoOf(snapshotId).map(pendingGate()::hasPendingReopen).orElse(false);
         if (!pending) {
             publish(snapshotId, changedPaths, parentSnapshotId, stillCurrent);
         } else if (attempt >= pendingMaxRetries || !stillCurrent.getAsBoolean()) {
@@ -174,7 +195,7 @@ public class SnapshotRecorder {
                 return;
             }
             String repo = current.map(Snapshot::repo).orElse(null);
-            long graphBefore = pendingGate == null || repo == null ? 0L : pendingGate.graphVersion(repo);
+            long graphBefore = pendingGate() == null || repo == null ? 0L : pendingGate().graphVersion(repo);
             if (changedPaths == null) {
                 store.captureFiles(snapshotId);
                 store.captureSymbols(snapshotId);
@@ -184,7 +205,7 @@ public class SnapshotRecorder {
             } else {
                 store.captureIncremental(snapshotId, changedPaths);
             }
-            boolean graphStable = pendingGate == null || repo == null || pendingGate.graphVersion(repo) == graphBefore;
+            boolean graphStable = pendingGate() == null || repo == null || pendingGate().graphVersion(repo) == graphBefore;
             if (stillCurrent.getAsBoolean() && graphStable) {
                 store.setGraphVersion(snapshotId, graphBefore);
                 store.markReady(snapshotId);
@@ -198,18 +219,12 @@ public class SnapshotRecorder {
         }
     }
 
-    private List<SnapshotReadyListener> readyListeners = List.of();
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setReadyListeners(List<SnapshotReadyListener> listeners) {
-        this.readyListeners = List.copyOf(listeners);
-    }
-
     private void notifyReady(String snapshotId) {
-        if (readyListeners.isEmpty()) {
+        List<SnapshotReadyListener> listeners = readyListeners.get();
+        if (listeners.isEmpty()) {
             return;
         }
-        store.find(snapshotId).ifPresent(s -> readyListeners.forEach(l -> {
+        store.find(snapshotId).ifPresent(s -> listeners.forEach(l -> {
             try {
                 l.onReady(s);
             } catch (RuntimeException e) {
@@ -236,5 +251,13 @@ public class SnapshotRecorder {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    private DigestStore pendingGate() {
+        return pendingGates.get();
+    }
+
+    private DeferredReopenWorker drainer() {
+        return drainers.get();
     }
 }

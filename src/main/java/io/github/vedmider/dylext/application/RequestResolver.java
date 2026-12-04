@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.analysis.ErrorCode;
 import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
@@ -25,9 +27,17 @@ public class RequestResolver {
     private final RepoCatalogUseCase catalog;
     private final RetrieveUseCase retrieve;
 
+    private final DigestStore digests;
+
     public RequestResolver(RepoCatalogUseCase catalog, RetrieveUseCase retrieve) {
+        this(catalog, retrieve, null);
+    }
+
+    @Autowired
+    public RequestResolver(RepoCatalogUseCase catalog, RetrieveUseCase retrieve, DigestStore digests) {
         this.catalog = catalog;
         this.retrieve = retrieve;
+        this.digests = digests;
     }
 
     public String resolveRepo(String repo, String workspacePath) {
@@ -79,13 +89,6 @@ public class RequestResolver {
                 .map(RepoCatalogUseCase.LanguageInfo::language).toList();
         return down.isEmpty() ? "" : " (parser unreachable for " + String.join(", ", down)
                 + ": symbols in those files are not indexed)";
-    }
-
-    private io.github.vedmider.dylext.domain.port.out.DigestStore digests;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setDigests(io.github.vedmider.dylext.domain.port.out.DigestStore digests) {
-        this.digests = digests;
     }
 
     /** A {@code repo://} URI resolved through the stored identity to its legacy id; anything else unchanged. */

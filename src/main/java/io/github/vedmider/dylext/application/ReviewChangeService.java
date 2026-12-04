@@ -1,5 +1,8 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.util.function.SingletonSupplier;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
 import io.github.vedmider.dylext.domain.analysis.AnalysisStatus;
@@ -70,7 +73,9 @@ public class ReviewChangeService implements ReviewChangeUseCase {
     private final Tokenizer tokenizer;
     private final AnalysisPersister persister;
     private final Duration ttl;
-    private final WorkflowLedger workflowLedger = new WorkflowLedger();
+    private final WorkflowLedger workflowLedger;
+    private final MetricsRecorder metricsRecorder;
+    private final Supplier<ImpactUseCase> impacts;
     private final ReviewRuleResolver rules;
     private final io.github.vedmider.dylext.domain.port.out.VcsClient vcs;
 
@@ -79,6 +84,7 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                                AnalysisStore store, ReviewRuleResolver rules,
                                io.github.vedmider.dylext.domain.port.out.VcsClient vcs,
                                io.github.vedmider.dylext.domain.port.out.DiagnosticsPort diagnostics,
+                               WorkflowContext context, ObjectProvider<ImpactUseCase> impacts,
                                @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
                                @Value("${dylext.analysis.ring-size:1000}") int ringSize) {
         this.changeSets = changeSets;
@@ -92,14 +98,12 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         this.rules = rules;
         this.vcs = vcs;
         this.diagnostics = diagnostics;
+        this.workflowLedger = new WorkflowLedger(context::ledger, retrieve);
+        this.metricsRecorder = new MetricsRecorder(context::metrics);
+        this.impacts = SingletonSupplier.of(impacts::getIfAvailable);
     }
 
     private final io.github.vedmider.dylext.domain.port.out.DiagnosticsPort diagnostics;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
-        workflowLedger.use(ledger, retrieve);
-    }
 
     /** The call graph at a revision plus a way to describe its symbols as evidence. */
     private record Base(GraphReader graph, Function<String, String> describe) {
@@ -260,13 +264,6 @@ public class ReviewChangeService implements ReviewChangeUseCase {
             }
             return m;
         });
-    }
-
-    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
-        metricsRecorder.use(store);
     }
 
     /** Coverage (counts filled later) per repo rule; checkable hits go to {@code raw}, prose to {@code handOff}. */
@@ -498,18 +495,12 @@ public class ReviewChangeService implements ReviewChangeUseCase {
                 headBased ? "base graph unavailable; head-based" : null, found);
     }
 
-    private ImpactUseCase impactUseCase;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setImpact(ImpactUseCase impactUseCase) {
-        this.impactUseCase = impactUseCase;
-    }
-
     /** S5.15: interface users of a changed method's owner type, as one potential finding. */
     private int interfaceUsers(String repo, ChangeSet cs, Map.Entry<ChangedFile, SymbolChange> e, GraphReader graph,
                                Set<String> direct, Set<String> touched, String revision, List<Evidence> evidence,
                                List<Finding> out) {
         SymbolChange s = e.getValue();
+        ImpactUseCase impactUseCase = impacts.get();
         if (impactUseCase == null || !"METHOD".equals(s.kind()) || s.beforeId() == null
                 || !("signature_changed".equals(s.symbolChange()) || "removed".equals(s.symbolChange()))
                 || s.beforeId().indexOf('#') < 0) {

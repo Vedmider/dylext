@@ -35,8 +35,9 @@ class FreshnessGateTest {
             release.await();
             return null;
         });
-        FreshnessGate gate = driftingGate(store, vcs, sync);
-        gate.setMaxWaitMs(100);
+        driftingGate(store, vcs, sync);
+        FreshnessGate gate = new FreshnessGate(store, vcs, sync, true, new SimpleMeterRegistry(),
+                FreshnessGate.Settings.DEFAULTS.withMaxWaitMs(100), null, null, null);
 
         long t0 = System.nanoTime();
         gate.ensureFresh("r");

@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.model.CodeEdge;
 import io.github.vedmider.dylext.domain.model.Hashing;
 import io.github.vedmider.dylext.domain.model.IndexGeneration;
@@ -49,27 +51,24 @@ public class IndexService implements IndexUseCase {
     private final DigestStore store;
     private final Tokenizer tokenizer;
     private final VcsClient vcs;
-    private final io.micrometer.core.instrument.MeterRegistry metrics;
-    private IndexActivity activity = new IndexActivity();
+    private final MeterRegistry metrics;
+    private final IndexActivity activity;
+    private final SnapshotRecorder snapshots;
 
     public IndexService(LanguageRouter router, DigestStore store, Tokenizer tokenizer, VcsClient vcs,
-                        io.micrometer.core.instrument.MeterRegistry metrics) {
+                        MeterRegistry metrics) {
+        this(router, store, tokenizer, vcs, metrics, new SnapshotRecorder(null), new IndexActivity());
+    }
+
+    @Autowired
+    public IndexService(LanguageRouter router, DigestStore store, Tokenizer tokenizer, VcsClient vcs,
+                        MeterRegistry metrics, SnapshotRecorder snapshots, IndexActivity activity) {
         this.router = router;
         this.store = store;
         this.tokenizer = tokenizer;
         this.vcs = vcs;
         this.metrics = metrics;
-    }
-
-    private SnapshotRecorder snapshots = new SnapshotRecorder(null);
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSnapshots(SnapshotRecorder snapshots) {
         this.snapshots = snapshots;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setActivity(IndexActivity activity) {
         this.activity = activity;
     }
 

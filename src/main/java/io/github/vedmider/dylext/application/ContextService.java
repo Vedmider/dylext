@@ -1,5 +1,8 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.port.in.LedgerUseCase;
+import io.github.vedmider.dylext.domain.port.out.Tokenizer;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.model.Digest;
 import io.github.vedmider.dylext.domain.model.Skeleton;
 import io.github.vedmider.dylext.domain.model.Summary;
@@ -21,18 +24,23 @@ import java.util.Optional;
 public class ContextService implements RetrieveUseCase {
 
     private final DigestStore store;
-    private final io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger;
+    private final LedgerUseCase ledger;
     private final SummaryService summaries;
     private final FreshnessGate freshness;
+    private final Tokenizer ledgerTokenizer;
 
-    public ContextService(DigestStore store,
-                          io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger,
-                          SummaryService summaries,
-                          FreshnessGate freshness) {
+    public ContextService(DigestStore store, LedgerUseCase ledger, SummaryService summaries, FreshnessGate freshness) {
+        this(store, ledger, summaries, freshness, null);
+    }
+
+    @Autowired
+    public ContextService(DigestStore store, LedgerUseCase ledger, SummaryService summaries, FreshnessGate freshness,
+                          Tokenizer ledgerTokenizer) {
         this.store = store;
         this.ledger = ledger;
         this.summaries = summaries;
         this.freshness = freshness;
+        this.ledgerTokenizer = ledgerTokenizer;
     }
 
     @Override
@@ -137,12 +145,6 @@ public class ContextService implements RetrieveUseCase {
         return ledgerTokenizer == null ? (sb.length() + 3) / 4 : ledgerTokenizer.count(sb.toString());
     }
 
-    private io.github.vedmider.dylext.domain.port.out.Tokenizer ledgerTokenizer;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setTokenizer(io.github.vedmider.dylext.domain.port.out.Tokenizer tokenizer) {
-        this.ledgerTokenizer = tokenizer;
-    }
 
     /** Baseline an AI would pay without Dylext: reading each distinct hit file whole. */
     private String wholeFiles(String repo, List<Symbol> symbols) {

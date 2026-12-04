@@ -25,6 +25,7 @@ import io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase;
 import io.github.vedmider.dylext.domain.port.in.RetrieveUseCase;
 import io.github.vedmider.dylext.domain.port.out.AnalysisStore;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
+import io.github.vedmider.dylext.domain.port.out.GraphReader;
 import io.github.vedmider.dylext.domain.port.out.Tokenizer;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,14 +53,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
     private final DigestStore digests;
     private final RepoCatalogUseCase catalog;
     private final AnalysisPersister persister;
-    private final MetricsRecorder metricsRecorder = new MetricsRecorder();
-    private final WorkflowLedger workflowLedger = new WorkflowLedger();
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setLedger(io.github.vedmider.dylext.domain.port.in.LedgerUseCase ledger) {
-        workflowLedger.use(ledger, retrieve);
-    }
-    private IndexActivity activity = new IndexActivity();
+    private final WorkflowContext context;
+    private final MetricsRecorder metricsRecorder;
+    private final WorkflowLedger workflowLedger;
     private final Tokenizer tokenizer;
     private final AnalysisOrchestrator orchestrator;
     private final EvidenceAssembler assembler;
@@ -70,6 +66,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
     @Autowired
     public ExplainSymbolService(RetrieveUseCase retrieve, ImpactUseCase impact, DigestStore digests,
             RepoCatalogUseCase catalog, AnalysisStore store, Tokenizer tokenizer, AnalysisOrchestrator orchestrator,
+            WorkflowContext context,
             @Value("${dylext.analysis.timeout:PT10S}") Duration timeout,
             @Value("${dylext.analysis.ttl:PT24H}") Duration ttl,
             @Value("${dylext.analysis.ring-size:1000}") int ringSize,
@@ -79,6 +76,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         this.digests = digests;
         this.catalog = catalog;
         this.persister = new AnalysisPersister(store, ringSize);
+        this.context = context;
+        this.metricsRecorder = new MetricsRecorder(context::metrics);
+        this.workflowLedger = new WorkflowLedger(context::ledger, retrieve);
         this.tokenizer = tokenizer;
         this.orchestrator = orchestrator;
         this.assembler = new EvidenceAssembler(retrieve, tokenizer);
@@ -87,17 +87,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         this.overheadCeiling = overheadCeiling;
     }
 
-    private long partialWaitMs = 3000;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setPartialWaitMs(@org.springframework.beans.factory.annotation.Value("${dylext.index.partial-wait-ms:3000}")
-                          long partialWaitMs) {
-        this.partialWaitMs = partialWaitMs;
-    }
-
     /** INV-07 (S1.19): files of this repo were skipped because their parser was unreachable. */
     static List<Limitation> withParserUnreachable(List<Limitation> base,
-                                                  io.github.vedmider.dylext.domain.port.in.RepoCatalogUseCase catalog,
+                                                  RepoCatalogUseCase catalog,
                                                   String repo) {
         if (catalog == null || repo == null) {
             return base;
@@ -135,29 +127,13 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         }
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setActivity(IndexActivity activity) {
-        this.activity = activity;
-    }
-
-    private SnapshotResolver snapshotReads;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSnapshotReads(SnapshotResolver snapshotReads) {
-        this.snapshotReads = snapshotReads;
-    }
-
-    private io.github.vedmider.dylext.domain.port.out.GraphReader graphFor(String repo, String commit) {
+    private GraphReader graphFor(String repo, String commit) {
+        SnapshotResolver snapshotReads = context.snapshotReads();
         return snapshotReads == null ? null : snapshotReads.readerFor(repo, commit);
     }
 
-    private Impact impactVia(io.github.vedmider.dylext.domain.port.out.GraphReader graph, String id, int limit) {
+    private Impact impactVia(GraphReader graph, String id, int limit) {
         return impact.workflowImpact(id, limit, graph);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMetrics(io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore store) {
-        metricsRecorder.use(store);
     }
 
     @Override
@@ -167,9 +143,9 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         }
         int colon = symbolId.indexOf(':');
         String repo = colon > 0 ? symbolId.substring(0, colon) : null;
-        boolean building = IndexNotReady.awaitTarget(activity, repo, symbolId, () -> hasDigest(symbolId),
-                partialWaitMs);
-        EpochRef epoch = IndexNotReady.epochOf(activity, repo == null ? null : catalog.epochFor(repo), repo, building);
+        boolean building = IndexNotReady.awaitTarget(context.activity(), repo, symbolId, () -> hasDigest(symbolId),
+                context.partialWaitMs());
+        EpochRef epoch = IndexNotReady.epochOf(context.activity(), repo == null ? null : catalog.epochFor(repo), repo, building);
         if (epoch == null || EpochRef.UNINDEXED.equals(epoch.commit())) {
             throw new DylextToolException(ErrorCode.INVALID_SCOPE, "repo is not indexed: " + repo);
         }
@@ -180,7 +156,7 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         int initial = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
         int budget = Math.max(tokenBudget, 0);
 
-        io.github.vedmider.dylext.domain.port.out.GraphReader graph = graphFor(repo, epoch.commit());
+        GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
         Impact im = impactVia(graph, symbolId, 0);
         ImpactProjection proj = ImpactProjection.of(im, impact.pendingReopen(symbolId), building);

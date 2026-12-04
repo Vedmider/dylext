@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.adapter.out.store;
 
+import org.springframework.beans.factory.annotation.Value;
 import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.model.CodeEdge;
 import io.github.vedmider.dylext.domain.model.Skeleton;
@@ -24,19 +25,21 @@ public class PgDigestStore implements DigestStore {
     private final TransactionTemplate tx;
     private final String resolveMode;
 
+    private final int maxFanout;
+    private final int hotNameThreshold;
+    private final int maxSyncReopen;
+
     public PgDigestStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
-                         @org.springframework.beans.factory.annotation.Value("${dylext.edges.resolve:type}")
-                         String resolveMode) {
+                         @Value("${dylext.edges.resolve:type}") String resolveMode,
+                         @Value("${dylext.edges.max-fanout:16}") int maxFanout,
+                         @Value("${dylext.edges.hot-name-threshold:2000}") int hotNameThreshold,
+                         @Value("${dylext.edges.max-sync-reopen:5000}") int maxSyncReopen) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(transactionManager);
         this.resolveMode = resolveMode;
-    }
-
-    private int maxFanout = 16;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMaxFanout(@org.springframework.beans.factory.annotation.Value("${dylext.edges.max-fanout:16}") int maxFanout) {
         this.maxFanout = Math.max(1, maxFanout);
+        this.hotNameThreshold = hotNameThreshold;
+        this.maxSyncReopen = maxSyncReopen;
     }
 
     /** One commit for a whole file's writes instead of one fsync per statement. */
@@ -308,18 +311,6 @@ public class PgDigestStore implements DigestStore {
     @Override
     public void reopenEdgesTo(String repo, java.util.Collection<String> names) {
         reopenEdgesTo(repo, names, hotNameThreshold, maxSyncReopen);
-    }
-
-    private int hotNameThreshold = 2000;
-    private int maxSyncReopen = 5000;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setReopenBounds(@org.springframework.beans.factory.annotation.Value("${dylext.edges.hot-name-threshold:2000}")
-                         int hotNameThreshold,
-                         @org.springframework.beans.factory.annotation.Value("${dylext.edges.max-sync-reopen:5000}")
-                         int maxSyncReopen) {
-        this.hotNameThreshold = hotNameThreshold;
-        this.maxSyncReopen = maxSyncReopen;
     }
 
     /**

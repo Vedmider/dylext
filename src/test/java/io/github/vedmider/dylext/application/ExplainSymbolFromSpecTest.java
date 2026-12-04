@@ -64,7 +64,7 @@ class ExplainSymbolFromSpecTest {
                 .thenAnswer(i -> RetrieveUseCase.eachStub(retrieve, i.getArgument(0)));
         when(catalog.epochFor("r")).thenReturn(EpochRef.committed("r", "abc1234abc1234"));
         service = new ExplainSymbolService(retrieve, impact, digests, catalog, store, text -> (text.length() + 3) / 4,
-                orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
+                orchestrator, WorkflowContext.none(), Duration.ofSeconds(5), Duration.ofHours(1), 1000, 1.0);
         digestOf(TARGET, "public void hit()", "does the hit", List.of("Other.m", "List.of"), Optional.empty());
     }
 

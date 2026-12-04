@@ -112,7 +112,7 @@ class AnalyzeImpactFromSpecTest {
         }
         double exactRatio = (probe.tokensUsed() - content) / (double) probe.tokensUsed();
         AnalyzeImpactService strict = new AnalyzeImpactService(retrieve, impact, catalog, store,
-                text -> text.length(), orchestrator, Duration.ofSeconds(5), Duration.ofHours(1), 1000,
+                text -> text.length(), orchestrator, WorkflowContext.none(), Duration.ofSeconds(5), Duration.ofHours(1), 1000,
                 exactRatio + 1e-9);
 
         AnalysisEnvelope e = strict.analyze(TARGET, 20, 0, Verbosity.FULL);

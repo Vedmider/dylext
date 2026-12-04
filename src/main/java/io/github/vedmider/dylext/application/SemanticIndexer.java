@@ -1,5 +1,6 @@
 package io.github.vedmider.dylext.application;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.vedmider.dylext.domain.port.out.Embedder;
 import io.github.vedmider.dylext.domain.port.out.EmbeddingStore;
 import org.slf4j.Logger;
@@ -23,33 +24,31 @@ public class SemanticIndexer {
     private final long gcIntervalMs;
     private volatile boolean failing;
     private volatile long lastGc;
-    private StoreRole role;
-    private InteractiveActivity interactive;
-    private long quietMs = 3000;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setInteractive(InteractiveActivity interactive,
-                        @Value("${dylext.embedder.quiet-ms:3000}") long quietMs) {
-        this.interactive = interactive;
-        this.quietMs = quietMs;
-    }
+    private final StoreRole role;
+    private final InteractiveActivity interactive;
+    private final long quietMs;
 
     private boolean yielding() {
         return interactive != null && !interactive.idleFor(quietMs);
     }
 
+    public SemanticIndexer(EmbeddingStore store, ObjectProvider<Embedder> embedder, int batch, long gcIntervalMs) {
+        this(store, embedder, batch, gcIntervalMs, null, null, 3000);
+    }
+
+    @Autowired
     public SemanticIndexer(EmbeddingStore store, ObjectProvider<Embedder> embedder,
                            @Value("${dylext.embedder.batch:32}") int batch,
-                           @Value("${dylext.embedder.gc-interval-ms:600000}") long gcIntervalMs) {
+                           @Value("${dylext.embedder.gc-interval-ms:600000}") long gcIntervalMs,
+                           StoreRole role, InteractiveActivity interactive,
+                           @Value("${dylext.embedder.quiet-ms:3000}") long quietMs) {
         this.store = store;
         this.embedder = embedder;
         this.batch = Math.max(1, batch);
         this.gcIntervalMs = gcIntervalMs;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setRole(StoreRole role) {
         this.role = role;
+        this.interactive = interactive;
+        this.quietMs = quietMs;
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean running = new java.util.concurrent.atomic.AtomicBoolean();

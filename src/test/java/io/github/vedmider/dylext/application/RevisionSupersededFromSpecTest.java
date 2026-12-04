@@ -37,8 +37,7 @@ class RevisionSupersededFromSpecTest {
                 Instant.now().plusSeconds(60), List.of(ev));
         when(store.find(org.mockito.ArgumentMatchers.eq("A-1"), any(Instant.class))).thenReturn(Optional.of(r));
         when(store.findEvidence(org.mockito.ArgumentMatchers.eq("A-1"), any(), any())).thenReturn(List.of(ev));
-        svc = new GetEvidenceService(store);
-        svc.setCatalog(catalog);
+        svc = new GetEvidenceService(store, () -> catalog, null, null, () -> null);
     }
 
     private AnalysisEnvelope drill() {

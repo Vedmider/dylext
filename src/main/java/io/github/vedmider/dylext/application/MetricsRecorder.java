@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.application;
 
 import io.github.vedmider.dylext.domain.analysis.AnalysisMetric;
 import io.github.vedmider.dylext.domain.port.out.AnalysisMetricsStore;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,13 +11,14 @@ final class MetricsRecorder {
 
     private static final Logger LOG = LoggerFactory.getLogger(MetricsRecorder.class);
 
-    private AnalysisMetricsStore store;
+    private final Supplier<AnalysisMetricsStore> stores;
 
-    void use(AnalysisMetricsStore store) {
-        this.store = store;
+    MetricsRecorder(Supplier<AnalysisMetricsStore> stores) {
+        this.stores = stores;
     }
 
     void record(AnalysisMetric metric) {
+        AnalysisMetricsStore store = stores.get();
         if (store == null) {
             return;
         }
@@ -28,6 +30,7 @@ final class MetricsRecorder {
     }
 
     void followup(String analysisId) {
+        AnalysisMetricsStore store = stores.get();
         if (store == null) {
             return;
         }
