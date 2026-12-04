@@ -55,6 +55,20 @@ class FreshnessGateTest {
     }
 
     @Test
+    void anInstantlyFailingSyncNeverLeavesItsFutureBehind() {
+        for (int i = 0; i < 300; i++) {
+            DigestStore store = mock(DigestStore.class);
+            VcsClient vcs = mock(VcsClient.class);
+            SyncUseCase sync = mock(SyncUseCase.class);
+            when(sync.sync("r", "/tmp/r")).thenThrow(new IllegalStateException("git broke")).thenReturn(null);
+            FreshnessGate gate = driftingGate(store, vcs, sync);
+            gate.ensureFresh("r");
+            gate.ensureFresh("r");
+            assertThat(gate.isStale("r")).as("run %d", i).isFalse();
+        }
+    }
+
+    @Test
     void aFailedSyncMarksTheRepoStaleUntilALaterSyncSucceeds() {
         DigestStore store = mock(DigestStore.class);
         VcsClient vcs = mock(VcsClient.class);

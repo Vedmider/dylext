@@ -784,3 +784,12 @@ Root cause: `SyncService.sync` was not serialised; both calls read the same curs
 captured an incremental snapshot from a parent/changed-path set computed against the moved cursor.
 Fix: per-repo lock around `sync` (in-process; across instances the owner lease already allows one writer).
 Test: the stress IT (red before, green after, 0 publish WARNs).
+
+## F-080 A sync that finished instantly left its future in the single-flight map: the repo stayed stale   [status: FIXED] [sev: M] [app: dylext]
+Scenario: CI (GitHub Actions, `e7c4097`) failed `FreshnessGateTest.aFailedSyncMarksTheRepoStaleUntilALaterSyncSucceeds`
+(passes locally). Root cause: `FreshnessGate.awaitSync` built the future inside `computeIfAbsent`; when the sync thread
+finished before `whenComplete` was attached, the removal ran inside the mapping function (key not yet present), then
+the completed future was stored and never removed, so every later read re-joined the old failed sync.
+Fix: `putIfAbsent` of an own future, completed by the sync task after `remove(repo, mine)`. Test
+`FreshnessGateTest.anInstantlyFailingSyncNeverLeavesItsFutureBehind` (300 rounds; the race is timing-dependent, it
+did not reproduce locally).

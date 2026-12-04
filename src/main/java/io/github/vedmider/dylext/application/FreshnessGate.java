@@ -172,9 +172,23 @@ public class FreshnessGate {
 
     // Single flight per repo; the reader waits at most maxWaitMs, the sync keeps running past that.
     private void awaitSync(String repo, String root) {
-        CompletableFuture<Void> f = inFlight.computeIfAbsent(repo, r ->
-                CompletableFuture.runAsync(Mdc.wrap(() -> runSync(r, root)), syncPool)
-                        .whenComplete((ok, err) -> inFlight.remove(r)));
+        // the entry is removed before completion and outside computeIfAbsent: an instant sync used to finish inside
+        // the mapping function, so its remove ran first and the completed future stayed in the map (F-080)
+        CompletableFuture<Void> mine = new CompletableFuture<>();
+        CompletableFuture<Void> f = inFlight.putIfAbsent(repo, mine);
+        if (f == null) {
+            f = mine;
+            syncPool.execute(Mdc.wrap(() -> {
+                try {
+                    runSync(repo, root);
+                    inFlight.remove(repo, mine);
+                    mine.complete(null);
+                } catch (Throwable t) {
+                    inFlight.remove(repo, mine);
+                    mine.completeExceptionally(t);
+                }
+            }));
+        }
         try {
             f.get(maxWaitMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException slow) {
