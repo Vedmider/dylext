@@ -35,15 +35,37 @@ final class EnvelopeFitter {
      */
     static AnalysisEnvelope fit(int rows, int budget, Tokenizer tokenizer,
                                 BiFunction<Integer, Integer, AnalysisEnvelope> build) {
-        for (int k = rows; k >= 0; k--) {
-            int size = measure(build.apply(k, 0), tokenizer);
-            AnalysisEnvelope out = build.apply(k, size);
-            if (budget <= 0 || Math.max(size, measure(out, tokenizer)) + RESERVE <= budget) {
-                return out;
+        AnalysisEnvelope all = attempt(rows, budget, tokenizer, build);
+        if (all != null) {
+            return all;
+        }
+        AnalysisEnvelope best = attempt(0, budget, tokenizer, build);
+        if (best == null) {
+            throw new DylextToolException(ErrorCode.BUDGET_EXCEEDED,
+                    "token_budget " + budget + " cannot hold even an empty response");
+        }
+        // S5.31 (UC-G31.10): the size grows with k, so the largest fitting k is found in O(log n) builds
+        int lo = 0;
+        int hi = rows;
+        while (hi - lo > 1) {
+            int mid = (lo + hi) >>> 1;
+            AnalysisEnvelope out = attempt(mid, budget, tokenizer, build);
+            if (out != null) {
+                lo = mid;
+                best = out;
+            } else {
+                hi = mid;
             }
         }
-        throw new DylextToolException(ErrorCode.BUDGET_EXCEEDED,
-                "token_budget " + budget + " cannot hold even an empty response");
+        return best;
+    }
+
+    /** The envelope for {@code k} rows with its own size as tokensUsed, or null when it does not fit. */
+    private static AnalysisEnvelope attempt(int k, int budget, Tokenizer tokenizer,
+                                            BiFunction<Integer, Integer, AnalysisEnvelope> build) {
+        int size = measure(build.apply(k, 0), tokenizer);
+        AnalysisEnvelope out = build.apply(k, size);
+        return budget <= 0 || Math.max(size, measure(out, tokenizer)) + RESERVE <= budget ? out : null;
     }
 
     /**

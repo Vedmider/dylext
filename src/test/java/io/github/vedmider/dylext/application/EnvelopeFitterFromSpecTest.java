@@ -57,4 +57,32 @@ class EnvelopeFitterFromSpecTest {
         assertThat(fit.tokensUsed()).isLessThanOrEqualTo(exact);
         assertThat((List<String>) fit.payload()).as("the flag costs a row").containsExactly("x".repeat(200));
     }
+
+    /** The pre-S5.31 algorithm: the largest k, scanning down from all rows. */
+    private static int linearFit(int rows, int budget) {
+        for (int k = rows; k >= 0; k--) {
+            int size = EnvelopeFitter.measure(wide(k, 0), TOKENS);
+            if (Math.max(size, EnvelopeFitter.measure(wide(k, size), TOKENS)) + RESERVE <= budget) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    @Test
+    void binarySearchFitEqualsLinearFitAndMeasuresLogarithmicallyOften() {
+        int rows = 300;
+        int full = EnvelopeFitter.measure(wide(rows, 0), TOKENS);
+        for (int budget = 150; budget < full + 50; budget += 997) {
+            int expected = linearFit(rows, budget);
+            int[] builds = {0};
+            int b = budget;
+            AnalysisEnvelope fit = EnvelopeFitter.fit(rows, b, TOKENS, (k, used) -> {
+                builds[0]++;
+                return wide(k, used);
+            });
+            assertThat(((List<String>) fit.payload()).get(0).length() / 100).as("budget " + b).isEqualTo(expected);
+            assertThat(builds[0]).as("builds for budget " + b).isLessThanOrEqualTo(40);
+        }
+    }
 }
