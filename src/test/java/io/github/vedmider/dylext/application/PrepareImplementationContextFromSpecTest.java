@@ -272,4 +272,20 @@ class PrepareImplementationContextFromSpecTest {
 
         assertThat(e.limitations()).contains(io.github.vedmider.dylext.domain.analysis.Limitation.RULES_UNAVAILABLE);
     }
+
+    @Test
+    void aTypeRanksBeforeItsOwnConstructorsAmongTheTargets() {
+        List<SymbolDigest> ctors = List.of(
+                new SymbolDigest("r:G.java:G#G(int)", "CONSTRUCTOR", "G", "G(int)", "", 3, 3),
+                new SymbolDigest("r:G.java:G#G(long)", "CONSTRUCTOR", "G", "G(long)", "", 4, 4),
+                new SymbolDigest("r:G.java:G#G(String)", "CONSTRUCTOR", "G", "G(String)", "", 5, 5));
+        List<SymbolDigest> wider = new java.util.ArrayList<>(ctors);
+        wider.add(new SymbolDigest("r:G.java:G", "CLASS", "G", "class G", "", 1, 9));
+        when(retrieve.findSymbols("r", "G", 3)).thenReturn(ctors);
+        when(retrieve.findSymbols("r", "G", 9)).thenReturn(wider);
+
+        AnalysisEnvelope e = service.prepare("r", "G", 3, 0);
+
+        assertThat(((PrepareContextPayload) e.payload()).targets().get(0).id()).isEqualTo("r:G.java:G");
+    }
 }

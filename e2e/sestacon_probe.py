@@ -15,17 +15,31 @@ BASE = "http://localhost:18080"
 CASES = []
 
 
+RATE_LIMIT_RETRIES = 2   # UC-G19.9: a 429 after a bulk ingest is the limiter, not a GAP: wait it out
+
+
 def http(method, path, body=None, headers=None, timeout=30):
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        status, text, retry_after = _http_once(method, path, body, headers, timeout)
+        if status != 429 or attempt == RATE_LIMIT_RETRIES:
+            return status, text
+        wait = int(retry_after) if (retry_after or "").isdigit() else 65
+        print("  (429 from %s %s: waiting %ds for the rate-limit window)" % (method, path, wait), flush=True)
+        time.sleep(wait)
+    return status, text
+
+
+def _http_once(method, path, body, headers, timeout):
     req = urllib.request.Request(BASE + path, data=body, method=method)
     for k, v in (headers or {}).items():
         req.add_header(k, v)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read().decode("utf-8", "replace")
+            return r.status, r.read().decode("utf-8", "replace"), None
     except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", "replace")
+        return e.code, e.read().decode("utf-8", "replace"), e.headers.get("Retry-After")
     except Exception as e:  # noqa: BLE001
-        return -1, "%s: %s" % (type(e).__name__, e)
+        return -1, "%s: %s" % (type(e).__name__, e), None
 
 
 def ingest(name, content, ctype="text/markdown", acl=None, source=None, extra=None):

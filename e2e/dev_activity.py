@@ -1789,11 +1789,16 @@ def wf09(ctx, c):
     rows_f = len(json.dumps(full["payload"]["evidence"], separators=(",", ":")))
     # CORRECTED by S1.11c: positional full rows of one-line skeletons can be smaller than compact objects
     c.notes.append("compact rows %d chars, columnar full %d (size order not asserted)" % (rows_c, rows_f))
-    budget = compact["tokensUsed"] // 2
+    # UC-G19.6: the budget is derived from a measurement (envelope + 6 rows), margin +-2 rows for row-size variance
+    one = ctx.m.call("analyze_impact", {"symbolId": sid, "limit": 1}).data["tokensUsed"]
+    per_row = (compact["tokensUsed"] - one) / 11.0
+    budget = int(one - per_row + 6 * per_row) + 4
     trimmed = ctx.m.call("analyze_impact", {"symbolId": sid, "limit": 20, "tokenBudget": budget}).data
     kept = len(trimmed["payload"]["evidence"])
     dropped = sum(len(o["evidenceIds"]) for o in trimmed["omitted"])
-    c.expect(trimmed["tokensUsed"] <= budget and 0 < kept < 12, "budget %s used %s kept %s" % (budget, trimmed["tokensUsed"], kept))
+    c.notes.append("one row %d tokens, per row %.1f, budget %d kept %d" % (one, per_row, budget, kept))
+    c.expect(trimmed["tokensUsed"] <= budget and 4 <= kept <= 8,
+             "budget %s used %s kept %s (want 6 +-2)" % (budget, trimmed["tokensUsed"], kept))
     c.expect(kept + dropped == 12 and trimmed["status"] == "partial", "rows unaccounted: kept %s dropped %s" % (kept, dropped))
     tiny = ctx.m.call("analyze_impact", {"symbolId": sid, "tokenBudget": 1})
     c.expect(not tiny.ok and (tiny.data or {}).get("code") == "BUDGET_EXCEEDED", "got %s %s" % (tiny.code, tiny.data))

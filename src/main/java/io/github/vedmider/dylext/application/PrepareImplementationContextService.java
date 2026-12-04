@@ -1,5 +1,8 @@
 package io.github.vedmider.dylext.application;
 
+import java.util.stream.Collectors;
+import java.util.Comparator;
+import io.github.vedmider.dylext.domain.model.TestPaths;
 import org.springframework.util.function.SingletonSupplier;
 import io.github.vedmider.dylext.domain.port.in.SemanticSearchUseCase;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
@@ -165,14 +168,31 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
                     limits.add(Limitation.SEMANTIC_PARTIAL);
                 }
                 // tests are named in prose and win similarity; the code to change comes first (stable otherwise)
-                return r.hits().stream().filter(h -> !h.kind().equals("MODULE"))
-                        .sorted(java.util.Comparator.comparing(h -> io.github.vedmider.dylext.domain.model.TestPaths
-                                .isTest(h.id().split(":", 3).length == 3 ? h.id().split(":", 3)[1] : "")))
-                        .limit(k).map(h -> new SymbolDigest(h.id(), h.kind(), h.name(), h.signature(), h.docFirstLine(),
+                List<SymbolDigest> hits = r.hits().stream().filter(h -> !h.kind().equals("MODULE"))
+                        .sorted(Comparator.comparing(h -> TestPaths.isTest(
+                                h.id().split(":", 3).length == 3 ? h.id().split(":", 3)[1] : "")))
+                        .map(h -> new SymbolDigest(h.id(), h.kind(), h.name(), h.signature(), h.docFirstLine(),
                                 h.startLine(), h.endLine())).toList();
+                return typesBeforeTheirConstructors(hits).stream().limit(k).toList();
             }
         }
-        return retrieve.findSymbols(repo, query, k);
+        List<SymbolDigest> lexical = retrieve.findSymbols(repo, query, k);
+        if (lexical.stream().noneMatch(t -> "CONSTRUCTOR".equals(t.kind()))) {
+            return lexical;
+        }
+        // constructors share the type's name and can fill the top k: widen, then put the type first
+        return typesBeforeTheirConstructors(retrieve.findSymbols(repo, query, 3 * k)).stream().limit(k).toList();
+    }
+
+    private static final Set<String> TYPE_KINDS = Set.of("CLASS", "INTERFACE", "ENUM", "RECORD");
+
+    /** A constructor ranks after the type it constructs when both are hits (G19 live: XS05). */
+    static List<SymbolDigest> typesBeforeTheirConstructors(List<SymbolDigest> hits) {
+        Set<String> types = hits.stream().filter(h -> TYPE_KINDS.contains(h.kind())).map(SymbolDigest::id)
+                .collect(Collectors.toSet());
+        return hits.stream().sorted(Comparator.comparingInt(h -> "CONSTRUCTOR".equals(h.kind())
+                && h.id().indexOf('#') > 0 && types.contains(h.id().substring(0, h.id().indexOf('#'))) ? 1 : 0))
+                .toList();
     }
 
     @Override

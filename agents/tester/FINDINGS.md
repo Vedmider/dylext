@@ -709,3 +709,17 @@ them). Fix: a sidecar MODULE keeps its `@`-relationship targets. Test
 Scenario: same fixture: Python `Order#run` (extends Base) was bound to both Python `Base#run` and TS `Base#run()`.
 Root cause: `resolveOverrides` matched candidate methods by name and owner simple name only. Fix: candidates are limited to
 the source's language. Verified live (one bound target per language).
+
+## F-069 Gateway knowledge lookups broke with contract v2 ids   [status: FIXED] [sev: H] [app: gateway]
+Scenario: probe XS02/XS05 after UC-G29.8. Prepare targets arrive as `repo://<repo>/<path>#<symbolPath>`; the gateway
+split them on ':' to get `targetSymbols`/`targetPaths`, so Sestacon got URIs it does not link by and no paths.
+Fix (gateway): `McpAggregator.legacyId` decodes a v2 URI to `repo:path:symbolPath` before the resolve call. Test
+`McpAggregatorWorkflowKnowledgeFromSpecTest.contractVersion2UrisAreSentAsLegacyIdsAndPaths` (red first).
+Lesson: the v2 flip was verified with the Dylext e2e suite but the probe summary line was not checked.
+
+## F-070 Constructors crowded the type out of prepare's top-k targets   [status: FIXED] [sev: M] [app: dylext]
+Scenario: same probe; after UC-G29.9 `FreshnessGate` has three constructors, and `prepare {query: FreshnessGate, topK: 3}`
+returned only the constructors, so the class (the linked symbol) was never a target.
+Fix: `PrepareImplementationContextService.typesBeforeTheirConstructors` (hybrid and lexical; the lexical path widens to
+3k only when constructors are among the hits). Test
+`PrepareImplementationContextFromSpecTest.aTypeRanksBeforeItsOwnConstructorsAmongTheTargets` (red first). Probe XS02/XS05 PASS.
