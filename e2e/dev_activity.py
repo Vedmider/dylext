@@ -2422,6 +2422,75 @@ def rd01(ctx, c):
     c.expect(count(before) == count(after), "reader changed the store: %s -> %s" % (count(before), count(after)))
 
 
+@case("GF09", "real rule-file layouts are discovered and scoped (S4.3, UC-G19.7)", "M",
+      "real AGENTS.md/CLAUDE.md (root + nested), .github/instructions applyTo, copilot-instructions: scope per changed file")
+def gf09(ctx, c):
+    name = ctx.rname("gf09")
+    r = Repo.create(name)
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    real_agents = open(os.path.join(os.path.dirname(here), "golang-log-api", "AGENTS.md")).read() \
+        if os.path.isfile(os.path.join(os.path.dirname(here), "golang-log-api", "AGENTS.md")) else open(
+            os.path.join(here, "AGENTS.md")).read()
+    r.write("AGENTS.md", real_agents)
+    r.write("CLAUDE.md", open(os.path.join(here, "CLAUDE.md")).read())
+    r.write("svc/AGENTS.md", "# Service\n- setup notes, not a rule\n## Review\n- Every public method in svc logs its input.\n")
+    r.write(".github/instructions/java.instructions.md",
+            "---\napplyTo: \"**/*.java\"\n---\n- Java code must not use System.out.\n")
+    r.write(".github/copilot-instructions.md", "# Team guide\n## Review checklist\n- Keep functions short.\n")
+    r.write("svc/A.java", "package svc;\npublic class A { public void a(){} }\n")
+    r.write("other/B.java", "package other;\npublic class B { public void b(){} }\n")
+    r.write("other/notes.md", "notes\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    r.write("svc/A.java", "package svc;\npublic class A { public void a(){ int x = 1; } }\n")
+    r.write("other/B.java", "package other;\npublic class B { public void b(){ int y = 2; } }\n")
+    r.write("other/notes.md", "notes 2\n")
+    got = ctx.m.call("review_change", {"repo": name})
+    rules = got.data.get("payload", {}).get("rules", []) if got.ok else []
+    files_of = lambda src: sorted({f for x in rules if (x.get("source") or "").split(":")[0] == src
+                                   for f in x.get("files", [])})
+    c.notes.append("rule sources: %s" % sorted({(x.get("source") or "").split(":")[0] for x in rules}))
+    c.expect("svc/A.java" in files_of("svc/AGENTS.md") and "other/B.java" not in files_of("svc/AGENTS.md"),
+             "nested AGENTS.md scope: %s" % files_of("svc/AGENTS.md"))
+    java = files_of(".github/instructions/java.instructions.md")
+    c.expect("svc/A.java" in java and "other/B.java" in java and "other/notes.md" not in java,
+             "applyTo scope: %s" % java)
+    c.expect(len(files_of(".github/copilot-instructions.md")) >= 2, "global guide scope: %s"
+             % files_of(".github/copilot-instructions.md"))
+    # real AGENTS.md/CLAUDE.md files have no "Review" section, so (S4.3) they contribute no checkable rule
+    c.expect(not files_of("AGENTS.md") and not files_of("CLAUDE.md"), "guide text outside a Review section became "
+             "rules: %s" % [x.get("source") for x in rules])
+    c.expect(len([x for x in rules if (x.get("source") or "").startswith("svc/AGENTS.md")]) == 1,
+             "only the Review item of svc/AGENTS.md is a rule: %s" % [x.get("text") for x in rules])
+
+
+SEMGREP = os.environ.get("DYLEXT_E2E_SEMGREP", "/tmp/tester-semgrep/bin/semgrep")
+
+
+@case("GF10", "extended review runs a real SARIF analyzer (semgrep, local rules) end to end (S4.4, UC-G19.8)", "M",
+      "a known System.out finding in a changed line comes back as an analyzer finding; SKIP when semgrep is absent")
+def gf10(ctx, c):
+    if not os.access(SEMGREP, os.X_OK):
+        raise Skip("semgrep not installed at %s (pip install semgrep from the mirror)" % SEMGREP)
+    rules = os.path.join(WORK, "gf10-rule.yml")
+    with open(rules, "w") as f:
+        f.write("rules:\n  - id: no-system-out\n    pattern: System.out.println(...)\n"
+                "    message: use a logger\n    languages: [java]\n    severity: WARNING\n")
+    m = ctx.server(extra=["--dylext.diagnostics.command=%s,--config,%s,--sarif,--metrics=off,"
+                          "--disable-version-check,-q,{files}" % (SEMGREP, rules),
+                          "--dylext.diagnostics.timeout=PT120S"])
+    name = ctx.rname("gf10")
+    r = Repo.create(name)
+    r.write("src/A.java", "package p;\npublic class A {\n  void a() {\n  }\n}\n")
+    r.commit("init")
+    m.call("index", {"repo": name, "root": r.path})
+    r.write("src/A.java", "package p;\npublic class A {\n  void a() {\n    System.out.println(\"x\");\n  }\n}\n")
+    got = m.call("review_change", {"repo": name, "executionMode": "extended"})
+    fs = got.data.get("payload", {}).get("findings", []) if got.ok else []
+    c.expect(any("no-system-out" in (f.get("ruleId") or "") and f.get("startLine") == 4 for f in fs),
+             "no semgrep finding at line 4: %s" % show(got))
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):

@@ -67,12 +67,17 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--targets", default="", help="comma list of application classes (default: TARGETS)")
     ap.add_argument("--its", default="", help="also run these ITs per mutant (failsafe -Dit.test pattern)")
+    ap.add_argument("--rerun", default="", help="re-test only the SURVIVED rows of an earlier --out file")
     a = ap.parse_args()
     pool = []
     for t in (a.targets.split(",") if a.targets else TARGETS):
         f = APP + t + ".java"
         pool += [(f,) + m for m in mutants(os.path.join(ROOT, f))]
     random.Random(a.seed).shuffle(pool)
+    if a.rerun:
+        keep = {(r["file"], r["line"], r["to"]) for r in json.load(open(a.rerun))["rows"] if r["status"] == "SURVIVED"}
+        pool = [m for m in pool if (m[0].split("/")[-1], m[1] + 1, m[4]) in keep]
+        a.n = len(pool)
     ok, _ = run_tests(a.its)
     if not ok:
         raise SystemExit("baseline FromSpec suite is not green; refusing to mutate")
