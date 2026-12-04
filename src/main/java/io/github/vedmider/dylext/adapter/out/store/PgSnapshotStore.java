@@ -445,6 +445,12 @@ public class PgSnapshotStore implements SnapshotStore {
     }
 
     @Override
+    public List<Snapshot> buildingSince(java.time.Instant before) {
+        return jdbc.query("SELECT " + COLS + " FROM snapshots WHERE status = 'BUILDING' AND updated_at < ? "
+                + "ORDER BY updated_at", MAPPER, java.sql.Timestamp.from(before));
+    }
+
+    @Override
     public Optional<Snapshot> latest(String repo) {
         return jdbc.query("SELECT " + COLS + " FROM snapshots WHERE repo = ? "
                 + "ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1", MAPPER, repo).stream().findFirst();

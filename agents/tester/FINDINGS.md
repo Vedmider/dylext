@@ -735,3 +735,9 @@ Scenario: DX01. `search_symbols(query: "percent_one")` also returned `percentXon
 Root cause: the query went into `LIKE '%' || q || '%'` unescaped; no length check. Fix: `PgDigestStore.likeLiteral` +
 `ESCAPE '!'` (search and session text filter); `ContextService.MAX_QUERY_CHARS = 1000` -> -32602. Tests
 `PgDigestStoreIT.searchMatchesUnderscorePercentAndBackslashLiterally` (red first), e2e DX01.
+
+## F-073 A snapshot capture killed with its instance stayed BUILDING forever   [status: FIXED] [sev: M] [app: dylext]
+Scenario: SN01 (UC-G35.5): async capture queued after a commit sync, server killed, new server started: the snapshot of
+HEAD stayed BUILDING (no later sync of that identity, so `begin` never re-ran). Fix: `SnapshotJanitor` re-captures an
+abandoned BUILDING snapshot of the current identity and fails older ones (`dylext.snapshots.abandoned-after`, default
+60 s). Tests `SnapshotAbandonedFromSpecIT`, e2e SN01 (red first).

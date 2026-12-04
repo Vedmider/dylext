@@ -2755,6 +2755,111 @@ def at04(ctx, c):
     c.expect(len(hits) == 1 and hits[0]["line"] == 4 and hits[0]["section"] == "purge", show(got))
 
 
+def _sql(query):
+    """One-value query against the e2e Postgres (container from e2e/run.sh)."""
+    out = subprocess.check_output(["docker", "exec", os.environ.get("DEVACT_PG", "dylext-devact-pg"), "psql", "-U",
+                                   "dylext", "-d", "dylext", "-Atc", query]).decode().strip()
+    return out
+
+
+@case("SN01", "restart while a snapshot capture is queued leaves no BUILDING snapshot behind (S5.35 UC-G35.5)", "M",
+      "kill the server right after a commit sync with async capture; a new server finishes or fails it, none stays BUILDING")
+def sn01(ctx, c):
+    m = ctx.server(extra=["--dylext.snapshots.async=true"])
+    name, r = _callers_repo(ctx, "sn01", 3, server=m)
+    for i in range(200):
+        r.write("Gen%d.java" % i, "package p;\npublic class Gen%d { void g(){ new Target().hot(); } }\n" % i)
+    r.commit("many")
+    m.call("sync", {"repo": name, "root": r.path})
+    m.p.kill()
+    m2 = ctx.server(extra=["--dylext.snapshots.async=true", "--dylext.snapshots.abandoned-after=PT5S",
+                           "--dylext.snapshots.janitor-ms=2000", "--dylext.snapshots.janitor-initial-ms=1000"])
+    m2.call("outline", {"repo": name, "path": "Target.java"})
+    building = None
+    for _ in range(60):
+        building = _sql("SELECT count(*) FROM snapshots WHERE repo = '%s' AND status = 'BUILDING' "
+                        "AND updated_at < now() - interval '2 seconds'" % name)
+        if building == "0":
+            break
+        time.sleep(1)
+    c.expect(building == "0", "abandoned BUILDING snapshots after restart: %s" % building)
+
+
+@case("SN02", "a DB outage during a capture marks it FAILED and the next sync captures again (S5.35 UC-G35.5)", "M",
+      "pause Postgres during an async capture; after it returns, the repo gets a READY snapshot of HEAD")
+def sn02(ctx, c):
+    m = ctx.server(extra=["--dylext.snapshots.async=true"])
+    name, r = _callers_repo(ctx, "sn02", 3, server=m)
+    for i in range(200):
+        r.write("Gen%d.java" % i, "package p;\npublic class Gen%d { void g(){ new Target().hot(); } }\n" % i)
+    r.commit("many")
+    m.call("sync", {"repo": name, "root": r.path})
+    pg = os.environ.get("DEVACT_PG", "dylext-devact-pg")
+    subprocess.check_call(["docker", "pause", pg], stdout=subprocess.DEVNULL)
+    time.sleep(3)
+    subprocess.check_call(["docker", "unpause", pg], stdout=subprocess.DEVNULL)
+    head = subprocess.check_output(["git", "-C", r.path, "rev-parse", "HEAD"]).decode().strip()
+    ready = None
+    for _ in range(60):
+        m.call("sync", {"repo": name, "root": r.path})
+        ready = _sql("SELECT count(*) FROM snapshots WHERE repo = '%s' AND base_revision = '%s' AND status = 'READY'"
+                     % (name, head))
+        if ready == "1":
+            break
+        time.sleep(1)
+    c.expect(ready == "1", "no READY snapshot of HEAD after the outage: %s" % ready)
+
+
+@case("SN03", "pruning while a reader uses a snapshot: the reader's answer completes (S5.35 UC-G35.5)", "M",
+      "keep=1 and repeated commits while analyze_impact runs in a loop: every call answers ok")
+def sn03(ctx, c):
+    m = ctx.server(extra=["--dylext.snapshots.keep=1", "--dylext.snapshots.async=false"])
+    name, r = _callers_repo(ctx, "sn03", 3, server=m)
+    reader = ctx.server(extra=["--dylext.snapshots.keep=1"])
+    errors = []
+    stop = []
+
+    def loop():
+        while not stop:
+            got = reader.call("analyze_impact", {"symbolId": "%s:Target.java:p.Target#hot()" % name})
+            if not got.ok:
+                errors.append(got.msg)
+
+    t = threading.Thread(target=loop)
+    t.start()
+    for i in range(8):
+        r.write("Extra%d.java" % i, "package p;\npublic class Extra%d { void e(){ new Target().hot(); } }\n" % i)
+        r.commit("c%d" % i)
+        m.call("sync", {"repo": name, "root": r.path})
+    stop.append(True)
+    t.join()
+    c.expect(not errors, "reader failed while snapshots were pruned: %s" % errors[:3])
+
+
+@case("SN04", "two instances with async capture on one DB: one READY snapshot per identity (S5.35 UC-G35.5)", "M",
+      "both sync the same commit concurrently; snapshots has exactly one row for (repo, HEAD)")
+def sn04(ctx, c):
+    a = ctx.server(extra=["--dylext.snapshots.async=true"])
+    name, r = _callers_repo(ctx, "sn04", 3, server=a)
+    b = ctx.server(extra=["--dylext.snapshots.async=true"])
+    r.write("New.java", "package p;\npublic class New { void n(){ new Target().hot(); } }\n")
+    r.commit("new")
+    ts = [threading.Thread(target=lambda s=s: s.call("sync", {"repo": name, "root": r.path})) for s in (a, b)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    head = subprocess.check_output(["git", "-C", r.path, "rev-parse", "HEAD"]).decode().strip()
+    rows = None
+    for _ in range(30):
+        rows = _sql("SELECT count(*) || '/' || count(*) FILTER (WHERE status = 'READY') FROM snapshots "
+                    "WHERE repo = '%s' AND base_revision = '%s'" % (name, head))
+        if rows == "1/1":
+            break
+        time.sleep(1)
+    c.expect(rows == "1/1", "snapshots for (repo, HEAD) as rows/ready: %s" % rows)
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):

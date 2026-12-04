@@ -13,6 +13,11 @@ public interface SnapshotStore {
 
     Snapshot begin(String repo, String baseRevision, String worktreeFingerprint);
 
+    /** BUILDING snapshots not touched since {@code before}: their capture died with its instance (S5.35). */
+    default List<Snapshot> buildingSince(java.time.Instant before) {
+        return List.of();
+    }
+
     /** Deletes snapshots beyond the {@code keep} most recently touched; never BUILDING or the latest READY. */
     int prune(String repo, int keep);
 

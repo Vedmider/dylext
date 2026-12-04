@@ -79,7 +79,7 @@ Added before running (step 0, B2). Status flips to done-pass when the matching G
 | SA31 | an oversized first section is truncated, not dropped | G7 | done-pass |
 | XS05 | prepare/explain through the gateway carry linkedKnowledge; Sestacon down -> knowledge_unavailable | G16 | done-pass (probe XS05; down case in gateway unit test) |
 | BRK01-06 | handoff section-7 break attempts as asserted cases | G19 | done-pass (harness fixes only) |
-| SN01-04 | snapshot: restart with queued capture, DB outage during capture, prune under a reader, two instances | G35 | todo |
+| SN01-04 | snapshot: restart with queued capture, DB outage during capture, prune under a reader, two instances | G35 | done-finding(F-073) |
 | AT01-05 | text files indexed, find_files, read_file, search_text, all work repos indexed | G34 | done-pass |
 | RD01 | owner + reader instances on one store | G19 | done-pass (+RD02 branch, G30) |
 
