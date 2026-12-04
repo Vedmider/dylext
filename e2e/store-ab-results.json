@@ -1,0 +1,42 @@
+[
+ {
+  "store": "pg",
+  "indexSeconds": 116.3,
+  "symbols": 20038,
+  "medianMs": {
+   "search_symbols": 60.7,
+   "outline": 20.6,
+   "analyze_impact": 48.3
+  }
+ },
+ {
+  "store": "sqlite",
+  "indexSeconds": 278.9,
+  "symbols": 20038,
+  "medianMs": {
+   "search_symbols": 63.9,
+   "outline": 10.3,
+   "analyze_impact": 62.7
+  }
+ },
+ {
+  "store": "pg",
+  "indexSeconds": 133.8,
+  "symbols": 20038,
+  "medianMs": {
+   "search_symbols": 55.0,
+   "outline": 13.5,
+   "analyze_impact": 46.6
+  }
+ },
+ {
+  "store": "sqlite",
+  "indexSeconds": 265.2,
+  "symbols": 20038,
+  "medianMs": {
+   "search_symbols": 53.5,
+   "outline": 8.2,
+   "analyze_impact": 27.0
+  }
+ }
+]

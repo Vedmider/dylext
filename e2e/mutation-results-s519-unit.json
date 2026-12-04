@@ -1,0 +1,597 @@
+{
+ "score": 0.273972602739726,
+ "perClass": {
+  "ReviewChangeService.java": {
+   "killed": 1,
+   "valid": 35
+  },
+  "ChangeSetService.java": {
+   "killed": 7,
+   "valid": 14
+  },
+  "Relationships.java": {
+   "killed": 6,
+   "valid": 7
+  },
+  "SnapshotRecorder.java": {
+   "killed": 3,
+   "valid": 6
+  },
+  "FreshnessGate.java": {
+   "killed": 2,
+   "valid": 6
+  },
+  "SnapshotResolver.java": {
+   "killed": 1,
+   "valid": 3
+  },
+  "SyncService.java": {
+   "killed": 0,
+   "valid": 2
+  }
+ },
+ "unit": "*Test",
+ "its": "",
+ "rows": [
+  {
+   "file": "ReviewChangeService.java",
+   "line": 634,
+   "to": "==",
+   "src": "return epoch != null && cs.headRevision() != null && cs.headRevision().equals(epoch.commit())",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 867,
+   "to": "min(",
+   "src": "int end = Math.max(f.endLine(), f.startLine());",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 450,
+   "to": ";",
+   "src": "evidenceIds.add(eid);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 349,
+   "to": ">=",
+   "src": "if (sim > best) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 337,
+   "to": "return null;",
+   "src": "return List.of();",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 327,
+   "to": ";",
+   "src": "out.put(e.getKey(), new RuleCoverage(e.getKey(), status, reason, 0));",
+   "status": "KILLED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 61,
+   "to": "!=",
+   "src": "String m = mode == null || mode.isBlank() ? ChangeSet.WORKING_TREE : mode;",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 708,
+   "to": "!=",
+   "src": "if (root == null || f.newPath() == null || !isTest(f.newPath()) || \"binary\".equals(f.unmapped())) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 135,
+   "to": "==",
+   "src": "if (s.beforeId() != null) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 555,
+   "to": ".isEmpty() == false",
+   "src": "s -> !routes(s.relationshipsBefore()).isEmpty() || !routes(s.relationshipsAfter()).isEmpty());",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 758,
+   "to": "!=",
+   "src": ".filter(s -> s.status() == Snapshot.Status.READY && snapshots.isComplete(s.snapshotId()));",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 40,
+   "to": "if (!",
+   "src": "if (!TestPaths.isTest(file)) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 282,
+   "to": "return null;",
+   "src": "return out;",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 622,
+   "to": ";",
+   "src": "evidenceIds.add(eid);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 294,
+   "to": "!=",
+   "src": "return byName.size() == 1 && mine == 1 ? java.util.Optional.of(byName.get(0)) : java.util.Optional.empty();",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 218,
+   "to": ";",
+   "src": "markFailed(snapshotId);",
+   "status": "KILLED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 204,
+   "to": ";",
+   "src": "store.captureIncremental(snapshotId, parentSnapshotId, changedPaths);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 265,
+   "to": ";",
+   "src": "m.put(\"localOnly\", r.localOnly());",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 196,
+   "to": "return true;",
+   "src": "return false;",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 875,
+   "to": "||",
+   "src": "if (count > 0 && f.startLine() <= start + count - 1 && end >= start) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 708,
+   "to": "!=",
+   "src": "if (root == null || f.newPath() == null || !isTest(f.newPath()) || \"binary\".equals(f.unmapped())) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotResolver.java",
+   "line": 61,
+   "to": "return null;",
+   "src": "return Optional.empty();",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 875,
+   "to": "if (!",
+   "src": "if (count > 0 && f.startLine() <= start + count - 1 && end >= start) {",
+   "status": "INVALID"
+  },
+  {
+   "file": "SyncService.java",
+   "line": 78,
+   "to": ";",
+   "src": "snapshots.failed(snapshot);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 399,
+   "to": "return null;",
+   "src": "return text == null ? List.of() : text.lines().toList();",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 939,
+   "to": "return null;",
+   "src": "return sha == null ? \"(none)\" : sha.substring(0, Math.min(8, sha.length()));",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 391,
+   "to": ";",
+   "src": "relationships(after));",
+   "status": "INVALID"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 784,
+   "to": "return null;",
+   "src": "return symbolId;",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 305,
+   "to": "!=",
+   "src": "return a.kind() == b.kind() && Objects.equals(a.name(), b.name()) && parent(a).equals(parent(b));",
+   "status": "KILLED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 109,
+   "to": ";",
+   "src": "checkReader(repo);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 95,
+   "to": "&&",
+   "src": "if (head == null || store == null) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotResolver.java",
+   "line": 52,
+   "to": "||",
+   "src": "&& latest.get().updatedAt().isAfter(ready.get().updatedAt())) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 120,
+   "to": "||",
+   "src": "ChangeSet cs = request.changesetId() != null && !request.changesetId().isBlank()",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 209,
+   "to": "if (!",
+   "src": "if (stillCurrent.getAsBoolean() && graphStable) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 189,
+   "to": "<=",
+   "src": "for (int line = h.oldStart(); line < h.oldStart() + h.oldCount(); line++) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 63,
+   "to": "if (!",
+   "src": "if (SPRING_VERBS.containsKey(name)) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 119,
+   "to": ".isEmpty() == false",
+   "src": "if (e instanceof ArrayInitializerExpr arr && !arr.getValues().isEmpty()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 152,
+   "to": "!=",
+   "src": "if (snapshots == null) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 484,
+   "to": "||",
+   "src": "&& !head.incoming(List.of(s.afterId())).testsFor(s.afterId()).isEmpty()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 110,
+   "to": "return null;",
+   "src": "return s.asString();",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 681,
+   "to": "<",
+   "src": "if (open < 0 || close <= open + 1) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 195,
+   "to": ";",
+   "src": "evidence.add(diagnostic(eid, repo, f, revision, providerOf(f, tools)));",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 119,
+   "to": "||",
+   "src": "if (e instanceof ArrayInitializerExpr arr && !arr.getValues().isEmpty()) {",
+   "status": "INVALID"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 628,
+   "to": "return null;",
+   "src": "return 1;",
+   "status": "INVALID"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 935,
+   "to": "return null;",
+   "src": "return to < 0 ? symbolId : symbolId.substring(from, to);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 178,
+   "to": ";",
+   "src": "stale.remove(repo);",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 471,
+   "to": "if (!",
+   "src": "if (relevant.isEmpty()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 371,
+   "to": ".isEmpty() == false",
+   "src": "if (a.isEmpty() && b.isEmpty()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 925,
+   "to": "<=",
+   "src": "return i < 0 ? SEVERITIES.size() : i;",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 72,
+   "to": "min(",
+   "src": "this.worktreeIntervalNanos = TimeUnit.SECONDS.toNanos(Math.max(0, settings.worktreeIntervalSeconds()));",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 135,
+   "to": "if (!",
+   "src": "if (s.beforeId() != null) {",
+   "status": "INVALID"
+  },
+  {
+   "file": "SyncService.java",
+   "line": 102,
+   "to": ";",
+   "src": "touched.addAll(reverted);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 203,
+   "to": "==",
+   "src": "} else if (parentSnapshotId != null) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 230,
+   "to": "return null;",
+   "src": "return best;",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 891,
+   "to": "<",
+   "src": "&& f.startLine() <= Math.max(o.endLine(), o.startLine())",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 471,
+   "to": ".isEmpty() == false",
+   "src": "if (relevant.isEmpty()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 175,
+   "to": "return null;",
+   "src": "return unmapped(d, \"unsupported\");",
+   "status": "KILLED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 58,
+   "to": "if (!",
+   "src": "if (m.getAnnotationByName(\"Override\").isPresent()) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 807,
+   "to": ";",
+   "src": "addSarif(SarifParser.parse(request.sarif(), root), raw, tools);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 65,
+   "to": "if (!",
+   "src": "} else if (name.equals(\"RequestMapping\")) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 95,
+   "to": "&&",
+   "src": "|| p.getNameAsString().equals(\"path\")).findFirst().map(p -> firstString(p.getValue())).orElse(\"\");",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 691,
+   "to": "!=",
+   "src": "} else if (ch == ',' && depth == 0) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 369,
+   "to": "||",
+   "src": "&& Objects.equals(a.forbid(), b.forbid()) && a.severity().equals(b.severity());",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 112,
+   "to": "||",
+   "src": "if (!onRead || repo == null || repo.isBlank() || (activity != null && activity.isBuilding(repo))) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 609,
+   "to": ";",
+   "src": "users.removeAll(touched);",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 221,
+   "to": "if (!",
+   "src": "if (unreachable) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 152,
+   "to": "if (!",
+   "src": "if (snapshots == null) {",
+   "status": "INVALID"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 385,
+   "to": "&&",
+   "src": "|| rule.forbid().contains(\"\\\\s\");",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 149,
+   "to": ";",
+   "src": "coverage.add(endpointRule(repo, cs, revision, evidence, raw));",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 318,
+   "to": "if (!",
+   "src": "if (!text(oldLines, o).equals(text(newLines, n))) {",
+   "status": "KILLED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 177,
+   "to": "&&",
+   "src": "String oldText = d.oldPath() == null || base == null ? null : vcs.readFile(root, base, d.oldPath());",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 247,
+   "to": "max(",
+   "src": "workflow, used, Math.min(content, used), persisted.size(), omitted.stream()",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "FreshnessGate.java",
+   "line": 191,
+   "to": "==",
+   "src": "if (!overlay || !onRead || repo == null || filePaths.isEmpty() || (role != null && role.reader())) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 809,
+   "to": "if (!",
+   "src": "if (!request.extended()) {",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "ChangeSetService.java",
+   "line": 70,
+   "to": "&&",
+   "src": "String rev = commit == null || commit.isBlank() ? \"HEAD\" : commit;",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "Relationships.java",
+   "line": 90,
+   "to": "if (!",
+   "src": "if (a instanceof SingleMemberAnnotationExpr s) {",
+   "status": "INVALID"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 483,
+   "to": "||",
+   "src": "if (headBased && s.afterId() != null",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotResolver.java",
+   "line": 53,
+   "to": "return null;",
+   "src": "return Optional.empty();",
+   "status": "KILLED"
+  },
+  {
+   "file": "ReviewChangeService.java",
+   "line": 356,
+   "to": "return null;",
+   "src": "return out;",
+   "status": "SURVIVED"
+  },
+  {
+   "file": "SnapshotRecorder.java",
+   "line": 102,
+   "to": "!=",
+   "src": "if (captured == null || captured != pendingGate().graphVersion(repo)) {",
+   "status": "SURVIVED"
+  }
+ ]
+}
