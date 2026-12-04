@@ -82,6 +82,55 @@ function callTargets(node) {
   return [...out];
 }
 
+// S5.28 part 3: relationship targets.
+const VERBS = { get: 'GET', post: 'POST', put: 'PUT', delete: 'DELETE', patch: 'PATCH', all: 'ANY' };
+const NEST = { Get: 'GET', Post: 'POST', Put: 'PUT', Delete: 'DELETE', Patch: 'PATCH', All: 'ANY' };
+
+function decoratorsOf(n) {
+  return (ts.canHaveDecorators && ts.canHaveDecorators(n) ? ts.getDecorators(n) : n.decorators) || [];
+}
+
+function decoratorCall(d) {
+  const e = d.expression;
+  if (!ts.isCallExpression(e) || !ts.isIdentifier(e.expression)) return null;
+  const arg = e.arguments[0];
+  return { name: e.expression.text, path: arg && ts.isStringLiteralLike(arg) ? arg.text : '' };
+}
+
+function joinRoute(prefix, path) {
+  const j = ('/' + prefix + '/' + path).replace(/\/+/g, '/');
+  return j.length > 1 && j.endsWith('/') ? j.slice(0, -1) : j;
+}
+
+// express/koa style `x.get('/path', ...)` calls inside `node`, not descending into nested functions.
+function routeCalls(node, sf) {
+  const out = [];
+  (function walk(n) {
+    if (n !== node && (ts.isFunctionLike(n) || ts.isClassLike(n))) return;
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.arguments.length >= 2) {
+      const verb = VERBS[n.expression.name.text];
+      const a = n.arguments[0];
+      if (verb && ts.isStringLiteralLike(a) && a.text.startsWith('/')) out.push('@endpoint:' + verb + ' ' + a.text);
+    }
+    ts.forEachChild(n, walk);
+  })(node);
+  return out;
+}
+
+function heritage(cls) {
+  const out = [];
+  (cls.heritageClauses || []).forEach(h => h.types.forEach(t => {
+    const e = t.expression;
+    const n = ts.isIdentifier(e) ? e.text : ts.isPropertyAccessExpression(e) ? e.name.text : null;
+    if (n) out.push('<:*.' + n);
+  }));
+  return out;
+}
+
+function isSpecFile(filePath) {
+  return /\.(test|spec)\.[cm]?[jt]sx?$/.test(filePath || '');
+}
+
 function parse(filePath, source) {
   const sf = ts.createSourceFile(filePath || 'f.ts', source, ts.ScriptTarget.Latest, true,
     (filePath || '').endsWith('x') ? ts.ScriptKind.TSX : undefined);
@@ -97,8 +146,13 @@ function parse(filePath, source) {
     }, extra || {}));
   }
 
-  function member(owner, m) {
+  function member(owner, m, prefix) {
     const nm = m.name ? m.name.getText(sf) : '';
+    const rel = [];
+    if (m.modifiers && m.modifiers.some(x => x.kind === ts.SyntaxKind.OverrideKeyword)) rel.push('@overrides:' + nm);
+    decoratorsOf(m).map(decoratorCall).filter(d => d && NEST[d.name])
+      .forEach(d => rel.push('@endpoint:' + NEST[d.name] + ' ' + joinRoute(prefix || '', d.path)));
+    rel.push(...routeCalls(m, sf));
     if (ts.isConstructorDeclaration(m)) {
       sym('CONSTRUCTOR', 'constructor', owner + '#constructor(' + params(m) + ')',
         'constructor(' + params(m) + ')', m, { receiver: owner, callTargets: callTargets(m) });
@@ -108,7 +162,7 @@ function parse(filePath, source) {
       sym('METHOD', nm, owner + '#' + nm + '(' + params(m) + ')',
         nm + '(' + params(m) + ')' + ret, m,
         { receiver: owner, returnType: m.type ? m.type.getText(sf) : undefined,
-          modifiers: modifiers(m), callTargets: callTargets(m) });
+          modifiers: modifiers(m), callTargets: callTargets(m).concat(rel) });
     } else if (ts.isPropertyDeclaration(m) || ts.isPropertySignature(m)) {
       const t = m.type ? ': ' + m.type.getText(sf) : '';
       sym('FIELD', nm, owner + '#' + nm, nm + t, m,
@@ -136,20 +190,28 @@ function parse(filePath, source) {
       sym('METHOD', name, name + '(' + params(init) + ')',
         'const ' + name + ' = (' + params(init) + ')' + ret + ' =>', node,
         { returnType: init.type ? init.type.getText(sf) : undefined,
-          modifiers: mods, callTargets: callTargets(init) });
+          modifiers: mods, callTargets: callTargets(init).concat(routeCalls(init, sf)) });
     } else {
       const t = node && node.type ? ': ' + node.type.getText(sf) : '';
       sym('FIELD', name, name, name + t, node, { modifiers: exported ? ['exported'] : [] });
     }
   }
 
+  const moduleTargets = [];
   sf.statements.forEach(st => {
     if (ts.isImportDeclaration(st) && st.moduleSpecifier) {
-      imports.push(st.moduleSpecifier.getText(sf).replace(/['"]/g, ''));
+      const from = st.moduleSpecifier.getText(sf).replace(/['"]/g, '');
+      imports.push(from);
+      const c = st.importClause;
+      if (c && c.name) moduleTargets.push('@import:' + from + '.' + c.name.text);
+      if (c && c.namedBindings && ts.isNamedImports(c.namedBindings)) {
+        c.namedBindings.elements.forEach(e => moduleTargets.push('@import:' + from + '.' + e.name.text));
+      }
     } else if (ts.isClassDeclaration(st) && (st.name || isDefaultExport(st))) {
       const n = st.name ? st.name.text : 'default';
-      sym('CLASS', n, n, 'class ' + n, st, { modifiers: modifiers(st) });
-      st.members.forEach(m => member(n, m));
+      const ctrl = decoratorsOf(st).map(decoratorCall).find(d => d && d.name === 'Controller');
+      sym('CLASS', n, n, 'class ' + n, st, { modifiers: modifiers(st), callTargets: heritage(st) });
+      st.members.forEach(m => member(n, m, ctrl ? ctrl.path : null));
     } else if (ts.isInterfaceDeclaration(st) && st.name) {
       const n = st.name.text;
       sym('INTERFACE', n, n, 'interface ' + n, st, { modifiers: modifiers(st) });
@@ -166,7 +228,7 @@ function parse(filePath, source) {
       const ret = st.type ? ': ' + st.type.getText(sf) : '';
       sym('METHOD', n, n + '(' + params(st) + ')', 'function ' + n + '(' + params(st) + ')' + ret, st,
         { returnType: st.type ? st.type.getText(sf) : undefined,
-          modifiers: modifiers(st), callTargets: callTargets(st) });
+          modifiers: modifiers(st), callTargets: callTargets(st).concat(routeCalls(st, sf)) });
     } else if (ts.isVariableStatement(st)) {
       const exported = isExported(st);
       st.declarationList.declarations.forEach(d => {
@@ -175,6 +237,14 @@ function parse(filePath, source) {
     } else if (ts.isExportAssignment(st) && st.expression) {
       // `export default <expr>` (arrow/function/other value)
       emitValue('default', st.expression, true, st);
+    } else if (ts.isExpressionStatement(st) && !ts.isBinaryExpression(st.expression)) {
+      moduleTargets.push(...routeCalls(st, sf));
+      const e = st.expression;
+      if (isSpecFile(filePath) && ts.isCallExpression(e) && ts.isIdentifier(e.expression)
+          && e.expression.text === 'describe' && e.arguments[0] && ts.isStringLiteralLike(e.arguments[0])
+          && /^[A-Za-z_$][\w$]*$/.test(e.arguments[0].text)) {
+        moduleTargets.push('@tests:*.' + e.arguments[0].text);
+      }
     } else if (ts.isExpressionStatement(st) && ts.isBinaryExpression(st.expression)
                && st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
       // CommonJS: module.exports.X = ... / exports.X = ... / module.exports = function(){}
@@ -194,7 +264,7 @@ function parse(filePath, source) {
     kind: 'MODULE', name: (filePath || 'module').split('/').pop(), symbolPath: '<module>',
     signature: symbols.map(s => s.signature).join('\n'),
     docFirstLine: '', startLine: 1, endLine: lineOf(sf, source.length),
-    imports: imports,
+    imports: imports, callTargets: moduleTargets,
   });
   return symbols;
 }

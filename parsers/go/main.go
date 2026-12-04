@@ -247,7 +247,7 @@ func extract(source string) []symbol {
 				DocFirstLine: firstDocLine(d.Doc),
 				StartLine:    fset.Position(d.Pos()).Line,
 				EndLine:      fset.Position(d.End()).Line,
-				CallTargets:  callTargets(d),
+				CallTargets:  append(callTargets(d), endpointTargets(d)...),
 				FqName:       fq(path), Receiver: recv,
 				ReturnType: resultList(d.Type.Results), Modifiers: exported(d.Name.Name),
 			})
@@ -340,8 +340,9 @@ func buildSymbols(source, filePath string) []symbol {
 	}
 	module := symbol{
 		Kind: "MODULE", Name: name, SymbolPath: "<module>", Signature: name,
-		StartLine: 1, EndLine: end, CallTargets: []string{}, Imports: moduleImports(file),
+		StartLine: 1, EndLine: end, CallTargets: importTargets(file), Imports: moduleImports(file),
 	}
+	addTestTargets(members, filePath)
 	return append([]symbol{module}, members...)
 }
 

@@ -2251,6 +2251,33 @@ def gf07(ctx, c):
         c.expect(page.ok and rows, "range page empty: %s" % show(page))
 
 
+@case("GF08", "relationship edges: tests, overrides, routes reach analyze_impact and review_change (S5.28 part 3)", "M",
+      "nominal test row is potential, endpoints listed, review flags an unupdated overrider and a re-routed handler")
+def gf08(ctx, c):
+    name = ctx.rname("gf08")
+    r = Repo.create(name)
+    r.write("src/main/java/p/Port.java", "package p;\npublic interface Port {\n  String fetch(String q);\n}\n")
+    r.write("src/main/java/p/Impl.java", "package p;\npublic class Impl implements Port {\n"
+            "  @Override\n  public String fetch(String q) { return q; }\n}\n")
+    api = ("package p;\n@RequestMapping(\"/api\")\npublic class Api {\n  @GetMapping(\"/x\")\n"
+           "  public String x() { return \"\"; }\n}\n")
+    r.write("src/main/java/p/Api.java", api)
+    r.write("src/test/java/p/ImplTest.java", "package p;\nclass ImplTest {\n  void t() {}\n}\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    impl = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Impl"})
+    rows = impl.data.get("payload", {}).get("evidence", []) if impl.ok else []
+    c.expect(any(e.get("sym") == "ImplTest" and e.get("cert") == "potential_impact" for e in rows),
+             "no potential ImplTest row: %s" % show(impl))
+    a = ctx.m.call("analyze_impact", {"repo": name, "symbol": "Api"})
+    c.expect(a.ok and a.data.get("payload", {}).get("endpoints") == ["GET /api/x"], "endpoints: %s" % show(a))
+    r.write("src/main/java/p/Port.java", "package p;\npublic interface Port {\n  String fetch(String q, int n);\n}\n")
+    r.write("src/main/java/p/Api.java", api.replace('"/x"', '"/y"'))
+    got = ctx.m.call("review_change", {"repo": name})
+    rules = [f.get("ruleId") for f in got.data.get("payload", {}).get("findings", [])] if got.ok else []
+    c.expect("dylext.override_contract" in rules and "dylext.endpoint_changed" in rules, "rules: %s" % rules)
+
+
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",
       "hot() body edit + an edit to a test that never calls hot -> untested_change reports hot()")
 def gf02(ctx, c):

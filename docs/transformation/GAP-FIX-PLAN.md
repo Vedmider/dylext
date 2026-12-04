@@ -39,7 +39,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G25 | [FIXED in Iteration 63] Knowledge: links per document not per section; promotion keeps old section hashes, no transition history; event gap never reconciled | handoff | 5b knowledge | 2 | M | FIXED (S5.25) |
 | G26 | [FIXED in Iteration 63] Call-graph precision: ~62% ambiguous overload fan-out; `unresolved_external` simple-name collisions | handoff | 5b identity/API | 2 | L | FIXED (S5.26; fan-out sites 49.3%->31.8% rw-sec-certm) |
 | G27 | [FIXED in Iteration 63] Partial answers during a cold index carry no callers; bounded wait holds a thread | handoff | 5b identity/API | 2 | M | FIXED (S5.27) |
-| G28 | Python/Go/TS sidecars emit no type references; fields shown as `caller` rows | handoff | 5b identity/API | 2 | L | OPEN (R0 first) |
+| G28 | Python/Go/TS sidecars emit no type references; fields shown as `caller` rows | handoff | 5b identity/API | 2 | L | DONE - S5.28 parts 1-3 (G28.3: imports/tests/overrides/endpoints, 4 languages) |
 | G29 | `repo://` not percent-encoded; payload shapes not versioned; `search_knowledge` snippet on first term | handoff | 5b identity/API | 3 | S-M | DONE (v2 default; constructor injection) - S5.29, dylext 559eda4 9b5b5ef 8bbcbe9, gateway 0c43f43 |
 | G30 | Store/ops: no owner lease; first-`begin` race; no tenant separation; SQLite translation/registry/rebuild/corrupt files; no controlled PG vs SQLite A/B | handoff | 5b snapshots, central store, SQLite | 3 | M-L | OPEN (R0 first) |
 | G31 | Performance: hot-name publish wait, ANALYZE per publish, capture burst queue, `impact_of(class)` 52 rps, 56 s ingest, O18 budget, 112 s outlier | handoff | 5b performance | 3 | M | OPEN (R0 first) |

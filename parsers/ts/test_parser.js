@@ -159,5 +159,33 @@ test('S5.28: parameter, return, field and local types are ^*.Name type reference
   assert.ok(load.callTargets.includes('^*.LoadOptions') && load.callTargets.includes('^*.Order'), String(load.callTargets));
 });
 
+test('S5.28 part 3: imports, supertypes, overrides and routes', () => {
+  const s = parse('src/orders.ts',
+    "import { Order, Line } from './model';\n" +
+    "import express from 'express';\n" +
+    "export class Base { run(): void {} }\n" +
+    "export class Job extends Base implements Runnable { override run(): void {} }\n" +
+    "app.get('/orders', list);\n" +
+    "export function mount(r) { r.post('/orders/:id', save); }\n" +
+    "@Controller('items')\nexport class ItemsController { @Get(':id') one() {} @Post() add() {} }\n");
+  const mod = s.find(x => x.kind === 'MODULE').callTargets;
+  for (const t of ['@import:./model.Order', '@import:./model.Line', '@import:express.express', '@endpoint:GET /orders'])
+    assert.ok(mod.includes(t), t + ' in ' + mod);
+  const job = byName(s, 'Job').callTargets;
+  assert.ok(job.includes('<:*.Base') && job.includes('<:*.Runnable'), String(job));
+  const run = s.filter(x => x.name === 'run');
+  assert.ok(run.some(r => r.callTargets.includes('@overrides:run')), 'override run');
+  assert.ok(run.some(r => !r.callTargets.includes('@overrides:run')), 'base run is no override');
+  assert.ok(byName(s, 'mount').callTargets.includes('@endpoint:POST /orders/:id'), String(byName(s, 'mount').callTargets));
+  assert.ok(byName(s, 'one').callTargets.includes('@endpoint:GET /items/:id'), String(byName(s, 'one').callTargets));
+  assert.ok(byName(s, 'add').callTargets.includes('@endpoint:POST /items'), String(byName(s, 'add').callTargets));
+});
+
+test('S5.28 part 3: a spec file targets its describe subject', () => {
+  const src = "describe('OrderService', () => { it('saves', () => {}); });\n";
+  assert.ok(parse('src/order.spec.ts', src).find(x => x.kind === 'MODULE').callTargets.includes('@tests:*.OrderService'));
+  assert.ok(!(parse('src/order.ts', src).find(x => x.kind === 'MODULE').callTargets || []).some(t => t.startsWith('@tests')));
+});
+
 if (process.exitCode) console.error(passed + ' passed, see failures above');
 else console.log(passed + ' passed');

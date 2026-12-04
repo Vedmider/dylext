@@ -180,3 +180,55 @@ func TestTypeReferences(t *testing.T) {
 		t.Fatalf("map value type ref missing: %+v", by)
 	}
 }
+
+func targetsOf(syms []symbol, path string) []string {
+	for _, s := range syms {
+		if s.SymbolPath == path {
+			return s.CallTargets
+		}
+	}
+	return nil
+}
+
+func hasTarget(ts []string, want string) bool {
+	for _, t := range ts {
+		if t == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRelationships(t *testing.T) {
+	src := "package api\n\nimport (\n\t\"net/http\"\n\tg \"github.com/gin-gonic/gin\"\n)\n\n" +
+		"func Routes(r *g.Engine) {\n\thttp.HandleFunc(\"/health\", health)\n\tr.GET(\"/orders/:id\", get)\n" +
+		"\thttp.HandleFunc(\"POST /orders\", create)\n}\n"
+	syms := buildSymbols(src, "api/routes.go")
+	mod := targetsOf(syms, "<module>")
+	for _, want := range []string{"@import:net/http.http", "@import:github.com/gin-gonic/gin.g"} {
+		if !hasTarget(mod, want) {
+			t.Errorf("module targets %v miss %s", mod, want)
+		}
+	}
+	routes := targetsOf(syms, "Routes")
+	for _, want := range []string{"@endpoint:ANY /health", "@endpoint:GET /orders/:id", "@endpoint:POST /orders"} {
+		if !hasTarget(routes, want) {
+			t.Errorf("Routes targets %v miss %s", routes, want)
+		}
+	}
+}
+
+func TestTestFunctionsTargetTheirSubject(t *testing.T) {
+	src := "package order\n\nimport \"testing\"\n\nfunc TestTotal(t *testing.T) {}\nfunc TestOrder_Save(t *testing.T) {}\nfunc helper() {}\n"
+	syms := buildSymbols(src, "order/order_test.go")
+	if !hasTarget(targetsOf(syms, "TestTotal"), "@tests:*.Total") {
+		t.Errorf("TestTotal: %v", targetsOf(syms, "TestTotal"))
+	}
+	if !hasTarget(targetsOf(syms, "TestOrder_Save"), "@tests:*.Order") {
+		t.Errorf("TestOrder_Save: %v", targetsOf(syms, "TestOrder_Save"))
+	}
+	plain := buildSymbols(src, "order/order.go")
+	if hasTarget(targetsOf(plain, "TestTotal"), "@tests:*.Total") {
+		t.Errorf("not a _test.go file")
+	}
+}

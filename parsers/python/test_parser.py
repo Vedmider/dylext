@@ -4,7 +4,7 @@ import json
 import os
 import unittest
 
-from parser_server import extract, extract_imports, parse_result
+from parser_server import build_symbols, extract, extract_imports, parse_result
 
 
 def _conformance_dir():
@@ -118,6 +118,40 @@ class ParseVisibilityTest(unittest.TestCase):
         store = next(s for s in syms if s["name"] == "store")
         self.assertIn("^*.Store", store["callTargets"])
 
+
+    def test_relationships_s5_28_part3(self):
+        src = (
+            "from app.models import Order\n"
+            "from typing import override\n"
+            "import os.path\n"
+            "class Base:\n"
+            "    def run(self): pass\n"
+            "class Job(Base):\n"
+            "    @override\n"
+            "    def run(self): pass\n"
+            "@app.route('/orders', methods=['GET', 'POST'])\n"
+            "def orders(): pass\n"
+            "@router.delete('/orders/{id}')\n"
+            "def drop(id): pass\n"
+        )
+        syms = {s["symbolPath"]: s for s in build_symbols(src, "app/jobs.py")}
+        mod = syms["<module>"]["callTargets"]
+        self.assertIn("@import:app.models.Order", mod)
+        self.assertIn("@import:os.path", mod)
+        self.assertIn("<:*.Base", syms["Job"]["callTargets"])
+        self.assertIn("@overrides:run", syms["Job#run"]["callTargets"])
+        self.assertNotIn("@overrides:run", syms["Base#run"]["callTargets"])
+        self.assertEqual([t for t in syms["orders"]["callTargets"] if t.startswith("@")],
+                         ["@endpoint:GET /orders", "@endpoint:POST /orders"])
+        self.assertIn("@endpoint:DELETE /orders/{id}", syms["drop"]["callTargets"])
+
+    def test_tests_target_their_subject_only_in_test_files(self):
+        src = "def test_save(): pass\nclass TestOrder:\n    def test_total(self): pass\n"
+        syms = {s["symbolPath"]: s for s in build_symbols(src, "tests/test_order.py")}
+        self.assertIn("@tests:*.save", syms["test_save"]["callTargets"])
+        self.assertIn("@tests:*.Order", syms["TestOrder"]["callTargets"])
+        plain = {s["symbolPath"]: s for s in build_symbols(src, "app/order.py")}
+        self.assertFalse([t for t in plain["test_save"]["callTargets"] if t.startswith("@tests:")])
 
 if __name__ == "__main__":
     unittest.main()

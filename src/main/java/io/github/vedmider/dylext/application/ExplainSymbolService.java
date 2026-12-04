@@ -193,7 +193,8 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
         List<Evidence> candidates = evidence.stream().filter(Evidence::includedInInitialResponse).toList();
 
         Symbol facts = new Symbol(target);
-        int otherCalls = Math.max((int) target.symbol().callTargets().stream().filter(t -> !t.startsWith("^")).count()
+        int otherCalls = Math.max((int) target.symbol().callTargets().stream()
+                .filter(t -> !t.startsWith("^") && !t.startsWith("<:") && !t.startsWith("@")).count()
                 - callees.size(), 0);
         String targetUri = SymbolUri.fromId(symbolId);
         AnalysisEnvelope fitted = EnvelopeFitter.fit(candidates.size(), budget, tokenizer, (k, used) -> {

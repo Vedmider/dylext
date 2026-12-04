@@ -84,7 +84,11 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         }
 
         String moduleSkeleton = moduleSkeletonText(pkg, imports, typeLines);
-        out.add(0, moduleSymbol(repo, filePath, hash, 1, Math.max(1, lineCount), moduleSkeleton, imports));
+        List<String> moduleTargets = new ArrayList<>(imports);
+        cu.getImports().stream().filter(i -> !i.isAsterisk() && !i.isStatic()).map(i -> i.getNameAsString())
+                .filter(q -> q.lastIndexOf('.') > 0 && Character.isUpperCase(q.charAt(q.lastIndexOf('.') + 1)))
+                .forEach(q -> moduleTargets.add(Relationships.IMPORT + q));
+        out.add(0, moduleSymbol(repo, filePath, hash, 1, Math.max(1, lineCount), moduleSkeleton, moduleTargets));
         return out;
     }
 
@@ -93,7 +97,12 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
         String typeName = type.getNameAsString();
         String typePath = pkg.isEmpty() ? typeName : pkg + "." + typeName;
         Symbol typeSymbol = symbol(repo, file, typePath, type, kindOf(type), typeName, typeHeader(type), null, scope);
-        List<String> supers = supertypes(type, scope);
+        List<String> supers = new ArrayList<>(supertypes(type, scope));
+        String subject = Relationships.testSubject(file, typeName);
+        if (subject != null) {
+            supers.add(Relationships.TESTS + (pkg.isEmpty() ? "*" : pkg) + "." + subject);
+        }
+        String routePrefix = Relationships.classRoute(type);
         out.add(supers.isEmpty() ? typeSymbol : new Symbol(typeSymbol.id(), repo, file, "java", typeSymbol.kind(),
                 typeName, typePath, typeSymbol.signature(), typeSymbol.docFirstLine(), typeSymbol.startLine(),
                 typeSymbol.endLine(), supers, Hashing.sha256(typeSymbol.contentHash() + "|" + String.join(",", supers))));
@@ -101,8 +110,9 @@ public class JavaSkeletonExtractor implements io.github.vedmider.dylext.domain.p
 
         type.getMembers().forEach(member -> {
             if (member instanceof MethodDeclaration m) {
-                out.add(symbol(repo, file, typePath + "#" + m.getNameAsString() + paramDescriptor(m), m,
-                        SymbolKind.METHOD, m.getNameAsString(), signatureOf(m), m, inner));
+                out.add(Relationships.with(symbol(repo, file, typePath + "#" + m.getNameAsString() + paramDescriptor(m),
+                        m, SymbolKind.METHOD, m.getNameAsString(), signatureOf(m), m, inner),
+                        Relationships.ofMethod(m, routePrefix)));
             } else if (member instanceof ConstructorDeclaration c) {
                 out.add(symbol(repo, file, typePath + "#" + c.getNameAsString() + paramDescriptor(c), c,
                         SymbolKind.CONSTRUCTOR, c.getNameAsString(), signatureOf(c), c, inner));

@@ -698,3 +698,14 @@ Fix: `EnvelopeFitter.fit(rows, budget, tokenizer, build, contentOf, ceiling)` ap
 so the budget check sees the flagged envelope; all three workflow tools use it.
 Test `EnvelopeFitterFromSpecTest.theMetadataHeavyFlagNeverPushesTheResponseOverTheBudget` (red was e2e WF09; the unit
 test targets the new overload); e2e WF09.
+
+## F-067 A sidecar MODULE's callTargets were dropped by HttpSkeletonExtractor   [status: FIXED] [sev: M] [app: dylext]
+Scenario: G28.3 live fixture: Python/TS imports, TS `describe` tests and top-level express routes produced no edges.
+Root cause: `HttpSkeletonExtractor.toSymbol` built every MODULE with empty callTargets (only Java's in-process MODULE kept
+them). Fix: a sidecar MODULE keeps its `@`-relationship targets. Test
+`HttpSkeletonExtractorTest.aSidecarModuleKeepsItsRelationshipTargets` (red first).
+
+## F-068 OVERRIDES bound across languages   [status: FIXED] [sev: M] [app: dylext]
+Scenario: same fixture: Python `Order#run` (extends Base) was bound to both Python `Base#run` and TS `Base#run()`.
+Root cause: `resolveOverrides` matched candidate methods by name and owner simple name only. Fix: candidates are limited to
+the source's language. Verified live (one bound target per language).

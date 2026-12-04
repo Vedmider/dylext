@@ -269,7 +269,7 @@ def extract(source):
                     "signature": func_signature(child),
                     "docFirstLine": first_doc_line(child),
                     "startLine": child.lineno, "endLine": end_line(child),
-                    "callTargets": call_targets(child) + type_refs(child),
+                    "callTargets": call_targets(child) + type_refs(child) + method_relationships(child),
                     "fqName": path.replace("#", "."),
                 }
                 if receiver:
@@ -286,7 +286,7 @@ def extract(source):
                     "signature": f"class {child.name}",
                     "docFirstLine": first_doc_line(child),
                     "startLine": child.lineno, "endLine": end_line(child),
-                    "callTargets": [], "fqName": path,
+                    "callTargets": supertype_targets(child), "fqName": path,
                 })
                 visit(child, path, child.name)
             elif isinstance(child, (ast.Assign, ast.AnnAssign)):
@@ -324,6 +324,83 @@ def extract_imports(source):
         return []
 
 
+_VERBS = ("get", "post", "put", "delete", "patch", "head", "options")
+
+
+def _route_path(call):
+    if call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+        return call.args[0].value
+    for kw in call.keywords:
+        if kw.arg in ("path", "rule") and isinstance(kw.value, ast.Constant):
+            return str(kw.value.value)
+    return None
+
+
+def method_relationships(node):
+    """S5.28 part 3: @overrides from @override, @endpoint from Flask/FastAPI route decorators."""
+    out = []
+    for d in getattr(node, "decorator_list", []):
+        t = d.func if isinstance(d, ast.Call) else d
+        name = t.id if isinstance(t, ast.Name) else (t.attr if isinstance(t, ast.Attribute) else "")
+        if name == "override" and not isinstance(d, ast.Call):
+            out.append("@overrides:" + node.name)
+        if not isinstance(d, ast.Call) or not isinstance(t, ast.Attribute):
+            continue
+        path = _route_path(d)
+        if path is None:
+            continue
+        if name == "route":
+            verbs = ["GET"]
+            for kw in d.keywords:
+                if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                    verbs = [str(e.value).upper() for e in kw.value.elts if isinstance(e, ast.Constant)] or verbs
+            out.extend("@endpoint:%s %s" % (v, path) for v in verbs)
+        elif name in _VERBS:
+            out.append("@endpoint:%s %s" % (name.upper(), path))
+    return out
+
+
+def supertype_targets(cls):
+    """Class bases as <:*.Name supertype targets (S2.13), so @overrides can bind."""
+    out = []
+    for b in cls.bases:
+        n = b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else None)
+        if n and n not in ("object", "ABC", "Protocol", "Generic", "Exception", "Enum"):
+            out.append("<:*." + n)
+    return out
+
+
+def _is_test_file(file_path):
+    parts = (file_path or "").replace("\\", "/").split("/")
+    base = parts[-1]
+    return base.startswith("test_") or base.endswith("_test.py") or any(p in ("test", "tests") for p in parts[:-1])
+
+
+def import_targets(tree):
+    out = []
+    for n in tree.body:
+        if isinstance(n, ast.ImportFrom) and n.module:
+            out.extend("@import:%s.%s" % (n.module, a.name) for a in n.names if a.name != "*")
+        elif isinstance(n, ast.Import):
+            out.extend("@import:" + a.name for a in n.names if "." in a.name)
+    return out
+
+
+def add_relationships(module, members, source, file_path):
+    try:
+        module["callTargets"] = import_targets(ast.parse(source))
+    except SyntaxError:
+        pass
+    if not _is_test_file(file_path):
+        return
+    for m in members:
+        name = m.get("name", "")
+        if m.get("kind") == "METHOD" and name.startswith("test_") and len(name) > 5:
+            m["callTargets"] = m.get("callTargets", []) + ["@tests:*." + name[5:]]
+        elif m.get("kind") == "CLASS" and name.startswith("Test") and len(name) > 4 and name[4].isupper():
+            m["callTargets"] = m.get("callTargets", []) + ["@tests:*." + name[4:]]
+
+
 def build_symbols(source, file_path):
     """Full wire response: a MODULE symbol (carrying imports) + member symbols."""
     members = extract(source)
@@ -334,6 +411,7 @@ def build_symbols(source, file_path):
               "signature": name, "docFirstLine": "", "startLine": 1,
               "endLine": max((m.get("endLine", 1) for m in members), default=1),
               "callTargets": [], "imports": extract_imports(source)}
+    add_relationships(module, members, source, file_path)
     exports = module_exports(source)
     if exports:
         module["modifiers"] = ["__all__:" + ",".join(exports)]

@@ -235,7 +235,9 @@ public class McpDispatcher {
         tools.add(tool("review_change",
                 "Post-edit review of the working tree (default) or a commit: built-in rules "
                 + "dylext.callers_not_updated (signature change/rename/removal with callers at base the change does "
-                + "not touch) and dylext.untested_change, plus optional findings[]{ruleId,severity,path,startLine,"
+                + "not touch), dylext.untested_change, dylext.override_contract (overriders not updated / a broken "
+                + "@Override) and dylext.endpoint_changed (route handler added, removed, re-routed or changed), "
+                + "plus optional findings[]{ruleId,severity,path,startLine,"
                 + "endLine,side(new|old),message,symbolId} you submit. Every finding is validated against the diff: "
                 + "only verified_on_diff ones are returned, the rest listed under rejected (off_diff|no_location). "
                 + "Scoped Markdown rules (REVIEW.md per directory, .github/instructions/*.instructions.md applyTo, "

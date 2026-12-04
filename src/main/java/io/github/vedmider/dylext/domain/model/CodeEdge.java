@@ -32,4 +32,19 @@ public record CodeEdge(String repo, String srcId, String dstId, String dstName, 
     }
 
     public static final String SUPERTYPE = "supertype";
+
+    public static final String IMPORTS = "imports";
+    public static final String TESTS = "tests";
+    public static final String OVERRIDES = "overrides";
+    public static final String EXPOSES_ENDPOINT = "exposes_endpoint";
+
+    /** Kinds that are not call-graph edges: callers, callees and incoming reads ignore them (specs/S5.28 part 3). */
+    public static final java.util.Set<String> RELATIONSHIP_KINDS = java.util.Set.of(IMPORTS, TESTS, OVERRIDES,
+            EXPOSES_ENDPOINT);
+
+    /** A relationship target: {@code qualifier} is the package (or "*"), {@code arity} only for overrides. */
+    public static CodeEdge relationship(String repo, String srcId, String kind, String name, String qualifier,
+                                        Integer arity) {
+        return new CodeEdge(repo, srcId, null, name, kind, arity, qualifier, null);
+    }
 }

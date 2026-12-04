@@ -134,8 +134,13 @@ public class HttpSkeletonExtractor implements SkeletonExtractor {
     private Symbol toSymbol(String repo, String file, JsonNode n, String fileHash, int lineCount) {
         SymbolKind kind = parseKind(n.path("kind").asText("MODULE"));
         if (kind == SymbolKind.MODULE) {
-            return module(repo, file, fileHash, lineCount,
-                    n.path("signature").asText(moduleName(file)));
+            List<String> relationships = new ArrayList<>();
+            n.path("callTargets").forEach(c -> {
+                if (c.asText().startsWith("@")) {
+                    relationships.add(c.asText());   // a MODULE carries only relationships (S5.28 part 3)
+                }
+            });
+            return module(repo, file, fileHash, lineCount, n.path("signature").asText(moduleName(file)), relationships);
         }
         String symbolPath = n.path("symbolPath").asText(n.path("name").asText(""));
         String name = n.path("name").asText("");
@@ -153,8 +158,13 @@ public class HttpSkeletonExtractor implements SkeletonExtractor {
     }
 
     private Symbol module(String repo, String file, String hash, int lineCount, String skeleton) {
+        return module(repo, file, hash, lineCount, skeleton, List.of());
+    }
+
+    private Symbol module(String repo, String file, String hash, int lineCount, String skeleton,
+                          List<String> relationships) {
         return new Symbol(Symbol.idOf(repo, file, "<module>"), repo, file, language, SymbolKind.MODULE,
-                moduleName(file), "<module>", skeleton, "", 1, lineCount, List.of(), hash);
+                moduleName(file), "<module>", skeleton, "", 1, lineCount, relationships, hash);
     }
 
     private static String moduleSkeleton(List<Symbol> members) {

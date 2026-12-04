@@ -75,6 +75,17 @@ class HttpSkeletonExtractorTest {
     }
 
     @Test
+    void aSidecarModuleKeepsItsRelationshipTargets() {
+        responseBody = """
+                {"symbols":[{"kind":"MODULE","name":"a.ts","symbolPath":"<module>","signature":"a.ts",
+                  "callTargets":["@import:./m.Order","@endpoint:GET /x","stray"]}]}""";
+
+        Symbol module = extractor().extract("vde", "src/a.ts", "x\n").get(0);
+
+        assertThat(module.callTargets()).containsExactly("@import:./m.Order", "@endpoint:GET /x");
+    }
+
+    @Test
     void tierIsReadFromTheSidecarHealthEndpoint() {
         healthBody = "{\"status\":\"UP\",\"tier\":\"T3\"}";
         assertThat(extractor().tier())

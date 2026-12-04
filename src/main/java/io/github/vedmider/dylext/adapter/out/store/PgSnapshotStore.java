@@ -454,6 +454,7 @@ public class PgSnapshotStore implements SnapshotStore {
     public List<String> callersOf(String snapshotId, String symbolId) {
         return jdbc.queryForList("SELECT DISTINCT x.src_id FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') "
                 + "ORDER BY x.src_id", String.class, snapshotId, symbolId);
     }
 
@@ -466,7 +467,7 @@ public class PgSnapshotStore implements SnapshotStore {
         return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query(
                 "SELECT x.dst_id, x.src_id, f.file_path, x.ambiguous, x.impact_certainty, x.kind "
                         + "FROM snapshot_edge_files f JOIN edge_sets x ON x.set_hash = f.set_hash "
-                        + "WHERE f.snapshot_id = ? AND x.dst_id = ANY (?) ORDER BY x.dst_id, x.src_id",
+                        + "WHERE f.snapshot_id = ? AND x.dst_id = ANY (?) AND x.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') ORDER BY x.dst_id, x.src_id",
                 (rs, i) -> new Object[]{rs.getString(1), rs.getString(2),
                         io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(3)), rs.getBoolean(4),
                         rs.getString(5), rs.getString(6)}, snapshotId, symbolIds.toArray(String[]::new)));
@@ -491,6 +492,7 @@ public class PgSnapshotStore implements SnapshotStore {
     public List<String> incomingCertainties(String snapshotId, String symbolId) {
         return jdbc.queryForList("SELECT DISTINCT x.impact_certainty FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') "
                 + "AND x.impact_certainty IS NOT NULL", String.class, snapshotId, symbolId);
     }
 
@@ -498,6 +500,7 @@ public class PgSnapshotStore implements SnapshotStore {
     public List<String> testsFor(String snapshotId, String symbolId) {
         return jdbc.query("SELECT DISTINCT x.src_id, f.file_path FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') "
                 + "ORDER BY x.src_id", (rs, i) -> io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(2))
                 ? rs.getString(1) : null, snapshotId, symbolId).stream().filter(java.util.Objects::nonNull).distinct()
                 .toList();
@@ -507,6 +510,7 @@ public class PgSnapshotStore implements SnapshotStore {
     public boolean hasAmbiguousCallers(String snapshotId, String symbolId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM snapshot_edge_files f "
                 + "JOIN edge_sets x ON x.set_hash = f.set_hash WHERE f.snapshot_id = ? AND x.dst_id = ? "
+                + "AND x.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') "
                 + "AND x.ambiguous)", Boolean.class, snapshotId, symbolId));
     }
 

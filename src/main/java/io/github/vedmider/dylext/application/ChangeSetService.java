@@ -387,7 +387,12 @@ public class ChangeSetService implements ChangeSetUseCase {
     private static SymbolChange change(String kind, Symbol before, Symbol after) {
         Symbol s = after != null ? after : before;
         return new SymbolChange(kind, s.kind().name(), s.name(), before == null ? null : before.id(),
-                after == null ? null : after.id(), s.startLine(), s.endLine());
+                after == null ? null : after.id(), s.startLine(), s.endLine(), relationships(before),
+                relationships(after));
+    }
+
+    private static List<String> relationships(Symbol s) {
+        return s == null ? List.of() : s.callTargets().stream().filter(t -> t.startsWith("@")).toList();
     }
 
     private static List<String> lines(String text) {

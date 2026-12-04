@@ -14,7 +14,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -262,7 +265,7 @@ public class PgDigestStore implements DigestStore {
 
     @Override
     public List<String> incomingCertainties(String symbolId) {
-        return jdbc.queryForList("SELECT DISTINCT impact_certainty FROM edges WHERE dst_id = ? "
+        return jdbc.queryForList("SELECT DISTINCT impact_certainty FROM edges WHERE dst_id = ? AND kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') "
                 + "AND impact_certainty IS NOT NULL", String.class, symbolId);
     }
 
@@ -568,7 +571,9 @@ public class PgDigestStore implements DigestStore {
         return jdbc.update("""
                 UPDATE edges AS e SET provider = 'dylext_ast', provider_version = ?,
                     edge_type = CASE WHEN e.kind = 'references_type' THEN 'REFERENCES_TYPE'
-                        WHEN e.kind = 'supertype' THEN k.supertype ELSE 'CALLS' END,
+                        WHEN e.kind = 'supertype' THEN k.supertype WHEN e.kind = 'imports' THEN 'IMPORTS'
+                        WHEN e.kind = 'tests' THEN 'TESTS' WHEN e.kind = 'overrides' THEN 'OVERRIDES'
+                        WHEN e.kind = 'exposes_endpoint' THEN 'EXPOSES_ENDPOINT' ELSE 'CALLS' END,
                     resolution_status = k.status,
                     impact_certainty = CASE WHEN k.status LIKE 'unresolved%' THEN 'speculative'
                         WHEN k.status = 'resolved_interface' OR e.ambiguous OR e.kind <> 'calls'
@@ -579,6 +584,7 @@ public class PgDigestStore implements DigestStore {
                 FROM (SELECT e2.id,
                       CASE WHEN d.kind = 'INTERFACE' AND sk.kind <> 'INTERFACE' THEN 'IMPLEMENTS' ELSE 'EXTENDS' END
                           AS supertype, CASE
+                        WHEN e2.kind = 'exposes_endpoint' THEN 'declared'
                         WHEN e2.kind <> 'calls' AND e2.dst_id IS NULL THEN 'unresolved_external'
                         WHEN e2.kind <> 'calls' AND d.kind = 'INTERFACE' THEN 'resolved_interface'
                         WHEN e2.kind <> 'calls' THEN 'resolved_concrete'
@@ -598,8 +604,8 @@ public class PgDigestStore implements DigestStore {
                       LEFT JOIN symbols d ON d.id = e2.dst_id
                       LEFT JOIN symbols sk ON sk.id = e2.src_id
                       LEFT JOIN symbols o ON o.id = regexp_replace(e2.dst_id, '#[^#]*$', '')
-                      WHERE e2.repo = ? AND (e2.resolution_status IS NULL
-                            OR (e2.dst_id IS NULL) <> (e2.resolution_status LIKE 'unresolved%'))) k
+                      WHERE e2.repo = ? AND (e2.resolution_status IS NULL OR (e2.kind <> 'exposes_endpoint'
+                            AND (e2.dst_id IS NULL) <> (e2.resolution_status LIKE 'unresolved%')))) k
                 WHERE k.id = e.id
                 """, "gen-" + io.github.vedmider.dylext.domain.model.IndexGeneration.CURRENT, repo);
     }
@@ -687,7 +693,75 @@ public class PgDigestStore implements DigestStore {
 
     /** Binds a type reference to the single repo type its qualifier (package or "*") allows; else leaves it. */
     private int resolveTypeReferences(String repo) {
-        return resolveTypeReferencesExact(repo) + resolveOnDemand(repo, true) + resolveOnDemand(repo, false);
+        return resolveTypeReferencesExact(repo) + resolveOnDemand(repo, true) + resolveOnDemand(repo, false)
+                + resolveTestedFunctions(repo) + resolveSidecarImports(repo) + resolveOverrides(repo);
+    }
+
+    // S5.28 part 3: a Python/TS import names a module path, not a symbol path: bind a unique same-named type or function.
+    private int resolveSidecarImports(String repo) {
+        return jdbc.update("""
+                UPDATE edges AS e SET dst_id = c.id
+                FROM (SELECT e2.id AS edge_id, min(t.id) AS id
+                      FROM edges e2
+                      JOIN symbols src ON src.id = e2.src_id
+                      JOIN symbols t ON t.repo = e2.repo AND t.name = e2.dst_name AND t.language = src.language
+                           AND t.kind IN ('CLASS','INTERFACE','ENUM','RECORD','METHOD') AND t.symbol_path NOT LIKE '%#%'
+                      WHERE e2.repo = ?""" + scope("e2") + """
+                       AND e2.kind = 'imports' AND e2.dst_id IS NULL AND src.language IN ('python', 'typescript', 'javascript')
+                      GROUP BY e2.id HAVING count(*) = 1) c
+                WHERE e.id = c.edge_id
+                """, scoped(repo));
+    }
+
+    // S5.28 part 3: a test named after a function (test_foo, TestFoo in Go) binds a unique same-named function.
+    private int resolveTestedFunctions(String repo) {
+        return jdbc.update("""
+                UPDATE edges AS e SET dst_id = c.id
+                FROM (SELECT e2.id AS edge_id, min(t.id) AS id
+                      FROM edges e2
+                      JOIN symbols src ON src.id = e2.src_id
+                      JOIN symbols t ON t.repo = e2.repo AND t.name = e2.dst_name AND t.language = src.language
+                           AND t.kind = 'METHOD' AND t.file_path <> src.file_path
+                      WHERE e2.repo = ?""" + scope("e2") + """
+                       AND e2.kind = 'tests' AND e2.dst_id IS NULL
+                      GROUP BY e2.id HAVING count(*) = 1) c
+                WHERE e.id = c.edge_id
+                """, scoped(repo));
+    }
+
+    // S5.28 part 3: an overriding method binds each same-named (same-arity) method of its owner's supertypes.
+    private int resolveOverrides(String repo) {
+        List<Object[]> pending = jdbc.query("SELECT e.id, e.dst_name, e.dst_arity, s.symbol_path, s.language FROM edges e "
+                        + "JOIN symbols s ON s.id = e.src_id WHERE e.repo = ? " + scope("e")
+                        + " AND e.kind = 'overrides' AND e.dst_id IS NULL",
+                (rs, i) -> new Object[] {rs.getLong(1), rs.getString(2), rs.getObject(3), rs.getString(4), rs.getString(5)},
+                scoped(repo));
+        Map<String, Set<String>> superCache = new HashMap<>();
+        int bound = 0;
+        for (Object[] p : pending) {
+            String owner = Candidate.owner((String) p[3]);
+            Set<String> supers = supertypeNames(repo, owner, superCache);
+            Integer arity = p[2] == null ? null : ((Number) p[2]).intValue();
+            List<String> targets = jdbc.query("SELECT id, symbol_path, arity FROM symbols WHERE repo = ? AND name = ? "
+                            + "AND kind = 'METHOD' AND language = ? ORDER BY id",
+                    (rs, i) -> new Candidate(rs.getString(1), rs.getString(2), (Integer) rs.getObject(3), "METHOD", null),
+                    repo, p[1], p[4]).stream()
+                    .filter(c -> supers.stream().anyMatch(c::ownedBy))
+                    .filter(c -> arity == null || c.arity() == null || c.arity().equals(arity))
+                    .map(Candidate::id).toList();
+            if (targets.isEmpty()
+                    || jdbc.update("UPDATE edges SET dst_id = ? WHERE id = ? AND dst_id IS NULL", targets.get(0), p[0]) == 0) {
+                continue;
+            }
+            bound++;
+            for (String extra : targets.subList(1, targets.size())) {
+                jdbc.update("""
+                        INSERT INTO edges (repo, src_id, dst_id, dst_name, kind, dst_arity, dst_recv, dst_param_types)
+                        SELECT repo, src_id, ?, dst_name, kind, dst_arity, dst_recv, dst_param_types FROM edges WHERE id = ?
+                        """, extra, p[0]);
+            }
+        }
+        return bound;
     }
 
     // S5.28: "own|p1|p2" qualifiers (on-demand imports): the own package first, then a unique type of the listed ones.
@@ -703,7 +777,7 @@ public class PgDigestStore implements DigestStore {
                       JOIN symbols t ON t.repo = e2.repo AND t.name = e2.dst_name AND t.language = src.language
                            AND t.kind IN ('CLASS','INTERFACE','ENUM','RECORD')""" + " AND " + match + """
                       WHERE e2.repo = ?""" + scope("e2") + """
-                       AND e2.kind IN ('references_type', 'supertype') AND e2.dst_id IS NULL
+                       AND e2.kind IN ('references_type', 'supertype', 'imports', 'tests') AND e2.dst_id IS NULL
                        AND e2.dst_recv LIKE '%|%'
                       GROUP BY e2.id HAVING count(*) = 1) c
                 WHERE e.id = c.edge_id
@@ -721,7 +795,7 @@ public class PgDigestStore implements DigestStore {
                            AND (e2.dst_recv = '*' OR (left(t.symbol_path, length(e2.dst_recv) + 1) = e2.dst_recv || '.'
                                 AND substring(t.symbol_path FROM length(e2.dst_recv) + 2) ~ '^[A-Z]'))
                       WHERE e2.repo = ?""" + scope("e2") + """
-                       AND e2.kind IN ('references_type', 'supertype') AND e2.dst_id IS NULL
+                       AND e2.kind IN ('references_type', 'supertype', 'imports', 'tests') AND e2.dst_id IS NULL
                       GROUP BY e2.id HAVING count(*) = 1) c
                 WHERE e.id = c.edge_id
                 """, scoped(repo));
@@ -878,7 +952,7 @@ public class PgDigestStore implements DigestStore {
     @Override
     public List<String> callersOf(String symbolId) {
         return jdbc.queryForList(
-                "SELECT DISTINCT src_id FROM edges WHERE dst_id=? ORDER BY src_id",
+                "SELECT DISTINCT src_id FROM edges WHERE dst_id=? AND kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint') ORDER BY src_id",
                 String.class, symbolId);
     }
 
@@ -890,11 +964,44 @@ public class PgDigestStore implements DigestStore {
         return io.github.vedmider.dylext.domain.port.out.GraphReader.Incoming.fromRows(jdbc.query("""
                 SELECT e.dst_id, e.src_id, s.file_path, e.ambiguous, e.impact_certainty, e.kind
                 FROM edges e LEFT JOIN symbols s ON s.id = e.src_id
-                WHERE e.dst_id = ANY (?)
+                WHERE e.dst_id = ANY (?) AND e.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint')
                 ORDER BY e.dst_id, e.src_id
                 """, (rs, i) -> new Object[]{rs.getString(1), rs.getString(2),
                 io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(3)), rs.getBoolean(4),
                 rs.getString(5), rs.getString(6)}, (Object) symbolIds.toArray(String[]::new)));
+    }
+
+    @Override
+    public List<String> relationshipSources(String kind, List<String> dstIds) {
+        if (dstIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.queryForList("SELECT DISTINCT src_id FROM edges WHERE kind = ? AND dst_id = ANY (?) ORDER BY src_id",
+                String.class, kind, (Object) dstIds.toArray(String[]::new));
+    }
+
+    @Override
+    public List<String> overriders(String repo, String methodName, String ownerType) {
+        String simple = ownerType.substring(ownerType.lastIndexOf('.') + 1);
+        Map<String, Set<String>> cache = new HashMap<>();
+        return jdbc.query("SELECT DISTINCT e.src_id, s.symbol_path FROM edges e JOIN symbols s ON s.id = e.src_id "
+                        + "WHERE e.repo = ? AND e.kind = 'overrides' AND e.dst_name = ? ORDER BY e.src_id",
+                (rs, i) -> new String[] {rs.getString(1), rs.getString(2)}, repo, methodName).stream()
+                .filter(r -> supertypeNames(repo, Candidate.owner(r[1]), cache).contains(simple))
+                .map(r -> r[0]).toList();
+    }
+
+    @Override
+    public Map<String, List<String>> endpointsOf(List<String> srcIds) {
+        if (srcIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<String>> out = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT DISTINCT src_id, dst_name FROM edges WHERE kind = 'exposes_endpoint' AND src_id = ANY (?) "
+                + "ORDER BY src_id, dst_name", rs -> {
+                    out.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(rs.getString(2));
+                }, (Object) srcIds.toArray(String[]::new));
+        return out;
     }
 
     @Override
@@ -920,7 +1027,7 @@ public class PgDigestStore implements DigestStore {
     @Override
     public boolean hasAmbiguousCallers(String symbolId) {
         Boolean any = jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM edges WHERE dst_id=? AND ambiguous)",
+                "SELECT EXISTS(SELECT 1 FROM edges WHERE dst_id=? AND ambiguous AND kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint'))",
                 Boolean.class, symbolId);
         return Boolean.TRUE.equals(any);
     }
@@ -939,7 +1046,7 @@ public class PgDigestStore implements DigestStore {
         return jdbc.query("""
                 SELECT DISTINCT e.src_id, s.file_path FROM edges e
                 JOIN symbols s ON s.id = e.src_id
-                WHERE e.dst_id = ?
+                WHERE e.dst_id = ? AND e.kind NOT IN ('imports', 'tests', 'overrides', 'exposes_endpoint')
                 ORDER BY e.src_id
                 """, (rs, i) -> io.github.vedmider.dylext.domain.model.TestPaths.isTest(rs.getString(2))
                 ? rs.getString(1) : null, symbolId).stream().filter(java.util.Objects::nonNull).distinct().toList();

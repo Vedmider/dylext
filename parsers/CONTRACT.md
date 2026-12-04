@@ -45,6 +45,17 @@ symbol so indexing never fails.
   `REFERENCES_TYPE` edge and bound only to a CLASS/INTERFACE/ENUM/RECORD. Optional. Java emits `^<package>.Name`; the
   Go, Python and TS sidecars emit `^*.Name` for parameter, return, local, literal and field types (S5.28), excluding
   language builtins and type parameters; `*` binds a unique same-language type by simple name.
+- `<:<package|*>.<Name>` on a type symbol is a declared supertype (S2.13). Java, Python (class bases) and TS
+  (`extends`/`implements`) emit it; Go has no declared supertypes.
+- Relationship targets (S5.28 part 3), on any symbol kind (MODULE included), stored as non-call edges:
+  `@import:<module|package>.<Name>` (IMPORTS, from the MODULE), `@tests:<package|*>.<Name>` (TESTS, test -> subject),
+  `@overrides:<name>[/<arity>]` (OVERRIDES, method -> supertype method), `@endpoint:<VERB> <path>` (EXPOSES_ENDPOINT,
+  `ANY` when the registration has no verb). Emit them only where the language/framework makes them explicit:
+  Java `@Override`, Spring/JAX-RS mappings, `FooTest`-style classes in test paths; Go import specs, `TestFoo` in
+  `_test.go`, `HandleFunc`/`Handle` and `r.GET(...)` style routes; Python `from m import N`, `@override`,
+  Flask/FastAPI route decorators, `test_foo` / `class TestFoo` in test files; TS/JS named/default imports, the
+  `override` modifier, `app.get('/x', ...)` and NestJS `@Controller`/`@Get`, top-level `describe('Foo')` in
+  `*.test.*`/`*.spec.*` files.
 
 ## Per-language mapping
 | concept            | Java (in-proc)     | Go (sidecar)              | Python (sidecar)            | TS/JS (sidecar)                       |

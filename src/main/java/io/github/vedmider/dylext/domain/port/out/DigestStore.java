@@ -182,6 +182,21 @@ public interface DigestStore {
     List<String> callersOf(String symbolId);
 
     /** Resolved declared supertypes of a type (specs/S2.13). */
+    /** Sources of bound relationship edges of {@code kind} (S5.28 part 3) to any of {@code dstIds}. */
+    default List<String> relationshipSources(String kind, List<String> dstIds) {
+        return List.of();
+    }
+
+    /** Methods overriding {@code methodName} whose owner (transitively) extends {@code ownerType} (S5.28 part 3). */
+    default List<String> overriders(String repo, String methodName, String ownerType) {
+        return List.of();
+    }
+
+    /** {@code "VERB /path"} routes exposed by any of {@code srcIds}, by source id (S5.28 part 3). */
+    default java.util.Map<String, List<String>> endpointsOf(List<String> srcIds) {
+        return java.util.Map.of();
+    }
+
     default List<String> supertypesOf(String typeId) {
         return List.of();
     }

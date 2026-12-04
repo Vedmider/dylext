@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -305,18 +306,54 @@ public class IndexService implements IndexUseCase {
         boolean type = s.kind() == SymbolKind.CLASS || s.kind() == SymbolKind.INTERFACE
                 || s.kind() == SymbolKind.ENUM || s.kind() == SymbolKind.RECORD;
         if (!callable && s.kind() != SymbolKind.FIELD && !type) {
-            return List.of();
+            return s.callTargets().stream().filter(t -> t.startsWith("@")).map(t -> toEdge(repo, s.id(), t))
+                    .filter(Objects::nonNull).distinct().toList();   // a MODULE only carries relationships
         }
         return s.callTargets().stream()
-                .filter(t -> callable || (type ? t.startsWith("<:") : t.startsWith("^")))
+                .filter(t -> callable || t.startsWith("@") || (type ? t.startsWith("<:") : t.startsWith("^")))
                 .map(t -> toEdge(repo, s.id(), t))   // "[recv.]name[/arity]" -> precise edge
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
     }
 
+    /** {@code @kind:target} (specs/S5.28 part 3); null for an unknown kind or an empty target. */
+    static CodeEdge relationshipEdge(String repo, String srcId, String raw) {
+        int colon = raw.indexOf(':');
+        if (colon < 0 || colon == raw.length() - 1) {
+            return null;
+        }
+        String target = raw.substring(colon + 1).trim();
+        switch (raw.substring(1, colon)) {
+            case "endpoint" -> {
+                return CodeEdge.relationship(repo, srcId, CodeEdge.EXPOSES_ENDPOINT, target, null, null);
+            }
+            case "overrides" -> {
+                int slash = target.lastIndexOf('/');
+                Integer arity = slash > 0 && target.substring(slash + 1).chars().allMatch(Character::isDigit)
+                        && slash < target.length() - 1 ? Integer.valueOf(target.substring(slash + 1)) : null;
+                return CodeEdge.relationship(repo, srcId, CodeEdge.OVERRIDES,
+                        arity == null ? target : target.substring(0, slash), null, arity);
+            }
+            case "import", "tests" -> {
+                int dot = target.lastIndexOf('.');
+                String kind = raw.startsWith("@import") ? CodeEdge.IMPORTS : CodeEdge.TESTS;
+                return dot <= 0 || dot == target.length() - 1
+                        ? CodeEdge.relationship(repo, srcId, kind, target, "*", null)
+                        : CodeEdge.relationship(repo, srcId, kind, target.substring(dot + 1), target.substring(0, dot),
+                                null);
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
     /** Parse a call target "[recv.]name[/arity][#T1,T2]" (or a type reference "^qualifier.Name") into an edge. */
     static CodeEdge toEdge(String repo, String srcId, String rawTarget) {
+        if (rawTarget.startsWith("@")) {
+            return relationshipEdge(repo, srcId, rawTarget);
+        }
         if (rawTarget.startsWith("<:")) {
             int dot = rawTarget.lastIndexOf('.');
             return dot <= 2 || dot == rawTarget.length() - 1 ? null

@@ -778,3 +778,8 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   relationship kinds in all four languages.
 - UC-G29.9: no setter/field injection left (guarded by `NoSetterInjectionTest`); `WorkflowContext` bundles the workflow
   tools' optional collaborators; lazy `ObjectProvider` + `SingletonSupplier` where a collaborator is optional or cyclic.
+- G28.3/S5.28 part 3: `@import:/@tests:/@overrides:/@endpoint:` relationship targets (Java, Go, Python, TS) stored as
+  non-call edges (IMPORTS/TESTS/OVERRIDES/EXPOSES_ENDPOINT; excluded from callers/incoming/snapshot reads); Python and TS
+  now also emit `<:` supertypes. analyze_impact: nominal tests (potential) + `endpoints`; review_change:
+  `dylext.override_contract`, `dylext.endpoint_changed`. IndexGeneration 16. F-067 (sidecar MODULE targets dropped),
+  F-068 (cross-language override binding).

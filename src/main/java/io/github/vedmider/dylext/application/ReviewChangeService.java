@@ -57,6 +57,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
     static final String PR_WORKFLOW = "review_pull_request";
     static final String CALLERS_RULE = "dylext.callers_not_updated";
     static final String UNTESTED_RULE = "dylext.untested_change";
+    static final String OVERRIDE_RULE = "dylext.override_contract";
+    static final String ENDPOINT_RULE = "dylext.endpoint_changed";
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
     private static final int MAX_CALLER_ROWS = 20;
@@ -143,6 +145,8 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         List<RuleCoverage> coverage = new ArrayList<>();
         coverage.add(callersRule(repo, cs, base, touched, revision, evidence, raw));
         coverage.add(untestedRule(repo, root, cs, base, revision, evidence, raw));
+        coverage.add(overrideRule(repo, cs, touched, revision, evidence, raw));
+        coverage.add(endpointRule(repo, cs, revision, evidence, raw));
 
         List<Finding> submitted = candidates == null ? List.of() : candidates;
         for (Finding c : submitted) {
@@ -493,6 +497,99 @@ public class ReviewChangeService implements ReviewChangeUseCase {
         }
         return new RuleCoverage(UNTESTED_RULE, RuleCoverage.APPLIED,
                 headBased ? "base graph unavailable; head-based" : null, found);
+    }
+
+    /** S5.28 part 3: a breaking change to an overriding or overridden method. */
+    private RuleCoverage overrideRule(String repo, ChangeSet cs, Set<String> touched, String revision,
+                                      List<Evidence> evidence, List<Finding> out) {
+        List<Map.Entry<ChangedFile, SymbolChange>> relevant = changes(cs, s -> BREAKING.contains(s.symbolChange())
+                && "METHOD".equals(s.kind()) && s.beforeId() != null);
+        if (relevant.isEmpty()) {
+            return new RuleCoverage(OVERRIDE_RULE, RuleCoverage.NOT_APPLICABLE,
+                    "no method signature change, rename or removal", 0);
+        }
+        int found = 0;
+        for (Map.Entry<ChangedFile, SymbolChange> e : relevant) {
+            SymbolChange s = e.getValue();
+            boolean removed = "removed".equals(s.symbolChange());
+            String path = removed ? e.getKey().oldPath() : e.getKey().newPath();
+            String side = removed ? "old" : "new";
+            String symbol = removed ? s.beforeId() : s.afterId();
+            if (s.relationshipsBefore().stream().anyMatch(r -> r.startsWith("@overrides:"))) {
+                found++;
+                out.add(new Finding(null, OVERRIDE_RULE, "medium", path, s.startLine(), s.endLine(), side, symbol,
+                        s.name() + " overrides a supertype method; this change (" + s.symbolChange()
+                                + ") breaks the override", List.of(addHunk(evidence, repo, path, s, revision)), null,
+                        0.8));
+            }
+            String symbolPath = s.beforeId().substring(s.beforeId().indexOf(':', s.beforeId().indexOf(':') + 1) + 1);
+            int hash = symbolPath.indexOf('#');
+            if (hash < 0) {
+                continue;
+            }
+            List<String> overriders = digests.overriders(repo, s.name(), symbolPath.substring(0, hash)).stream()
+                    .filter(o -> !touched.contains(o) && !o.equals(s.beforeId()) && !o.equals(s.afterId())).toList();
+            if (overriders.isEmpty()) {
+                continue;
+            }
+            found++;
+            List<String> evidenceIds = new ArrayList<>();
+            evidenceIds.add(addHunk(evidence, repo, path, s, revision));
+            for (String o : overriders.stream().limit(MAX_CALLER_ROWS).toList()) {
+                String eid = "e" + (evidence.size() + 1);
+                evidence.add(new Evidence(eid, EvidenceCategory.VIA_INTERFACE, SymbolUri.fromId(o), pathOf(repo, o),
+                        0, 0, cs.baseRevision(), "dylext_ast", Freshness.VERIFIED, o, 0, false));
+                evidenceIds.add(eid);
+            }
+            out.add(new Finding(null, OVERRIDE_RULE, "high", path, s.startLine(), s.endLine(), side, symbol,
+                    overriders.size() + " overriding method(s) of " + s.name() + " not updated by this change ("
+                            + s.symbolChange() + ")", evidenceIds, null, 0.9));
+        }
+        return new RuleCoverage(OVERRIDE_RULE, RuleCoverage.APPLIED, null, found);
+    }
+
+    /** S5.28 part 3: a route handler that was added, removed, re-routed or changed. */
+    private RuleCoverage endpointRule(String repo, ChangeSet cs, String revision, List<Evidence> evidence,
+                                      List<Finding> out) {
+        List<Map.Entry<ChangedFile, SymbolChange>> relevant = changes(cs,
+                s -> !routes(s.relationshipsBefore()).isEmpty() || !routes(s.relationshipsAfter()).isEmpty());
+        if (relevant.isEmpty()) {
+            return new RuleCoverage(ENDPOINT_RULE, RuleCoverage.NOT_APPLICABLE, "no route handler changed", 0);
+        }
+        for (Map.Entry<ChangedFile, SymbolChange> e : relevant) {
+            SymbolChange s = e.getValue();
+            List<String> before = routes(s.relationshipsBefore());
+            List<String> after = routes(s.relationshipsAfter());
+            boolean removed = "removed".equals(s.symbolChange());
+            String path = removed ? e.getKey().oldPath() : e.getKey().newPath();
+            String severity;
+            String message;
+            if (after.isEmpty()) {
+                severity = "high";
+                message = "route " + String.join(", ", before) + " removed (" + s.name() + ")";
+            } else if (before.isEmpty()) {
+                severity = "low";
+                message = "new route " + String.join(", ", after) + " (" + s.name() + ")";
+            } else if (!before.equals(after)) {
+                severity = "high";
+                message = "route changed: " + String.join(", ", before) + " -> " + String.join(", ", after);
+            } else if (BREAKING.contains(s.symbolChange())) {
+                severity = "medium";
+                message = "handler of " + String.join(", ", after) + " changed its signature (" + s.name() + ")";
+            } else {
+                severity = "info";
+                message = "handler of " + String.join(", ", after) + " changed (" + s.symbolChange() + ")";
+            }
+            out.add(new Finding(null, ENDPOINT_RULE, severity, path, s.startLine(), s.endLine(), removed ? "old" : "new",
+                    removed ? s.beforeId() : s.afterId(), message, List.of(addHunk(evidence, repo, path, s, revision)),
+                    null, 0.9));
+        }
+        return new RuleCoverage(ENDPOINT_RULE, RuleCoverage.APPLIED, null, relevant.size());
+    }
+
+    private static List<String> routes(List<String> relationships) {
+        return relationships.stream().filter(r -> r.startsWith("@endpoint:")).map(r -> r.substring(10)).sorted()
+                .toList();
     }
 
     /** S5.15: interface users of a changed method's owner type, as one potential finding. */

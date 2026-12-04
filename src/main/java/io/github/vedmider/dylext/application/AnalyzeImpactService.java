@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.model.Symbol;
+import io.github.vedmider.dylext.domain.model.CodeEdge;
 import io.github.vedmider.dylext.domain.analysis.AnalysisEnvelope;
 import io.github.vedmider.dylext.domain.analysis.AnalysisResult;
 import io.github.vedmider.dylext.domain.analysis.AnalysisMetric;
@@ -145,10 +147,13 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         Set<String> typeOnly = Set.copyOf(impact.typeOnlyCallers(symbolId, graph));
         List<String> callers = proj.callers().stream().filter(c -> !typeOnly.contains(c)).toList();
         List<String> typeRefs = proj.callers().stream().filter(typeOnly::contains).toList();   // S5.28
-        List<String> tests = proj.tests();
+        List<String> nominal = nominalTests(symbolId, proj.tests());
+        List<String> tests = nominal.isEmpty() ? proj.tests() : distinct(proj.tests(), nominal);
         List<String> via = proj.viaInterface();
         List<String> fanOut = im.ambiguousOverload() ? impact.ambiguousCallers(symbolId, graph) : List.of();
         Set<String> fanOutIds = Set.copyOf(fanOut);
+        Set<String> testPotential = nominal.isEmpty() ? fanOutIds : Set.copyOf(distinct(fanOut, nominal));
+        List<String> endpoints = endpointsOf(symbolId);
         Deeper deeper = depth == 1 ? Deeper.NONE
                 : transitive(symbolId, distinct(callers, tests, typeRefs, via), depth, graph);
         Map<String, Integer> distance = deeper.distance();
@@ -157,7 +162,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         AnalysisEnvelope ran = orchestrator.run(new WorkflowRequest(repo, epoch.commit(), WORKFLOW, budget,
                 timeout, List.of(batch("callers", allCallers, EvidenceCategory.CALLER, epoch.commit(), im, fanOutIds,
                                 initial, distance),
-                        batch("tests", allTests, EvidenceCategory.TEST_REF, epoch.commit(), im, fanOutIds, initial,
+                        batch("tests", allTests, EvidenceCategory.TEST_REF, epoch.commit(), im, testPotential, initial,
                                 distance),
                         batch("type_refs", typeRefs, EvidenceCategory.TYPE_REF, epoch.commit(), im, typeOnly, initial,
                                 Map.of()),
@@ -207,7 +212,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                     .payload(new AnalyzeImpactPayload(verbosity == Verbosity.FULL ? targetUri : null,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList(),
                             AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote(),
-                            im.callers().size()))
+                            im.callers().size(), endpoints))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(List.copyOf(base))
                     .limitationDetails(detail).build();
         }, k -> k == 0 ? -1 : contentOf(candidates.subList(0, k), verbosity, targetUri), overheadCeiling);
@@ -275,6 +280,31 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
         } catch (NumberFormatException e) {
             return -1;
         }
+    }
+
+    /** S5.28 part 3: tests named after the target that do not call it (potential rows); not inherited by members. */
+    private List<String> nominalTests(String symbolId, List<String> callingTests) {
+        DigestStore digests = context.digests();
+        if (digests == null) {
+            return List.of();
+        }
+        return digests.relationshipSources(CodeEdge.TESTS, List.of(symbolId)).stream()
+                .filter(t -> callingTests.stream().noneMatch(c -> c.equals(t) || c.startsWith(t + "#"))).toList();
+    }
+
+    /** Routes the target exposes; for a type, the routes of its members (S5.28 part 3). */
+    private List<String> endpointsOf(String symbolId) {
+        DigestStore digests = context.digests();
+        if (digests == null) {
+            return List.of();
+        }
+        List<String> ids = new ArrayList<>(List.of(symbolId));
+        String[] parts = symbolId.split(":", 3);
+        if (parts.length == 3 && !parts[2].contains("#")) {
+            digests.symbolsInFile(parts[0], parts[1]).stream().map(Symbol::id)
+                    .filter(id -> id.startsWith(symbolId + "#")).forEach(ids::add);
+        }
+        return digests.endpointsOf(ids).values().stream().flatMap(List::stream).distinct().sorted().toList();
     }
 
     /** Symbols reached beyond distance 1, with their distance and whether they are tests. */
