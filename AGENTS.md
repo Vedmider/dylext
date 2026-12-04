@@ -79,7 +79,7 @@ One-line version: **blast-radius / pre-edit context / explain a symbol → the D
 (`analyze_impact`, `prepare_implementation_context`, `explain_symbol`, drill down with `get_evidence`);
 exact where / show / live edits → Dylext (`search_symbols`,
 `outline`, `get_digest`, `expand`, `working_changes`); concept / why / prose → Sestacon
-(the agent calls `/api/retrieve` for chunks or `/api/chat` for a grounded answer); verify code
+(the agent calls `search_knowledge` / `resolve_context` on the gateway; `/api/chat` for a grounded prose answer); verify code
 citations → Dylext `verify_claims`; config, docs, SQL or any file → `find_files`, `read_file`, `search_text`;
 review your edit or a PR → `review_change`, `review_pull_request`.** The **agent is the semantic layer** that
 blends the two. Plain `grep`/read-whole-file is the last resort — these tools exist to save those tokens.

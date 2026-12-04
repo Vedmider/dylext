@@ -1,7 +1,7 @@
 ---
 inclusion: auto
 name: Dylext-usage
-description: How and when to use Dylext's MCP tools (explain/recall/outline/get_digest/expand/impact_of/working_changes/session_*) instead of native grep and whole-file reads. Load when working in a repo served by Dylext, or when deciding how to find or read code.
+description: How and when to use the gateway tools (prepare_implementation_context/analyze_impact/explain_symbol, search_symbols/outline/get_digest/expand, find_files/read_file/search_text, review_change, search_knowledge/resolve_context, session_*) instead of native grep and whole-file reads. Load when working in a repo served by Dylext, or when deciding how to find or read code.
 ---
 
 This repo's AI onboarding and usage policy lives in one place — read it first:

@@ -9,12 +9,17 @@ import sys
 import urllib.error
 import urllib.request
 
-URL = "http://localhost:%s/mcp" % os.environ.get("DX_PORT", "18070")
+URL = os.environ.get("DX_URL") or "http://localhost:%s/mcp" % os.environ.get("DX_PORT", "18070")
+HEADERS = {"Content-Type": "application/json"}
+if os.environ.get("DX_API_KEY"):   # remote gateway in api-key mode; DX_TOKEN for an OIDC bearer token
+    HEADERS["X-Api-Key"] = os.environ["DX_API_KEY"]
+if os.environ.get("DX_TOKEN"):
+    HEADERS["Authorization"] = "Bearer " + os.environ["DX_TOKEN"]
 
 
 def post(payload):
     req = urllib.request.Request(URL, data=payload.encode("utf-8"), method="POST",
-                                 headers={"Content-Type": "application/json"})
+                                 headers=HEADERS)
     try:
         with urllib.request.urlopen(req, timeout=int(os.environ.get("DX_TIMEOUT", "600"))) as r:
             return r.read().decode("utf-8")

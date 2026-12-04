@@ -5,7 +5,8 @@ You (the AI) talk to **one ingress: the gateway** (`:18070`). Behind it are two 
 - **Dylext** — exact, *dynamic* code structure + live git state. Reached as **MCP tools** via the
   gateway's `/mcp` (through the `dx` client, which targets the gateway by default).
 - **Sestacon** — *static* documentation/RAG over prose (docs, skills, conventions). Reached as
-  **REST** via the gateway's `/api/*` (`/api/retrieve`, `/api/ingest`).
+  MCP knowledge tools on the gateway (`search_knowledge`, `resolve_context`, `get_document`); REST `/api/*` only for
+  ingest and non-MCP clients.
 
 The gateway routes each request to the owning provider; **the providers never call each other**. Route
 each question to the cheapest backend that can answer; read bytes only with `expand`.
@@ -52,7 +53,7 @@ or `tokenBudget` on the first call instead of drilling repeatedly.
 
 | The question is… | Call (via gateway :18070) | Backend |
 |---|---|---|
-| concept / "what / why / which / convention / explain" | `curl -s localhost:18070/api/retrieve -d '{"query":"…","topK":5}'` | Sestacon |
+| concept / "what / why / which / convention / explain" | `search_knowledge {query}` (MCP, via the gateway); docs linked to the code you touch: `resolve_context {repo, targetSymbols}` | Sestacon |
 | known identifier / "jump to NAME", list a file's symbols | `dx search_symbols` / `dx outline` | Dylext |
 | code by intent, no name yet ("where do we persist orders") | `dx search_symbols {repo, query, mode: "hybrid"}` (`semantic` = meaning only) | Dylext |
 | read one symbol's body | `dx get_digest` then `dx expand(symbolId)` | Dylext |
@@ -85,7 +86,7 @@ body. `expand` returns exactly that symbol's span — never a whole file.
 - Have an exact identifier? Go straight to `search_symbols` — don't spend a doc query.
 - Natural-language intent, no symbol name yet? For CODE, `search_symbols mode=hybrid` ranks symbols by meaning
   (check `limitations`: `semantic_partial` = embedding still running, `semantic_unavailable` = lexical only). For
-  docs/concepts ask Sestacon (`/api/retrieve`); let the hit name a symbol; THEN `search_symbols` → `expand`.
+  docs/concepts ask `search_knowledge`; let the hit name a symbol; THEN `search_symbols` → `expand`.
 - Actively editing? `working_changes()` before reading committed code — it shows your uncommitted diff.
 
 ## Token discipline
@@ -102,7 +103,7 @@ exact identifiers offline).
 
 ## Worked example — "fix a bug in rate limiting"
 
-1. `POST /api/retrieve {"query":"how does rate limiting work"}` → a doc names `RateLimitInterceptor`.
+1. `search_knowledge {"query":"how does rate limiting work"}` → a doc names `RateLimitInterceptor`.
 2. `dx search_symbols {repo, "RateLimitInterceptor"}` → exact symbol id.
 3. `dx get_digest(id)` → signature + any summary (often enough to plan the fix).
 4. `dx expand(id)` → the one method body you'll edit.

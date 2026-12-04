@@ -65,3 +65,5 @@
 - Found while re-running the probe: rebuilding the gateway (`mvn package`) under a running gateway broke its class loading
   (`ClassNotFoundException ch.qos.logback...ThrowableProxy`), every proxied `/api` call timed out and four probe cases
   read as GAPs. `gateway.sh up` now runs `/tmp/tester-dylext-gateway-run.jar` (as `dylext.sh` already did).
+
+- 2026-12-04 pro agent: prompt rewritten for the gateway tool surface (workflow, file, review, knowledge tools, envelope limitations, v2 ids); dx gains DX_URL / DX_API_KEY / DX_TOKEN for remote gateways; steering + AI-USAGE + AGENTS no longer route to /api/retrieve or removed tools.
