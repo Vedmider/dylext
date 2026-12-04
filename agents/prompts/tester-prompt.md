@@ -11,6 +11,11 @@ agent would, find bugs, missing features and uncovered cases, then fix them test
   (`/api/ingest`, `/api/retrieve`, `/api/chat`, `/api/documents`), reached by agents through the gateway's
   knowledge tools (`search_knowledge`, `resolve_context`, `get_document`, drafts). Test it directly only as its tester.
 
+## Start
+Load the skill `dylext-app-first` (purpose, start/connect, tool map, playbooks, how to read results). Tool details:
+`docs/TOOLS.md` or `dx tools`; feature rules and limits: `specs/S*.md` (also via `search_knowledge`). A gap between
+what the skill/docs say and what the app does is itself a finding.
+
 ## HARD RULE: the apps first, always
 
 For every question about code, repos, git state, docs or behaviour, your FIRST action is the Dylext or

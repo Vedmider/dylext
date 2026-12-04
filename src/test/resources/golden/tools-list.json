@@ -7,10 +7,12 @@
       "properties" : {
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -22,14 +24,17 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo" ]
@@ -42,10 +47,12 @@
       "properties" : {
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -57,20 +64,25 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "path" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Repo-relative file path (e.g. src/main/java/a/B.java)."
         },
         "revision" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "path" ]
@@ -82,20 +94,25 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "pattern" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "File name pattern: a plain case-insensitive substring, or a glob with * ? [ ] (** crosses folders)."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "pattern" ]
@@ -107,23 +124,29 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "path" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Repo-relative file path (e.g. src/main/java/a/B.java)."
         },
         "from" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "First line to return, 1-based (default 1)."
         },
         "to" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Last line to return, inclusive (default end of file; at most 2000 lines per call)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "path" ]
@@ -135,26 +158,33 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "query" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Text to find inside files (literal unless regex is true)."
         },
         "regex" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Treat query as a Java regular expression instead of a literal (default false)."
         },
         "pathPrefix" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Only results under this repo-relative folder (e.g. web/ or src/main/)."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "query" ]
@@ -166,30 +196,38 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "query" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "What to look for: a name, identifier or plain-language task description."
         },
         "topK" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum number of top-ranked results."
         },
         "pathPrefix" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Only results under this repo-relative folder (e.g. web/ or src/main/)."
         },
         "mode" : {
           "type" : "string",
+          "description" : "lexical (default, by name), semantic (by meaning) or hybrid (both fused; exact names rank first).",
           "enum" : [ "lexical", "semantic", "hybrid" ]
         },
         "revision" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "query" ]
@@ -201,17 +239,21 @@
       "type" : "object",
       "properties" : {
         "symbolId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."
         },
         "revision" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "symbolId" ]
@@ -223,17 +265,21 @@
       "type" : "object",
       "properties" : {
         "symbolId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."
         },
         "text" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "The purpose/intent note to attach to the symbol."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "symbolId", "text" ]
@@ -245,14 +291,17 @@
       "type" : "object",
       "properties" : {
         "symbolId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "symbolId" ]
@@ -264,17 +313,21 @@
       "type" : "object",
       "properties" : {
         "symbolId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "symbolId" ]
@@ -286,20 +339,25 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "path" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Repo-relative file path (e.g. src/main/java/a/B.java)."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo" ]
@@ -311,17 +369,21 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "path" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Repo-relative file path (e.g. src/main/java/a/B.java)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo" ]
@@ -333,21 +395,26 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "mode" : {
           "type" : "string",
+          "description" : "working_tree (default: uncommitted changes vs HEAD) or commit (one commit vs its parent).",
           "enum" : [ "working_tree", "commit" ]
         },
         "commit" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit sha or ref to review (with mode commit); default HEAD."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo" ]
@@ -359,17 +426,21 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "ruleId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Review rule id as returned in rules[] or findings (e.g. a/REVIEW.md#1)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "ruleId" ]
@@ -381,14 +452,17 @@
       "type" : "object",
       "properties" : {
         "changesetId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Id of a change set from change_set or an earlier review; reviews exactly that diff."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "changesetId" ]
@@ -400,52 +474,65 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "workspacePath" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path inside an indexed repo; used instead of repo when you only know the folder."
         },
         "findings" : {
           "type" : "array",
+          "description" : "Your own findings to validate against the diff: {ruleId,severity,path,startLine,endLine,side,message,symbolId}.",
           "items" : {
             "type" : "object"
           }
         },
         "checkedRules" : {
           "type" : "array",
+          "description" : "Ids of prose rules from rules[] you evaluated and found no violation of.",
           "items" : {
             "type" : "string"
           }
         },
         "sarif" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "A SARIF 2.1.0 log (object or JSON string) whose results join the review as <tool>:<ruleId> findings."
         },
         "executionMode" : {
           "type" : "string",
+          "description" : "fast (default, built-in rules) or extended (also runs the configured analyzer with a deadline).",
           "enum" : [ "fast", "extended" ]
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum findings shown."
         },
         "mode" : {
           "type" : "string",
+          "description" : "working_tree (default: uncommitted changes vs HEAD) or commit (one commit vs its parent).",
           "enum" : [ "working_tree", "commit" ]
         },
         "commit" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit sha or ref to review (with mode commit); default HEAD."
         },
         "changesetId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Id of a change set from change_set or an earlier review; reviews exactly that diff."
         },
         "includeIgnoredRules" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Also evaluate rules from git-ignored local rule files (default false)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -457,45 +544,56 @@
       "type" : "object",
       "properties" : {
         "baseRef" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Branch or commit the pull request merges into (e.g. main)."
         },
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "workspacePath" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path inside an indexed repo; used instead of repo when you only know the folder."
         },
         "findings" : {
           "type" : "array",
+          "description" : "Your own findings to validate against the diff: {ruleId,severity,path,startLine,endLine,side,message,symbolId}.",
           "items" : {
             "type" : "object"
           }
         },
         "checkedRules" : {
           "type" : "array",
+          "description" : "Ids of prose rules from rules[] you evaluated and found no violation of.",
           "items" : {
             "type" : "string"
           }
         },
         "sarif" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "A SARIF 2.1.0 log (object or JSON string) whose results join the review as <tool>:<ruleId> findings."
         },
         "executionMode" : {
           "type" : "string",
+          "description" : "fast (default, built-in rules) or extended (also runs the configured analyzer with a deadline).",
           "enum" : [ "fast", "extended" ]
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum findings shown."
         },
         "headRef" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Branch or commit of the pull request (default HEAD)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "baseRef" ]
@@ -507,20 +605,25 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "offset" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Rows to skip, for paging."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo" ]
@@ -533,16 +636,19 @@
       "properties" : {
         "ids" : {
           "type" : "array",
+          "description" : "Symbol ids (repo:// URIs or legacy), at most 100.",
           "items" : {
             "type" : "string"
           }
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "ids" ]
@@ -554,61 +660,73 @@
       "type" : "object",
       "properties" : {
         "after" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Return events with seq greater than this (0 = from the start); use next from the last page."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
     }
   }, {
     "name" : "index",
-    "description" : "Index a repo's Java source into static context.",
+    "description" : "Index (or re-index) a repo once: every supported language (Java in-process; Python, Go, TypeScript via sidecars), symbols, call graph and a snapshot; unparsed files are recorded by kind (binary, generated, unsupported). Incremental by content hash. Needed once per repo; reads sync later commits automatically.",
     "inputSchema" : {
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "root" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path of the repo checkout to index (all supported languages; unparsed files are recorded by kind)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "root" ]
     }
   }, {
     "name" : "sync",
-    "description" : "Refresh a repo's index.",
+    "description" : "Bring an indexed repo up to its current HEAD and working tree now (reads do this automatically; use after a large rebase or to force it). Returns changed-file count.",
     "inputSchema" : {
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "root" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path of the repo checkout on the server's disk."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "root" ]
@@ -620,17 +738,21 @@
       "type" : "object",
       "properties" : {
         "answer" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Prose (an LLM answer, a doc, a PR text) whose code references are checked against the index."
         },
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "answer", "repo" ]
@@ -642,33 +764,42 @@
       "type" : "object",
       "properties" : {
         "query" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "The task in plain language (e.g. invalidate the response cache after sync)."
         },
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "workspacePath" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path inside an indexed repo; used instead of repo when you only know the folder."
         },
         "revision" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."
         },
         "topK" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum number of top-ranked results."
         },
         "tokenBudget" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Token ceiling for the whole response; lowest-ranked rows move to omitted (drillable), never silently dropped."
         },
         "verbosity" : {
           "type" : "string",
+          "description" : "compact (default: {id,cat,sym,at,sig} rows) or full (provenance per row).",
           "enum" : [ "compact", "full" ]
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "query" ]
@@ -680,39 +811,50 @@
       "type" : "object",
       "properties" : {
         "symbolId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."
         },
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "workspacePath" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path inside an indexed repo; used instead of repo when you only know the folder."
         },
         "symbol" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids."
         },
         "revision" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "tokenBudget" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Token ceiling for the whole response; lowest-ranked rows move to omitted (drillable), never silently dropped."
         },
         "verbosity" : {
           "type" : "string",
+          "description" : "compact (default: {id,cat,sym,at,sig} rows) or full (provenance per row).",
           "enum" : [ "compact", "full" ]
         },
         "depth" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Caller hops: 1 = direct callers (default), 2-3 add callers of callers (all potential_impact)."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -724,36 +866,46 @@
       "type" : "object",
       "properties" : {
         "symbolId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."
         },
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "workspacePath" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Absolute path inside an indexed repo; used instead of repo when you only know the folder."
         },
         "symbol" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids."
         },
         "revision" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."
         },
         "limit" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum rows returned (each tool documents its default and maximum)."
         },
         "tokenBudget" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Token ceiling for the whole response; lowest-ranked rows move to omitted (drillable), never silently dropped."
         },
         "verbosity" : {
           "type" : "string",
+          "description" : "compact (default: {id,cat,sym,at,sig} rows) or full (provenance per row).",
           "enum" : [ "compact", "full" ]
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -765,23 +917,28 @@
       "type" : "object",
       "properties" : {
         "analysisId" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Id returned by analyze_impact, explain_symbol, prepare_implementation_context or a review."
         },
         "evidenceIds" : {
           "type" : "array",
+          "description" : "Evidence ids from an analysis (e12) or ranges from omitted[].more (e121..e300).",
           "items" : {
             "type" : "string"
           }
         },
         "maxTokens" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Token ceiling for the returned evidence items."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "analysisId", "evidenceIds" ]
@@ -793,20 +950,24 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "signals" : {
           "type" : "array",
+          "description" : "Runtime signals per symbol: [{symbolId, coverage 0..1, callFrequency}].",
           "items" : {
             "type" : "object"
           }
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "repo", "signals" ]
@@ -818,14 +979,17 @@
       "type" : "object",
       "properties" : {
         "task" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "One-line description of the task this session tracks."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "task" ]
@@ -837,29 +1001,37 @@
       "type" : "object",
       "properties" : {
         "id" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Session id returned by session_start."
         },
         "what" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "The mechanical fact to record (what changed), one line."
         },
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "file" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Repo-relative file the fact is about."
         },
         "symbol" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Symbol the fact is about (name or id)."
         },
         "branch" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Git branch the fact is about."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "id", "what" ]
@@ -871,20 +1043,24 @@
       "type" : "object",
       "properties" : {
         "id" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Session id returned by session_start."
         },
         "entries" : {
           "type" : "array",
+          "description" : "Decision-layer entries: [{type: decision|finding|next, what, why}].",
           "items" : {
             "type" : "object"
           }
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "id", "entries" ]
@@ -896,23 +1072,28 @@
       "type" : "object",
       "properties" : {
         "id" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Session id returned by session_start."
         },
         "full" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Load every fact, not only the newest (default false)."
         },
         "sections" : {
           "type" : "array",
+          "description" : "Layers to load: decisions and/or facts.",
           "items" : {
             "type" : "string"
           }
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "id" ]
@@ -924,24 +1105,30 @@
       "type" : "object",
       "properties" : {
         "repo" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Indexed repo name, as listed by list_repos (e.g. dylext)."
         },
         "status" : {
           "type" : "string",
+          "description" : "Filter by session status.",
           "enum" : [ "active", "done" ]
         },
         "text" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Only sessions whose task contains this text."
         },
         "topK" : {
-          "type" : "integer"
+          "type" : "integer",
+          "description" : "Maximum sessions listed."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -953,14 +1140,17 @@
       "type" : "object",
       "properties" : {
         "id" : {
-          "type" : "string"
+          "type" : "string",
+          "description" : "Session id returned by session_start."
         },
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ "id" ]
@@ -973,10 +1163,12 @@
       "properties" : {
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -989,10 +1181,12 @@
       "properties" : {
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -1005,10 +1199,12 @@
       "properties" : {
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]
@@ -1021,10 +1217,12 @@
       "properties" : {
         "contractVersion" : {
           "type" : "integer",
+          "description" : "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath.",
           "enum" : [ 1, 2 ]
         },
         "includeTrace" : {
-          "type" : "boolean"
+          "type" : "boolean",
+          "description" : "Add the request's traceId to the result (quote it in bug reports)."
         }
       },
       "required" : [ ]

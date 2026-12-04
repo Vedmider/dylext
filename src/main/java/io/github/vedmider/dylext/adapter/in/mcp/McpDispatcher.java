@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -192,7 +193,25 @@ public class McpDispatcher {
         r.put("protocolVersion", "2024-11-05");
         r.putObject("capabilities").putObject("tools");
         r.putObject("serverInfo").put("name", "dylext").put("version", "1.0.0");
+        r.set("instructions", initializeInstructions());
         return r;
+    }
+
+    /** Sent on initialize so any MCP client knows how to route questions (specs/S5.38). */
+    static TextNode initializeInstructions() {
+        return TextNode.valueOf("""
+                Dylext: exact code structure, call graph and live git state of indexed repos.
+                Start: list_repos; a new repo needs index {repo, root} once (later commits sync on read).
+                Before an edit: prepare_implementation_context {repo, query}. What breaks: analyze_impact {repo, symbol}.
+                What is X: explain_symbol {repo, symbol}. More rows: get_evidence {analysisId, evidenceIds}.
+                Find code: search_symbols {repo, query, mode lexical|semantic|hybrid}; outline {repo, path};
+                get_digest then expand {symbolId} for one body. Any file: find_files, read_file, search_text.
+                Edits: working_changes, recent_changes; after editing review_change {repo} (or review_pull_request
+                {repo, baseRef}). Ground citations: verify_symbols {ids}, verify_claims {answer, repo}.
+                Results: ids are repo:// URIs (pass back verbatim); act on status and limitations[]
+                (potential_impact, index_partial, staleness_unverified, semantic_unavailable); omitted rows are
+                drillable. Prefer these tools over grep and whole-file reads for anything about structure,
+                callers, tests or history.""");
     }
 
     private ObjectNode toolsList() {
@@ -279,8 +298,12 @@ public class McpDispatcher {
                 "Outbox of repo.index.updated events (one per clean snapshot at a new revision): renamed[{from,to}], "
                 + "removed[], changed[] symbol ids since the repo's previous event. Page with after (seq) and limit "
                 + "(default 100, max 500); next = the last seq returned. For relays/consumers (dedup by eventId)."));
-        tools.add(tool("index", "Index a repo's Java source into static context.", "repo", "root"));
-        tools.add(tool("sync", "Refresh a repo's index.", "repo", "root"));
+        tools.add(tool("index", "Index (or re-index) a repo once: every supported language (Java in-process; Python, Go, "
+                + "TypeScript via sidecars), symbols, call graph and a snapshot; unparsed files are recorded by kind "
+                + "(binary, generated, unsupported). Incremental by content hash. Needed once per repo; reads sync later "
+                + "commits automatically.", "repo", "root"));
+        tools.add(tool("sync", "Bring an indexed repo up to its current HEAD and working tree now (reads do this "
+                + "automatically; use after a large rebase or to force it). Returns changed-file count.", "repo", "root"));
         tools.add(tool("verify_claims",
                 "Ground an answer's code references against the symbol index: each cited symbol is marked VERIFIED (with its real signature+location) or UNVERIFIED (not found). Use to catch hallucinated code in an LLM/doc answer.",
                 "answer", "repo"));
@@ -500,6 +523,72 @@ public class McpDispatcher {
             "status", List.of("active", "done"),
             "contractVersion", List.of("1", "2"));
 
+    /** Argument descriptions (specs/S5.38): an MCP client learns every argument from tools/list alone. */
+    private static final Map<String, String> ARG_DOCS = Map.ofEntries(
+            Map.entry("repo", "Indexed repo name, as listed by list_repos (e.g. dylext)."),
+            Map.entry("workspacePath", "Absolute path inside an indexed repo; used instead of repo when you only know the folder."),
+            Map.entry("symbolId", "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."),
+            Map.entry("symbol", "Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids."),
+            Map.entry("ids", "Symbol ids (repo:// URIs or legacy), at most 100."),
+            Map.entry("path", "Repo-relative file path (e.g. src/main/java/a/B.java)."),
+            Map.entry("pathPrefix", "Only results under this repo-relative folder (e.g. web/ or src/main/)."),
+            Map.entry("pattern", "File name pattern: a plain case-insensitive substring, or a glob with * ? [ ] (** crosses folders)."),
+            Map.entry("query", "What to look for: a name, identifier or plain-language task description."),
+            Map.entry("regex", "Treat query as a Java regular expression instead of a literal (default false)."),
+            Map.entry("mode", "Operating mode; allowed values are listed in enum."),
+            Map.entry("revision", "Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served."),
+            Map.entry("root", "Absolute path of the repo checkout on the server's disk."),
+            Map.entry("limit", "Maximum rows returned (each tool documents its default and maximum)."),
+            Map.entry("topK", "Maximum number of top-ranked results."),
+            Map.entry("offset", "Rows to skip, for paging."),
+            Map.entry("after", "Return events with seq greater than this (0 = from the start); use next from the last page."),
+            Map.entry("from", "First line to return, 1-based (default 1)."),
+            Map.entry("to", "Last line to return, inclusive (default end of file; at most 2000 lines per call)."),
+            Map.entry("tokenBudget", "Token ceiling for the whole response; lowest-ranked rows move to omitted (drillable), never silently dropped."),
+            Map.entry("maxTokens", "Token ceiling for the returned evidence items."),
+            Map.entry("verbosity", "compact (default: {id,cat,sym,at,sig} rows) or full (provenance per row)."),
+            Map.entry("depth", "Caller hops: 1 = direct callers (default), 2-3 add callers of callers (all potential_impact)."),
+            Map.entry("analysisId", "Id returned by analyze_impact, explain_symbol, prepare_implementation_context or a review."),
+            Map.entry("evidenceIds", "Evidence ids from an analysis (e12) or ranges from omitted[].more (e121..e300)."),
+            Map.entry("commit", "Commit sha or ref to review (with mode commit); default HEAD."),
+            Map.entry("baseRef", "Branch or commit the pull request merges into (e.g. main)."),
+            Map.entry("headRef", "Branch or commit of the pull request (default HEAD)."),
+            Map.entry("changesetId", "Id of a change set from change_set or an earlier review; reviews exactly that diff."),
+            Map.entry("findings", "Your own findings to validate against the diff: {ruleId,severity,path,startLine,endLine,side,message,symbolId}."),
+            Map.entry("checkedRules", "Ids of prose rules from rules[] you evaluated and found no violation of."),
+            Map.entry("sarif", "A SARIF 2.1.0 log (object or JSON string) whose results join the review as <tool>:<ruleId> findings."),
+            Map.entry("executionMode", "fast (default, built-in rules) or extended (also runs the configured analyzer with a deadline)."),
+            Map.entry("includeIgnoredRules", "Also evaluate rules from git-ignored local rule files (default false)."),
+            Map.entry("ruleId", "Review rule id as returned in rules[] or findings (e.g. a/REVIEW.md#1)."),
+            Map.entry("signals", "Runtime signals per symbol: [{symbolId, coverage 0..1, callFrequency}]."),
+            Map.entry("answer", "Prose (an LLM answer, a doc, a PR text) whose code references are checked against the index."),
+            Map.entry("text", "Free text for this tool (see the tool description)."),
+            Map.entry("id", "Session id returned by session_start."),
+            Map.entry("task", "One-line description of the task this session tracks."),
+            Map.entry("what", "The mechanical fact to record (what changed), one line."),
+            Map.entry("file", "Repo-relative file the fact is about."),
+            Map.entry("branch", "Git branch the fact is about."),
+            Map.entry("entries", "Decision-layer entries: [{type: decision|finding|next, what, why}]."),
+            Map.entry("sections", "Layers to load: decisions and/or facts."),
+            Map.entry("full", "Load every fact, not only the newest (default false)."),
+            Map.entry("status", "Filter by session status."),
+            Map.entry("contractVersion", "Output id format: 2 (default) repo:// URIs, 1 legacy repo:path:symbolPath."),
+            Map.entry("includeTrace", "Add the request's traceId to the result (quote it in bug reports)."));
+
+    private static final Map<String, String> TOOL_ARG_DOCS = Map.ofEntries(
+            Map.entry("search_symbols.mode", "lexical (default, by name), semantic (by meaning) or hybrid (both fused; exact names rank first)."),
+            Map.entry("change_set.mode", "working_tree (default: uncommitted changes vs HEAD) or commit (one commit vs its parent)."),
+            Map.entry("review_change.mode", "working_tree (default: uncommitted changes vs HEAD) or commit (one commit vs its parent)."),
+            Map.entry("search_text.query", "Text to find inside files (literal unless regex is true)."),
+            Map.entry("prepare_implementation_context.query", "The task in plain language (e.g. invalidate the response cache after sync)."),
+            Map.entry("review_change.limit", "Maximum findings shown."),
+            Map.entry("review_pull_request.limit", "Maximum findings shown."),
+            Map.entry("set_summary.text", "The purpose/intent note to attach to the symbol."),
+            Map.entry("session_list.text", "Only sessions whose task contains this text."),
+            Map.entry("session_list.topK", "Maximum sessions listed."),
+            Map.entry("session_fact.symbol", "Symbol the fact is about (name or id)."),
+            Map.entry("index.root", "Absolute path of the repo checkout to index (all supported languages; unparsed files are recorded by kind)."));
+
     private static List<String> concat(List<String> a, List<String> b) {
         List<String> out = new ArrayList<>(a);
         out.addAll(b);
@@ -532,6 +621,7 @@ public class McpDispatcher {
         }
         String type = TYPES.getOrDefault(arg, "string");
         ObjectNode p = props.putObject(arg).put("type", type);
+        p.put("description", TOOL_ARG_DOCS.getOrDefault(tool + "." + arg, ARG_DOCS.getOrDefault(arg, arg)));
         if (type.equals("array")) {
             p.putObject("items").put("type", arg.equals("findings") || arg.equals("signals") || arg.equals("entries")
                     ? "object" : "string");
