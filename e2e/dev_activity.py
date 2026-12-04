@@ -82,6 +82,17 @@ class Mcp(object):
         except (BrokenPipeError, OSError):
             return None
 
+    def raw(self, line, timeout=10):
+        """Writes one raw line (any bytes) and returns the next response, or None when none arrives in time."""
+        try:
+            self.p.stdin.write(line + "\n")
+            self.p.stdin.flush()
+            return self.q.get(timeout=timeout)
+        except queue.Empty:
+            return None
+        except (BrokenPipeError, OSError):
+            return {"closed": True}
+
     def call(self, name, args=None, timeout=300):
         r = self.rpc("tools/call", {"name": name, "arguments": args or {}}, timeout)
         if r is None:
@@ -2502,6 +2513,188 @@ def rd02(ctx, c):
     got = reader.call("analyze_impact", {"symbolId": "%s:Target.java:p.Target#hot()" % name})
     c.expect(got.ok and "branch_not_indexed" in got.data.get("limitations", []),
              "no branch_not_indexed: %s" % show(got))
+
+
+@case("DX01", "search_symbols with SQL/regex metacharacters and a 10 KB query (S5.18 UC-G18.1)", "H",
+      "%, _, quotes and regex characters match literally (no SQL error); a 10 KB query is -32602")
+def dx01(ctx, c):
+    name = ctx.rname("dx01")
+    r = Repo.create(name)
+    r.write("A.java", "package p;\npublic class A { void percent_one(){} void percentXone(){} void q(){} }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    for q in ("%", "_", "'", "\"", "a'; DROP TABLE symbols; --", ".*", "[a-z]+", "\\", "percent_one"):
+        got = ctx.m.call("search_symbols", {"repo": name, "query": q})
+        c.expect(got.ok, "query %r failed: %s" % (q, show(got)))
+    lit = ctx.m.call("search_symbols", {"repo": name, "query": "percent_one"})
+    names_ = [x.get("name") for x in (lit.data if lit.ok else [])]
+    c.expect("percent_one" in names_ and "percentXone" not in names_, "'_' is a wildcard: %s" % names_)
+    big = ctx.m.call("search_symbols", {"repo": name, "query": "x" * 10240})
+    c.expect(not big.ok and big.code == -32602, "10 KB query: %s" % show(big))
+
+
+@case("DX02", "pathPrefix traversal is rejected; unicode, spaces and deep paths work (S5.18 UC-G18.2, DX17)", "H",
+      "'..', absolute and backslash prefixes -> -32602 or empty; a unicode/space/deep path is found")
+def dx02(ctx, c):
+    name = ctx.rname("dx02")
+    r = Repo.create(name)
+    deep = "/".join("d%d" % i for i in range(30))
+    r.write("src/\u00fcber dir/Ö.java", "package p;\npublic class Uml { void umlautMethod(){} }\n")
+    r.write(deep + "/Deep.java", "package p;\npublic class Deep { void deepMethod(){} }\n")
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    for bad in ("../", "../../etc", "/etc", "..\\..\\x", "src/../.."):
+        got = ctx.m.call("search_symbols", {"repo": name, "query": "Method", "pathPrefix": bad})
+        c.expect((not got.ok) or got.data == [], "prefix %r leaked: %s" % (bad, show(got)))
+    u = ctx.m.call("search_symbols", {"repo": name, "query": "umlautMethod", "pathPrefix": "src/\u00fcber dir"})
+    c.expect(u.ok and any(x.get("name") == "umlautMethod" for x in u.data), "unicode/space prefix: %s" % show(u))
+    o = ctx.m.call("outline", {"repo": name, "path": "src/\u00fcber dir/Ö.java"})
+    c.expect(o.ok, "unicode outline: %s" % show(o))
+    d = ctx.m.call("outline", {"repo": name, "path": deep + "/Deep.java"})
+    c.expect(d.ok, "deep outline: %s" % show(d))
+
+
+@case("DX05", "a symlinked directory and a symlink loop: indexing terminates and never leaves the root (S5.18)", "H",
+      "index returns; a link to a directory outside the root is not indexed; the loop does not hang")
+def dx05(ctx, c):
+    name = ctx.rname("dx05")
+    r = Repo.create(name)
+    r.write("src/In.java", "package p;\npublic class In { void inside(){} }\n")
+    outside = tempfile.mkdtemp(prefix="tester-dx05-")
+    with open(os.path.join(outside, "Out.java"), "w") as f:
+        f.write("package p;\npublic class Out { void outside(){} }\n")
+    os.symlink(outside, os.path.join(r.path, "src", "ext"))
+    os.symlink(os.path.join(r.path, "src"), os.path.join(r.path, "src", "loop"))
+    r.commit("init")
+    t0 = time.time()
+    got = ctx.m.call("index", {"repo": name, "root": r.path}, timeout=120)
+    c.expect(got.ok and time.time() - t0 < 60, "index did not finish: %s" % show(got))
+    c.expect(has_exact(ctx.m, name, "inside"), "own file not indexed")
+    c.expect(not has_exact(ctx.m, name, "outside"), "a file outside the root was indexed through a symlink")
+
+
+@case("DX06", "a git submodule: listed, reported, and its files handled as documented (S5.18 UC-G18.4)", "M",
+      "the submodule's files are skipped (not indexed) and working_changes does not fail on it")
+def dx06(ctx, c):
+    sub = Repo.create(ctx.rname("dx06s"))
+    sub.write("Sub.java", "package s;\npublic class Sub { void inSub(){} }\n")
+    sub.commit("sub")
+    name = ctx.rname("dx06")
+    r = Repo.create(name)
+    r.write("Main.java", "package p;\npublic class Main { void inMain(){} }\n")
+    r.commit("init")
+    subprocess.check_call(["git", "-C", r.path, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+                           sub.path, "lib"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    r.commit("add submodule")
+    got = ctx.m.call("index", {"repo": name, "root": r.path})
+    c.expect(got.ok and has_exact(ctx.m, name, "inMain"), "parent not indexed: %s" % show(got))
+    c.notes.append("submodule symbol indexed: %s" % has_exact(ctx.m, name, "inSub"))
+    w = ctx.m.call("working_changes", {"repo": name})
+    c.expect(w.ok, "working_changes with a submodule: %s" % show(w))
+
+
+@case("DX10", "MCP protocol edge cases on stdio: bad JSON, unknown method, missing params, id types, notifications", "H",
+      "parse error -32700 with id null; unknown method -32601; ids echoed as given; a notification gets no response")
+def dx10(ctx, c):
+    m = ctx.server()
+    bad = m.raw("{not json")
+    c.expect(bad is not None and bad.get("error", {}).get("code") == -32700, "bad JSON: %s" % bad)
+    unk = m.raw(json.dumps({"jsonrpc": "2.0", "id": 7, "method": "no/such"}))
+    c.expect(unk is not None and unk.get("error", {}).get("code") == -32601 and unk.get("id") == 7, "unknown: %s" % unk)
+    nop = m.raw(json.dumps({"jsonrpc": "2.0", "id": 8, "method": "tools/call"}))
+    c.expect(nop is not None and nop.get("error", {}).get("code") == -32602, "missing params: %s" % nop)
+    for ident in ("abc", 12345678901, 0):
+        r_ = m.raw(json.dumps({"jsonrpc": "2.0", "id": ident, "method": "tools/list"}))
+        c.expect(r_ is not None and r_.get("id") == ident, "id %r not echoed: %s" % (ident, r_ and r_.get("id")))
+    note = m.raw(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}), timeout=2)
+    c.expect(note is None, "a notification got a response: %s" % note)
+    after = m.raw(json.dumps({"jsonrpc": "2.0", "id": 9, "method": "tools/list"}))
+    c.expect(after is not None and after.get("id") == 9, "server unusable after the edge cases: %s" % after)
+
+
+@case("DX11", "session caps and isolation: 10k facts, unicode, empty what, another caller's id (S5.18 UC-G18.6)", "M",
+      "facts are capped (oldest dropped, count bounded), unicode round-trips, empty what is -32602")
+def dx11(ctx, c):
+    s_ = ctx.m.call("session_start", {"task": "dx11 \u00e9t\u00e9 \u2713"})
+    sid = (s_.data or {}).get("id") if s_.ok else None
+    c.expect(bool(sid), "session_start: %s" % show(s_))
+    if not sid:
+        return
+    empty = ctx.m.call("session_fact", {"id": sid, "what": ""})
+    c.expect(not empty.ok and empty.code == -32602, "empty what: %s" % show(empty))
+    for i in range(1200):
+        ctx.m.call("session_fact", {"id": sid, "what": "fact %d \u2603" % i})
+    rec = ctx.m.call("session_recall", {"id": sid, "full": True})
+    facts = (rec.data or {}).get("facts", []) if rec.ok else []
+    c.expect(rec.ok and 0 < len(facts) <= 1000, "facts not capped: %d" % len(facts))
+    c.expect(any("\u2603" in json.dumps(f, ensure_ascii=False) for f in facts), "unicode lost")
+    c.expect("dx11 \u00e9t\u00e9" in json.dumps(rec.data, ensure_ascii=False), "unicode task lost")
+
+
+@case("DX14", "recent/working_changes with binary diffs and CRLF-only changes (S5.18 UC-G18.7)", "M",
+      "binary changes are listed without content; a CRLF-only change is reported as such (not as a code change)")
+def dx14(ctx, c):
+    name = ctx.rname("dx14")
+    r = Repo.create(name)
+    r.write("A.java", "package p;\npublic class A {\n  void a(){}\n}\n")
+    r.write("img.bin", b"\x00\x01\x02" * 100, binary=True)
+    r.commit("init")
+    ctx.m.call("index", {"repo": name, "root": r.path})
+    r.write("A.java", "package p;\r\npublic class A {\r\n  void a(){}\r\n}\r\n")
+    r.write("img.bin", b"\x03\x04" * 100, binary=True)
+    w = ctx.m.call("working_changes", {"repo": name})
+    c.expect(w.ok, "working_changes: %s" % show(w))
+    text = json.dumps(w.data if w.ok else {})
+    c.expect("img.bin" in text, "binary change missing: %s" % text[:300])
+    c.notes.append("CRLF-only entry: %s" % [x for x in (w.data or []) if "A.java" in json.dumps(x)][:1])
+    rc = ctx.m.call("recent_changes", {"repo": name})
+    c.expect(rc.ok, "recent_changes: %s" % show(rc))
+
+
+DYLEXT_HTTP = os.environ.get("DYLEXT_E2E_HTTP", "http://localhost:18090/mcp")
+
+
+@case("DX22", "HTTP /mcp: notifications, batch arrays, wrong content type, huge body, concurrent calls (S5.18)", "M",
+      "no 500 for any; notification 202/204 without body; batch answered or rejected cleanly; huge body 413")
+def dx22(ctx, c):
+    try:
+        import urllib.request as ur
+        import urllib.error as ue
+    except ImportError:
+        raise Skip("urllib missing")
+
+    def post(body, ctype="application/json"):
+        req = ur.Request(DYLEXT_HTTP, data=body if isinstance(body, bytes) else body.encode(), method="POST")
+        req.add_header("Content-Type", ctype)
+        try:
+            with ur.urlopen(req, timeout=30) as resp:
+                return resp.status, resp.read().decode("utf-8", "replace")
+        except ue.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001
+            return -1, str(e)
+
+    st, _ = post(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+    if st == -1:
+        raise Skip("no HTTP server at %s" % DYLEXT_HTTP)
+    for label, body, ctype in (
+            ("notification", json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}), "application/json"),
+            ("batch", json.dumps([{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}]), "application/json"),
+            ("text/plain", json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}), "text/plain"),
+            ("bad JSON", "{oops", "application/json"),
+            ("huge", "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{\"x\":\""
+             + "y" * (12 * 1024 * 1024) + "\"}}", "application/json")):
+        st, text = post(body, ctype)
+        c.notes.append("%s -> %s %s" % (label, st, text[:80].replace("\n", " ")))
+        c.expect(st != 500 and st != -1, "%s answered %s: %s" % (label, st, text[:200]))
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(post(json.dumps(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/list"}))[0])) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    c.expect(results.count(200) == 20, "concurrent calls: %s" % results)
 
 
 @case("GF02", "an unrelated test edit does not silence untested_change (S5.3)", "H",

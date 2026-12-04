@@ -80,7 +80,14 @@ public class ContextService implements RetrieveUseCase {
         return search(repo, query, topK, null).stream().map(ContextService::toDigest).toList();
     }
 
+    /** S5.18 UC-G18.1: longer queries are rejected; symbol names and signatures are far shorter. */
+    static final int MAX_QUERY_CHARS = 1000;
+
     private List<Symbol> search(String repo, String query, int topK, String pathPrefix) {
+        if (query != null && query.length() > MAX_QUERY_CHARS) {
+            throw new IllegalArgumentException("query too long: " + query.length() + " chars (max " + MAX_QUERY_CHARS
+                    + ")");
+        }
         requireIndexed(repo);
         freshness.ensureFresh(repo);
         List<Symbol> symbols = rawSearch(repo, query, topK, pathPrefix);

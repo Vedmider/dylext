@@ -559,6 +559,29 @@ def sa30():
     return code == 200 and got == [d_mine], "code=%s docs=%s" % (code, got)
 
 
+@case("SX10", "M", "bad /api/documents chunk payloads are RFC-7807 400s and write nothing (S5.18 UC-G18.8)")
+def sx10():
+    word = uniq("sx10")
+    good = {"documentId": word + ".md", "sectionPath": "s1", "content": "the %s marker is valid" % word}
+    bad_payloads = [("not json", b"{oops"),
+                    ("object, not array", json.dumps(good).encode()),
+                    ("missing content", json.dumps([{"documentId": word + "b.md", "sectionPath": "s"}]).encode()),
+                    ("wrong type", json.dumps([{"documentId": 7, "sectionPath": [], "content": {}}]).encode()),
+                    ("valid + empty", json.dumps([good, {"documentId": word + ".md", "sectionPath": "s2",
+                                                          "content": ""}]).encode())]
+    problems = []
+    for label, body in bad_payloads:
+        code, text = http("POST", "/api/documents", body, {"Content-Type": "application/json"})
+        ok = code == 400 and ("application/problem" in text or '"status"' in text or '"title"' in text)
+        if not ok:
+            problems.append("%s -> %s %s" % (label, code, text[:80]))
+    leaked = retrieve("%s marker" % word)
+    hits = leaked[1] if isinstance(leaked, tuple) else leaked
+    wrote = word in json.dumps(hits)
+    http("DELETE", "/api/documents/%s.md" % word)
+    return not problems and not wrote, "problems=%s partial_write=%s" % (problems, wrote)
+
+
 def main():
     global BASE
     ap = argparse.ArgumentParser()

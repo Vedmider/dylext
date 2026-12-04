@@ -38,4 +38,12 @@ class OutlineWhileSyncRunningTest {
         assertThatThrownBy(() -> context.outline("r", "Nope.java"))
                 .hasMessageContaining("check the path");
     }
+
+    @Test
+    void aQueryLongerThanTheLimitIsAnInvalidArgumentNotAScan() {
+        when(store.repoRoot("r")).thenReturn(Optional.of("/tmp/r"));
+
+        assertThatThrownBy(() -> context.searchSymbols("r", "x".repeat(ContextService.MAX_QUERY_CHARS + 1), 5))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("query too long");
+    }
 }

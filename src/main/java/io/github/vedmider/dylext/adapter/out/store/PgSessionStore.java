@@ -92,8 +92,8 @@ public class PgSessionStore implements SessionStore {
             args.add(statusFilter.name());
         }
         if (textFilter != null && !textFilter.isBlank()) {
-            sql.append(" AND task ILIKE ?");
-            args.add("%" + textFilter + "%");
+            sql.append(" AND task ILIKE ? ESCAPE '!'");
+            args.add("%" + PgDigestStore.likeLiteral(textFilter) + "%");
         }
         sql.append(" ORDER BY updated_at DESC LIMIT ?");
         args.add(limit <= 0 ? 50 : limit);

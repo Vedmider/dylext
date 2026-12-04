@@ -169,23 +169,29 @@ public class PgDigestStore implements DigestStore {
     @Override
     public List<Symbol> searchSymbols(String repo, String query, int topK, String pathPrefix) {
         String prefix = normalizePrefix(pathPrefix);
-        String like = "%" + query.toLowerCase() + "%";
+        String like = "%" + likeLiteral(query.toLowerCase()) + "%";   // F-072: % and _ match themselves
         return jdbc.query("""
                 SELECT *, (
                     (CASE WHEN lower(name) = ? THEN 100 ELSE 0 END) +
-                    (CASE WHEN lower(name) LIKE ? THEN 40 ELSE 0 END) +
-                    (CASE WHEN lower(signature) LIKE ? THEN 10 ELSE 0 END) +
-                    (CASE WHEN lower(doc_first_line) LIKE ? THEN 5 ELSE 0 END)
+                    (CASE WHEN lower(name) LIKE ? ESCAPE '!' THEN 40 ELSE 0 END) +
+                    (CASE WHEN lower(signature) LIKE ? ESCAPE '!' THEN 10 ELSE 0 END) +
+                    (CASE WHEN lower(doc_first_line) LIKE ? ESCAPE '!' THEN 5 ELSE 0 END)
                 ) AS relevance
                 FROM symbols
                 WHERE repo = ? AND symbol_path <> '<module>'
-                  AND (lower(name) LIKE ? OR lower(signature) LIKE ? OR lower(doc_first_line) LIKE ?)
+                  AND (lower(name) LIKE ? ESCAPE '!' OR lower(signature) LIKE ? ESCAPE '!'
+                       OR lower(doc_first_line) LIKE ? ESCAPE '!')
                   AND left(file_path, length(?::text)) = ?::text
                 ORDER BY relevance DESC, name COLLATE "C", id COLLATE "C"
                 LIMIT ?
                 """, SYMBOL,
                 query.toLowerCase(), like, like, like,
                 repo, like, like, like, prefix, prefix, topK);
+    }
+
+    /** A LIKE pattern matching {@code text} literally, with {@code !} as the escape character. */
+    static String likeLiteral(String text) {
+        return text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private static String normalizePrefix(String p) {

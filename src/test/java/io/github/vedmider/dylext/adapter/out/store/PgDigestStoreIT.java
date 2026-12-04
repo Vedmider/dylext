@@ -30,6 +30,25 @@ class PgDigestStoreIT extends SharedPostgresTestBase {
                 "void m()", "does a thing", 10, 20, List.of("B.other"), hash);
     }
 
+    private static Symbol named(String name) {
+        return new Symbol(Symbol.idOf("demo", "A.java", "A#" + name), "demo", "A.java", "java", SymbolKind.METHOD, name,
+                "A#" + name, "void " + name + "()", "", 1, 2, List.of(), "h");
+    }
+
+    @Test
+    void searchMatchesUnderscorePercentAndBackslashLiterally() {
+        for (String n : List.of("percent_one", "percentXone", "pct%sign", "pctXsign", "back\\slash")) {
+            store.upsert(named(n), new Skeleton(named(n).id(), "h", n, 1));
+        }
+
+        assertThat(store.searchSymbols("demo", "percent_one", 10, null)).extracting(Symbol::name)
+                .containsExactly("percent_one");
+        assertThat(store.searchSymbols("demo", "pct%sign", 10, null)).extracting(Symbol::name)
+                .containsExactly("pct%sign");
+        assertThat(store.searchSymbols("demo", "k\\s", 10, null)).extracting(Symbol::name)
+                .containsExactly("back\\slash");
+    }
+
     @Test
     void upsertThenReadBackSymbolAndSkeleton() {
         Symbol s = symbol("A.m", "h1");

@@ -729,3 +729,9 @@ Scenario: UC-G30.7 row-by-row parity. `search_symbols(par, "Handler", 10)`: Post
 SQLite `WorkflowToolHandler` at the cut. Root cause: ties were ordered by `name` in each store's collation (en_US vs
 binary: "handlers" vs "WorkflowToolHandler"). Fix: `ORDER BY relevance DESC, name COLLATE "C", id COLLATE "C"`
 (SQLite: BINARY via the dialect). Test `StoreParityIT` (red first).
+
+## F-072 search_symbols treated `_` and `%` as LIKE wildcards; no query length limit   [status: FIXED] [sev: M] [app: dylext]
+Scenario: DX01. `search_symbols(query: "percent_one")` also returned `percentXone`; a 10 KB query was scanned.
+Root cause: the query went into `LIKE '%' || q || '%'` unescaped; no length check. Fix: `PgDigestStore.likeLiteral` +
+`ESCAPE '!'` (search and session text filter); `ContextService.MAX_QUERY_CHARS = 1000` -> -32602. Tests
+`PgDigestStoreIT.searchMatchesUnderscorePercentAndBackslashLiterally` (red first), e2e DX01.

@@ -7,28 +7,28 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 ## Dylext, uncovered or exploratory
 | ID | Scenario | Status |
 |---|---|---|
-| DX01 | `search_symbols` with regex/SQL metacharacters, `%`, `_`, quotes, very long query | todo |
-| DX02 | `pathPrefix` with `..`, absolute path, backslashes, unicode | todo |
+| DX01 | `search_symbols` with regex/SQL metacharacters, `%`, `_`, quotes, very long query | done-finding(F-072) |
+| DX02 | `pathPrefix` with `..`, absolute path, backslashes, unicode | done-pass |
 | DX03 | `expand`/`get_digest` for a symbol whose file was deleted on disk but not yet re-indexed | done-finding(F-059) |
 | DX04 | `index` of a huge single file (5 MB generated source) and a 20k-file repo: time and memory | done-pass(O18 ~116-128 s/20k, at budget) |
-| DX05 | symlinked directory and symlink loop inside a repo | todo |
-| DX06 | git submodule: root listing, `working_changes`, index behaviour | todo |
+| DX05 | symlinked directory and symlink loop inside a repo | done-pass |
+| DX06 | git submodule: root listing, `working_changes`, index behaviour | done-pass (submodule files not indexed, documented) |
 | DX07 | two MCP clients indexing and querying the same repo concurrently | done-pass |
 | DX08 | restart Dylext mid-index, then resume: no duplicate or half-written symbols | done-finding(F-058) |
 | DX09 | DB down during a query: error shape and recovery without restart | done-finding(F-057) |
-| DX10 | MCP protocol: invalid JSON, unknown method, missing `params`, huge payload, id types | todo |
-| DX11 | `session_*` with 10k facts, unicode, empty `what`, same id from two callers | todo |
+| DX10 | MCP protocol: invalid JSON, unknown method, missing `params`, huge payload, id types | done-pass |
+| DX11 | `session_*` with 10k facts, unicode, empty `what`, same id from two callers | done-pass |
 | DX12 | `verify_claims` precision: homonyms, overloaded methods, generic types, similar names across modules | done(I-003 C+A) |
 | DX13 | `impact_of` on overloads, interfaces, lambdas, static imports, reflection-only callers | done(I-003 C+A) |
-| DX14 | `recent_changes` / `working_changes` on a repo with 100k commits, binary diffs, CRLF-only changes | todo |
+| DX14 | `recent_changes` / `working_changes` on a repo with 100k commits, binary diffs, CRLF-only changes | done-pass |
 | DX15 | non-Java repos: Go, Python, TypeScript with and without sidecar parsers; `languages` honesty | done-finding(F-009,F-010) |
 | DX16 | `ledger` totals after a mixed session match the sum of served spans | done-finding(F-006,F-007) |
-| DX17 | repo with path containing spaces, unicode, or very deep nesting | todo |
+| DX17 | repo with path containing spaces, unicode, or very deep nesting | done-pass (in DX02) |
 | DX18 | `git gc`, shallow-to-deep fetch, force-push upstream, orphan branch checkout | done-finding(F-020) |
 | DX19 | `answer` intent classification on ambiguous questions | obsolete (answer removed in the two-app split; G18) |
 | DX20 | tools after the repo directory is moved or deleted | done-finding(F-056) |
 | DX21 | stdio stdout purity when launched with defaults | done-finding(F-001) |
-| DX22 | HTTP `/mcp`: notifications, batch arrays, wrong content type, huge body, concurrent calls | todo |
+| DX22 | HTTP `/mcp`: notifications, batch arrays, wrong content type, huge body, concurrent calls | done-pass |
 | DX23 | `impact_of` for framework-wired classes (Spring beans, controllers) reports zero callers: is that signalled? | done-finding(F-005) |
 | DX25 | impact_of precision on real code (fields, ctors, external types, method refs, late implementations) | done-finding(F-024,F-026) |
 | DX26 | type-only uses (field/param/generic) of a class appear in its blast radius; ambiguous-name retry with a listed id | done-finding(F-041,F-042) |
@@ -46,7 +46,7 @@ NOT covered there. Sestacon API cases live in `e2e/sestacon_probe.py` (SA01-SA13
 | SX07 | ranking: exact phrase vs paraphrase vs keyword; hybrid vs vector (if configurable) | done-finding(F-013) |
 | SX08 | 50 parallel ingests and retrievals: errors, duplicates, latency | done-pass |
 | SX09 | restart Sestacon: documents still retrievable; cache behaviour | done-pass |
-| SX10 | `/api/documents` chunk ingest with bad payloads; delete unknown id | todo |
+| SX10 | `/api/documents` chunk ingest with bad payloads; delete unknown id | done-pass |
 | SX11 | `/api/chat` with guardrail-triggering input, huge question, no matching docs | done-finding(F-012) |
 | SX12 | prompt-injection text inside an ingested doc must not leak other docs or act as instructions | done-pass |
 | SX13 | error response shape consistency across all endpoints | done-pass |
