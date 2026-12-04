@@ -783,3 +783,16 @@ Standing rule from the user: after EVERY iteration, update this file in the same
   now also emit `<:` supertypes. analyze_impact: nominal tests (potential) + `endpoints`; review_change:
   `dylext.override_contract`, `dylext.endpoint_changed`. IndexGeneration 16. F-067 (sidecar MODULE targets dropped),
   F-068 (cross-language override binding).
+- G19/S5.19: e2e BRK01-06, F050LIVE, RD01, GF09 (real rule layouts), GF10 (semgrep SARIF), WF09 derived budget, probe
+  429 wait; mutate.py extended, sweep 0.67 with ITs (~31 survivors open). F-069 (gateway v2 ids), F-070 (constructors
+  crowded prepare targets).
+- G30/S5.30: opt-in owner write lease with fencing, snapshot begin race pinned, per-caller sessions/ledger/analyses/
+  change sets (gateway forwards X-Dylext-Principal), SQLite quarantine retention + parallel rebuild + immediate registry,
+  `branch_not_indexed` for readers (RD02), row-by-row store parity (F-071), SQLite load test, pg vs SQLite A/B.
+- G23/S5.23: several analyzers merged, redacted stderr reason, suppressed/unchanged SARIF skipped, persisted cache.
+- G18/S5.18: DX01/02/05/06/10/11/14/22 + SX10; F-072 (LIKE wildcards in search, query length limit).
+- G34/S5.34: find_files, read_file, search_text.
+- G35/S5.35 part 1: SN01-04; F-073 SnapshotJanitor. UC-G35.1-4 need design decisions.
+- G31/S5.31: binary-search envelope fit; the measured UCs wait for a quiet machine.
+- Flake seen once under load: e2e EV01 (rename event) - passed alone; not reproduced.
+- Harness: gateway.sh runs a jar copy (a rebuild broke the running gateway).
