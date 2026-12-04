@@ -34,6 +34,9 @@ final class SarifParser {
         for (JsonNode run : log.path("runs")) {
             String tool = run.path("tool").path("driver").path("name").asText("sarif").toLowerCase(Locale.ROOT);
             for (JsonNode r : run.path("results")) {
+                if (notNew(r)) {
+                    continue;   // S5.23: suppressed or already in the baseline
+                }
                 JsonNode loc = r.path("locations").path(0).path("physicalLocation");
                 String path = relative(loc.path("artifactLocation").path("uri").asText(null), root);
                 int start = loc.path("region").path("startLine").asInt(0);
@@ -44,6 +47,19 @@ final class SarifParser {
             }
         }
         return out;
+    }
+
+    private static boolean notNew(JsonNode r) {
+        String baseline = r.path("baselineState").asText("");
+        if (baseline.equals("unchanged") || baseline.equals("absent")) {
+            return true;
+        }
+        for (JsonNode sup : r.path("suppressions")) {
+            if (!"rejected".equals(sup.path("status").asText(""))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String severity(String level) {

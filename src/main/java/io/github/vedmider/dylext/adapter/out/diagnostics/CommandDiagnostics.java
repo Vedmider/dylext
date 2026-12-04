@@ -1,5 +1,11 @@
 package io.github.vedmider.dylext.adapter.out.diagnostics;
 
+import java.util.regex.Pattern;
+import java.util.Optional;
+import java.nio.file.Path;
+import java.nio.file.Files;
+import io.github.vedmider.dylext.domain.port.out.DiagnosticsCacheStore;
+import io.github.vedmider.dylext.domain.model.Hashing;
 import io.github.vedmider.dylext.domain.port.out.DiagnosticsPort;
 import java.io.File;
 import java.io.IOException;
@@ -23,8 +29,16 @@ public class CommandDiagnostics implements DiagnosticsPort {
     private static final int CACHE = 64;
     private static final String FILES = "{files}";
 
+    private static final int REASON_CAP = 200;
+    private static final Pattern SECRET_PAIR = Pattern.compile(
+            "(?i)\\b([\\w.-]*(?:token|secret|password|passwd|apikey|api_key|key))(\\s*[=:]\\s*)\\S+");
+    private static final Pattern OPAQUE = Pattern.compile("[A-Za-z0-9+/_=-]{24,}");
+
+    private final String name;
     private final List<String> command;
     private final Duration deadline;
+    private final DiagnosticsCacheStore store;
+    private final String configHash;
     private final Map<String, CompletableFuture<Run>> cache = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, CompletableFuture<Run>> eldest) {
@@ -38,8 +52,20 @@ public class CommandDiagnostics implements DiagnosticsPort {
     });
 
     public CommandDiagnostics(List<String> command, Duration deadline) {
+        this("default", command, deadline, null);
+    }
+
+    /** {@code store} null = in-memory cache only (S5.23). */
+    public CommandDiagnostics(String name, List<String> command, Duration deadline, DiagnosticsCacheStore store) {
+        this.name = name;
         this.command = command == null ? List.of() : command.stream().filter(s -> s != null && !s.isBlank()).toList();
         this.deadline = deadline;
+        this.store = store;
+        this.configHash = Hashing.sha256(String.join("\u0000", this.command)).substring(0, 16);
+    }
+
+    public String name() {
+        return name;
     }
 
     @Override
@@ -52,15 +78,28 @@ public class CommandDiagnostics implements DiagnosticsPort {
         if (command.isEmpty()) {
             return new Run(Status.NONE, null, "no analyzer configured");
         }
+        String cacheKey = key + "|" + configHash;   // S5.23: a changed command never reuses an old result
+        if (store != null) {
+            Optional<String> stored = safeFind(cacheKey);
+            if (stored.isPresent()) {
+                return new Run(Status.DONE, stored.get(), null);
+            }
+        }
         CompletableFuture<Run> f;
         synchronized (cache) {
-            f = cache.computeIfAbsent(key, k -> CompletableFuture.supplyAsync(() -> exec(root, files), pool));
+            f = cache.computeIfAbsent(cacheKey, k -> CompletableFuture.supplyAsync(() -> {
+                Run r = exec(root, files);
+                if (r.status() == Status.DONE && store != null) {
+                    safeSave(cacheKey, r.sarif());
+                }
+                return r;
+            }, pool));
         }
         try {
             Run r = f.get(Math.max(1, wait.toMillis()), TimeUnit.MILLISECONDS);
             if (r.status() == Status.FAILED) {
                 synchronized (cache) {
-                    cache.remove(key, f);
+                    cache.remove(cacheKey, f);
                 }
             }
             return r;
@@ -71,7 +110,7 @@ public class CommandDiagnostics implements DiagnosticsPort {
             return new Run(Status.RUNNING, null, "running");
         } catch (ExecutionException e) {
             synchronized (cache) {
-                cache.remove(key, f);
+                cache.remove(cacheKey, f);
             }
             return new Run(Status.FAILED, null, String.valueOf(e.getCause()));
         }
@@ -87,12 +126,25 @@ public class CommandDiagnostics implements DiagnosticsPort {
             }
         }
         Process p;
+        Path stderr;
         try {
-            p = new ProcessBuilder(args).directory(new File(root)).redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
+            stderr = Files.createTempFile("dylext-analyzer-", ".err");
+            p = new ProcessBuilder(args).directory(new File(root)).redirectError(stderr.toFile()).start();
         } catch (IOException e) {
             return new Run(Status.FAILED, null, "cannot start analyzer: " + e.getMessage());
         }
+        try {
+            return collect(p, stderr);
+        } finally {
+            try {
+                Files.deleteIfExists(stderr);
+            } catch (IOException ignored) {
+                // a leftover temp file is harmless
+            }
+        }
+    }
+
+    private Run collect(Process p, Path stderr) {
         try (InputStream out = p.getInputStream()) {
             CompletableFuture<String> stdout = CompletableFuture.supplyAsync(() -> {
                 try {
@@ -110,10 +162,44 @@ public class CommandDiagnostics implements DiagnosticsPort {
             if (text.startsWith("{")) {
                 return new Run(Status.DONE, text, null);   // linters exit non-zero when they find something
             }
-            return new Run(Status.FAILED, null, "exit " + p.exitValue() + " without SARIF output");
+            String err = firstLine(stderr);
+            return new Run(Status.FAILED, null, "exit " + p.exitValue() + " without SARIF output"
+                    + (err == null ? "" : ": " + err));
         } catch (Exception e) {
             p.destroyForcibly();
             return new Run(Status.FAILED, null, String.valueOf(e));
         }
+    }
+
+    private Optional<String> safeFind(String key) {
+        try {
+            return store.find(key);
+        } catch (RuntimeException e) {
+            return Optional.empty();   // the persisted cache is an optimization
+        }
+    }
+
+    private void safeSave(String key, String sarif) {
+        try {
+            store.save(key, sarif);
+        } catch (RuntimeException ignored) {
+            // the persisted cache is an optimization
+        }
+    }
+
+    /** The first non-blank stderr line, secrets redacted, at most {@value #REASON_CAP} chars (S5.23). */
+    static String firstLine(Path stderr) {
+        try (var lines = Files.lines(stderr, StandardCharsets.UTF_8)) {
+            return lines.map(String::strip).filter(l -> !l.isEmpty()).findFirst().map(CommandDiagnostics::redact)
+                    .orElse(null);
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return null;
+        }
+    }
+
+    static String redact(String line) {
+        String r = SECRET_PAIR.matcher(line).replaceAll("$1$2***");
+        r = OPAQUE.matcher(r).replaceAll("***");
+        return r.length() > REASON_CAP ? r.substring(0, REASON_CAP) : r;
     }
 }

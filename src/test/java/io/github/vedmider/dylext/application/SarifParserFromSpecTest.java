@@ -48,4 +48,18 @@ class SarifParserFromSpecTest {
         assertThatThrownBy(() -> SarifParser.parse("{\"version\":\"2.1.0\"}", "/r"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void suppressedAndUnchangedResultsAreNotNew() {
+        String log = "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"t\"}},\"results\":["
+                + "{\"ruleId\":\"new\",\"message\":{\"text\":\"n\"}},"
+                + "{\"ruleId\":\"sup\",\"message\":{\"text\":\"s\"},\"suppressions\":[{\"kind\":\"inSource\"}]},"
+                + "{\"ruleId\":\"rej\",\"message\":{\"text\":\"r\"},"
+                + "\"suppressions\":[{\"kind\":\"external\",\"status\":\"rejected\"}]},"
+                + "{\"ruleId\":\"old\",\"message\":{\"text\":\"o\"},\"baselineState\":\"unchanged\"},"
+                + "{\"ruleId\":\"upd\",\"message\":{\"text\":\"u\"},\"baselineState\":\"updated\"}]}]}";
+
+        assertThat(SarifParser.parse(log, "/r")).extracting(x -> x.finding().ruleId())
+                .containsExactly("t:new", "t:rej", "t:upd");
+    }
 }

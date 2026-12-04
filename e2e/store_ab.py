@@ -69,7 +69,7 @@ def run(store, root, repo, calls):
         t0 = time.time()
         res = s.tool("index", {"repo": repo, "root": root})
         index_s = time.time() - t0
-        hits = s.tool("search_symbols", {"repo": repo, "query": "Manager", "topK": 20})
+        hits = s.tool("search_symbols", {"repo": repo, "query": "Manager", "topK": 20, "contractVersion": 1})
         ids = [h["id"] for h in hits][:calls] or [None]
         timing = {"search_symbols": [], "outline": [], "analyze_impact": []}
         for i in range(calls):
