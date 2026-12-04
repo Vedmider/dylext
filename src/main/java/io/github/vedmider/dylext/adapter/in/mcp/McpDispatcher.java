@@ -67,7 +67,7 @@ public class McpDispatcher {
                          ResponseCache cache,
                          RequestResolver resolver,
                          ObjectProvider<InteractiveActivity> interactive,
-                         @Value("${dylext.contract.version:1}") int defaultContractVersion) {
+                         @Value("${dylext.contract.version:2}") int defaultContractVersion) {
         this(toolHandlers, ledger, catalog, epochEnabled, cache, resolver, interactive.getIfAvailable(),
                 defaultContractVersion);
     }
@@ -100,13 +100,13 @@ public class McpDispatcher {
     public String handle(String requestJson) {
         boolean ownTrace = MDC.get("traceId") == null;
         if (ownTrace) {
-            org.slf4j.MDC.put("traceId", UUID.randomUUID().toString().replace("-", ""));
+            MDC.put("traceId", UUID.randomUUID().toString().replace("-", ""));
         }
         try {
             return handleTraced(requestJson);
         } finally {
             if (ownTrace) {
-                org.slf4j.MDC.remove("traceId");
+                MDC.remove("traceId");
             }
         }
     }
@@ -601,15 +601,48 @@ public class McpDispatcher {
         }
     }
 
-    /** Lets every symbolId argument be a canonical {@code repo://} URI (specs/S2.7). */
+    /** Lets every id argument (also inside arrays and signals) be a canonical {@code repo://} URI (S2.7, S5.29). */
     private JsonNode normalizeSymbolUri(JsonNode args) {
-        JsonNode sid = args.get("symbolId");
-        if (sid == null || !sid.isTextual() || !sid.asText().startsWith("repo://") || !args.isObject()) {
+        if (!args.isObject() || !args.toString().contains("repo://")) {
             return args;
         }
-        ObjectNode copy = ((ObjectNode) args).deepCopy();
-        copy.put("symbolId", resolver.normalizeSymbolId(sid.asText()));
+        JsonNode copy = args.deepCopy();
+        normalizeIds(copy);
         return copy;
+    }
+
+    private void normalizeIds(JsonNode node) {
+        if (node.isArray()) {
+            node.forEach(this::normalizeIds);
+            return;
+        }
+        if (!node.isObject()) {
+            return;
+        }
+        ObjectNode obj = (ObjectNode) node;
+        List<String> names = new ArrayList<>();
+        obj.fieldNames().forEachRemaining(names::add);
+        for (String name : names) {
+            JsonNode v = obj.get(name);
+            if (ID_KEYS.contains(name) && isUri(v)) {
+                obj.put(name, resolver.normalizeSymbolId(v.asText()));
+            } else if (v.isArray() && ("ids".equals(name) || ID_ARRAYS.contains(name))) {
+                ArrayNode arr = (ArrayNode) v;
+                for (int i = 0; i < arr.size(); i++) {
+                    if (isUri(arr.get(i))) {
+                        arr.set(i, json.getNodeFactory().textNode(resolver.normalizeSymbolId(arr.get(i).asText())));
+                    } else {
+                        normalizeIds(arr.get(i));
+                    }
+                }
+            } else if (v.isContainerNode()) {
+                normalizeIds(v);
+            }
+        }
+    }
+
+    private static boolean isUri(JsonNode v) {
+        return v != null && v.isTextual() && v.asText().startsWith("repo://");
     }
 
     private String toolError(JsonNode id, io.github.vedmider.dylext.domain.analysis.DylextToolException e) {

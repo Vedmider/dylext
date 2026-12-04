@@ -773,3 +773,6 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G36/S5.36: `analyze_impact {depth 1..3}` (transitive callers with `d`, potential, cycle-safe, 50 per level), global
   rank across categories, up to 1000 rows per category persisted with `omitted.more` "eA..eB" ranges accepted by
   `get_evidence`, `callerCount` = impact_of callers. F-066: the metadata_heavy flag is applied inside the fitter.
+- UC-G29.8: contract version 2 is the default (`dylext.contract.version=1` still works). Id arrays and signals accept
+  URIs. User decisions: UC-G22.6 dropped (PR review out of focus); G29.9 constructor injection now; G28.3 all four
+  relationship kinds in all four languages.

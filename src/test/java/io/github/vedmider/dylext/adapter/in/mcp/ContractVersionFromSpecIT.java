@@ -88,14 +88,14 @@ class ContractVersionFromSpecIT extends SharedPostgresTestBase {
     }
 
     @Test
-    void version1OrNoArgumentIsUnchangedAndCarriesVersionOne() throws Exception {
+    void version1OnRequestKeepsLegacyIdsAndNoArgumentIsVersion2() throws Exception {
         JsonNode plain = call("impact_of", "{\"symbolId\":\"" + hotId + "\"}").path("result");
         JsonNode v1 = call("impact_of", "{\"symbolId\":\"" + hotId + "\",\"contractVersion\":1}").path("result");
 
-        assertThat(v1.path("content")).isEqualTo(plain.path("content"));
         assertThat(v1.path("contractVersion").asInt()).isEqualTo(1);
-        assertThat(plain.path("contractVersion").asInt()).isEqualTo(1);
-        assertThat(idValues(plain.path("content").get(0).path("json"))).allMatch(i -> i.startsWith("cv1:"));
+        assertThat(idValues(v1.path("content").get(0).path("json"))).allMatch(i -> i.startsWith("cv1:"));
+        assertThat(plain.path("contractVersion").asInt()).isEqualTo(2);
+        assertThat(idValues(plain.path("content").get(0).path("json"))).allMatch(i -> i.startsWith("repo://cv1/"));
     }
 
     @Test
@@ -103,11 +103,11 @@ class ContractVersionFromSpecIT extends SharedPostgresTestBase {
         for (String[] t : new String[][] {{"list_repos", "{}"}, {"languages", "{}"},
                 {"repo_overview", "{\"repo\":\"cv1\"}"}, {"search_symbols", "{\"repo\":\"cv1\",\"query\":\"hot\"}"},
                 {"analyze_impact", "{\"repo\":\"cv1\",\"symbol\":\"hot\"}"},
-                {"explain_symbol", "{\"repo\":\"cv1\",\"symbol\":\"hot\",\"contractVersion\":2}"}}) {
+                {"explain_symbol", "{\"repo\":\"cv1\",\"symbol\":\"hot\",\"contractVersion\":1}"}}) {
             JsonNode r = call(t[0], t[1]);
             assertThat(r.has("error")).as(t[0] + " " + r).isFalse();
             assertThat(r.path("result").path("contractVersion").asInt()).as(t[0])
-                    .isEqualTo(t[1].contains("\"contractVersion\":2") ? 2 : 1);
+                    .isEqualTo(t[1].contains("\"contractVersion\":1") ? 1 : 2);
         }
     }
 
@@ -117,7 +117,7 @@ class ContractVersionFromSpecIT extends SharedPostgresTestBase {
         JsonNode r = call("get_digest", "{\"symbolId\":\"" + id + "\",\"contractVersion\":2}").path("result");
         List<String> ids = idValues(r.path("content").get(0).path("json"));
         assertThat(ids).contains("repo://cv1/p/odd%20dir%231/U%20100%25.java#p.U#u()");
-        JsonNode back = call("get_digest", "{\"symbolId\":\"repo://cv1/p/odd%20dir%231/U%20100%25.java#p.U#u()\"}");
+        JsonNode back = call("get_digest", "{\"symbolId\":\"repo://cv1/p/odd%20dir%231/U%20100%25.java#p.U#u()\",\"contractVersion\":1}");
         assertThat(back.path("result").path("content").get(0).path("json").path("symbol").path("id").asText())
                 .isEqualTo(id);
     }

@@ -203,8 +203,22 @@ def has_exact(m, repo, name):
     return name in names(m, repo, name)
 
 
+def legacy_id(i):
+    """repo://<repo>/<path>#<symbolPath> (contract 2, the default) -> repo:path:symbolPath."""
+    if not i.startswith("repo://"):
+        return i
+    rest = i[len("repo://"):]
+    repo, tail = rest.split("/", 1)
+    path, sym = tail.split("#", 1)
+    try:
+        from urllib.parse import unquote
+    except ImportError:
+        from urllib import unquote
+    return "%s:%s:%s" % (unquote(repo), unquote(path), unquote(sym))
+
+
 def sids(m, repo, q):
-    return [s.get("id", "") for s in search(m, repo, q)]
+    return [legacy_id(s.get("id", "")) for s in search(m, repo, q)]
 
 
 def wc_paths(m, repo):
@@ -1282,7 +1296,7 @@ def m09(ctx, c):
     r.commit("dup name")
     ctx.m.call("index", {"repo": name, "root": r.path})
     res = ctx.m.call("search_symbols", {"repo": name, "query": "helper", "pathPrefix": "web/"})
-    got = [s.get("id", "") for s in res.data] if res.ok and isinstance(res.data, list) else []
+    got = [legacy_id(s.get("id", "")) for s in res.data] if res.ok and isinstance(res.data, list) else []
     c.expect(bool(got) and all(":web/" in i for i in got), "ids=%s" % got)
 
 
@@ -2200,10 +2214,10 @@ def gf06(ctx, c):
     v2 = ctx.m.call("get_digest", {"symbolId": sid, "contractVersion": 2})
     c.expect(v2.ok and uri in json.dumps(v2.data), "v2 uri not encoded: %s" % show(v2))
     back = ctx.m.call("get_digest", {"symbolId": uri})
-    c.expect(back.ok and sid in json.dumps(back.data), "uri did not resolve: %s" % show(back))
+    c.expect(back.ok and uri in json.dumps(back.data), "uri did not resolve: %s" % show(back))
     raw = ctx.m.rpc("tools/call", {"name": "languages", "arguments": {"includeTrace": True}})
     res = (raw or {}).get("result", {})
-    c.expect(res.get("contractVersion") == 1 and len(res.get("traceId") or "") >= 16, "version/trace: %s" % res)
+    c.expect(res.get("contractVersion") == 2 and len(res.get("traceId") or "") >= 16, "version/trace: %s" % res)
 
 
 @case("GF07", "analyze_impact depth 2 adds callers of callers; omitted.more is pageable (S5.36)", "M",
