@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,10 +35,15 @@ public class CompositeDiagnostics implements DiagnosticsPort {
 
     /** {@code analyzers}: name -> command; {@code store} null = in-memory cache only. */
     public static DiagnosticsPort of(Map<String, List<String>> analyzers, Duration deadline, DiagnosticsCacheStore store) {
+        return of(analyzers, deadline, store, CommandDiagnostics.sandboxEnv(System.getenv(), Set.of()));
+    }
+
+    public static DiagnosticsPort of(Map<String, List<String>> analyzers, Duration deadline, DiagnosticsCacheStore store,
+                                     Map<String, String> env) {
         List<CommandDiagnostics> each = new ArrayList<>();
         analyzers.forEach((name, cmd) -> {
             if (cmd != null && cmd.stream().anyMatch(a -> a != null && !a.isBlank())) {
-                each.add(new CommandDiagnostics(name, cmd, deadline, store));
+                each.add(new CommandDiagnostics(name, cmd, deadline, store, env));
             }
         });
         return each.size() == 1 ? each.get(0) : new CompositeDiagnostics(each, deadline);

@@ -794,6 +794,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G34/S5.34: find_files, read_file, search_text.
 - G35/S5.35 part 1: SN01-04; F-073 SnapshotJanitor. UC-G35.1-4 need design decisions.
 - G37/S5.37: bounded workflow pool (`dylext.workflow.max-concurrent-steps`), no common-pool work, store-backed `index_activity` (V38/SQLite V13); F-074 `plan_cache_mode=force_custom_plan` (analyze p50 600 -> 150 ms); F-075 orphan test server. c=50 latency is queueing (p95 analyze 2.8 s), criterion corrected.
+- G32/S5.32: internal provider tokens (X-Dylext-Token / X-Sestacon-Token, loopback-bypass=false), startup security posture WARNs, key expiry/rate/reloadable file, gateway.audit with tool, OIDC (nimbus 9.40), relay tokens, client-safe gateway errors, analyzer env allow-list, read_file TOCTOU; docs/SECURITY-HARDENING.md (gateway). F-076 EV01 paging.
 - G31/S5.31: binary-search envelope fit; the measured UCs wait for a quiet machine.
 - Flake seen once under load: e2e EV01 (rename event) - passed alone; not reproduced.
 - Harness: gateway.sh runs a jar copy (a rebuild broke the running gateway).

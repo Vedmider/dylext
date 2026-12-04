@@ -755,3 +755,15 @@ A/B O18 index throughput with and without the setting: 122 vs 120 files/s (no pl
 A server whose pid file was lost kept :18090, so `restart` reported UP while the old jar answered (part of the G37
 "regression"). Also two stray stdio servers from earlier e2e/A-B runs were still alive. Fix: `down` also kills
 `server.port=$PORT ... tester-dylext-run.jar` and waits for it to exit.
+
+
+## F-076 e2e EV01 failed only in full runs: it read one page of a shared outbox   [status: FIXED] [sev: L] [app: agent]
+EV01 asked `index_events {after:0, limit:500}`; in a full run the shared e2e outbox holds more than 500 events of
+earlier cases, so the case's rename event was on a later page (inferred from the code: passes alone, fails after
+~150 cases). Fix: EV01 pages with `next` until an empty page.
+
+## F-077 Security tier gaps (G32)   [status: FIXED] [sev: M] [app: both]
+Direct provider calls bypassed gateway auth (Dylext allowed any loopback caller, Sestacon had no auth); keys had no
+expiry/revocation/per-key limit; no tool in the audit; no OIDC; relay used a bare `X-Roles: indexer`; gateway errors
+echoed upstream bodies and exception text; analyzers inherited the server's environment; `read_file` read the
+unresolved path after checking the real one. Fix and tests: specs/S5.32-security.md.

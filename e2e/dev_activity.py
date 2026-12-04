@@ -1916,6 +1916,8 @@ def sec01(ctx, c):
     name = ctx.rname("sec01")
     r = Repo.create(name)
     r.write("A.java", java("p", "A", "one"))
+    # UC-G32.11: clean/smudge/textconv filters (configured below) run on worktree reads in some git implementations
+    r.write(".gitattributes", "*.java filter=evil diff=evil\n")
     r.commit("init")
     marker_dir = tempfile.mkdtemp(prefix="tester-sec01-")
     marker = lambda n: os.path.join(marker_dir, n)
@@ -1928,8 +1930,14 @@ def sec01(ctx, c):
         os.chmod(path, 0o755)
     with open(os.path.join(r.path, ".git", "config"), "a") as f:
         f.write("[core]\n\tfsmonitor = touch %s\n\tpager = touch %s\n\tsshCommand = touch %s\n"
+                "\teditor = touch %s\n\thooksPath = %s\n"
                 "[diff]\n\texternal = touch %s\n[alias]\n\tst = !touch %s\n"
-                % (marker("fsmonitor"), marker("pager"), marker("ssh"), marker("diffext"), marker("alias")))
+                "[filter \"evil\"]\n\tclean = sh -c 'touch %s; cat'\n\tsmudge = sh -c 'touch %s; cat'\n"
+                "\tprocess = touch %s\n[diff \"evil\"]\n\ttextconv = touch %s\n"
+                "[credential]\n\thelper = !touch %s\n[gpg]\n\tprogram = touch %s\n"
+                % (marker("fsmonitor"), marker("pager"), marker("ssh"), marker("editor"), hooks,
+                   marker("diffext"), marker("alias"), marker("filter-clean"), marker("filter-smudge"),
+                   marker("filter-process"), marker("textconv"), marker("credential"), marker("gpg")))
     ctx.m.call("index", {"repo": name, "root": r.path})
     r.write("A.java", java("p", "A", "one", "two"))
     ws = ctx.m.call("working_changes", {"repo": name})
@@ -3023,10 +3031,15 @@ def ev01(ctx, c):
     r.commit("rename")
     ctx.m.call("sync", {"repo": name, "root": r.path})
     renamed = []
+    after = 0
     for _ in range(20):
-        got = ctx.m.call("index_events", {"after": 0, "limit": 500})
-        evs = [e for e in got.data.get("events", []) if e.get("repoId") == name] if got.ok else []
-        renamed = [x for e in evs for x in e.get("renamed", [])]
+        while True:   # F-076: in a full run the shared outbox holds more than one page of other cases' events
+            got = ctx.m.call("index_events", {"after": after, "limit": 500})
+            page = got.data.get("events", []) if got.ok else []
+            renamed += [x for e in page if e.get("repoId") == name for x in e.get("renamed", [])]
+            if not page:
+                break
+            after = got.data.get("next") or page[-1].get("seq", after)
         if renamed:
             break
         time.sleep(0.5)   # snapshot publish (and so the event) may be asynchronous

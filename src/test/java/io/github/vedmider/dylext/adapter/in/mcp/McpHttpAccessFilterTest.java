@@ -75,4 +75,20 @@ class McpHttpAccessFilterTest {
         verify(chain, never()).doFilter(any(), any());
         verify(resp).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     }
+
+    @Test
+    void withoutLoopbackBypassALoopbackCallerNeedsTheTokenToo() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        HttpServletResponse resp = resp();
+        new McpHttpAccessFilter("s3cret", false).doFilterInternal(req("127.0.0.1", null), resp, chain);
+        verify(chain, never()).doFilter(any(), any());
+        verify(resp).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    }
+
+    @Test
+    void withoutLoopbackBypassALoopbackCallerWithTheTokenIsAllowed() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        new McpHttpAccessFilter("s3cret", false).doFilterInternal(req("127.0.0.1", "s3cret"), resp(), chain);
+        verify(chain).doFilter(any(), any());
+    }
 }

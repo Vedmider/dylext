@@ -9,15 +9,22 @@ import io.github.vedmider.dylext.domain.port.in.LedgerUseCase;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
 import io.github.vedmider.dylext.domain.port.out.VcsClient;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -72,7 +79,7 @@ public class FileToolsService implements FileToolsUseCase {
     public FileLines readFile(String repo, String path, int from, int to) {
         String root = root(repo);
         Path file = inside(root, path);
-        byte[] bytes = bytes(file);
+        byte[] bytes = readChecked(root, file);
         if (binary(bytes)) {
             throw new IllegalArgumentException("binary file: " + path);
         }
@@ -81,7 +88,8 @@ public class FileToolsService implements FileToolsUseCase {
         int end = Math.min(lines.size(), to <= 0 ? lines.size() : to);
         end = Math.min(end, start + MAX_LINES - 1);
         String text = start > end ? "" : String.join("\n", lines.subList(start - 1, end));
-        String rel = Path.of(root).toAbsolutePath().normalize().relativize(file).toString().replace('\\', '/');
+        Path base = Path.of(root).toAbsolutePath().normalize();
+        String rel = base.relativize(base.resolve(path.replace('\\', '/')).normalize()).toString().replace('\\', '/');
         boolean dirty = vcs.workingChanges(root, rel).stream().anyMatch(c -> c.path().equals(rel));
         ledger.recordServed(null, "read_file", text, String.join("\n", lines));
         return new FileLines(rel, start, end, lines.size(), store.repoCursor(repo).orElse(null), dirty, text);
@@ -221,26 +229,44 @@ public class FileToolsService implements FileToolsUseCase {
         if (path == null || path.isBlank()) {
             throw new IllegalArgumentException("missing required argument: path");
         }
-        Path base = Path.of(root).toAbsolutePath().normalize();
-        Path file = base.resolve(path.replace('\\', '/')).normalize();
-        try {
-            if (!file.startsWith(base) || !Files.isRegularFile(file) || !file.toRealPath().startsWith(base.toRealPath())) {
-                throw new DylextToolException(ErrorCode.INVALID_SCOPE, "path is outside the repo or not a file: " + path);
-            }
-        } catch (IOException e) {
-            throw new DylextToolException(ErrorCode.INVALID_SCOPE, "path is outside the repo or not a file: " + path);
-        }
-        return file;
+        return realInside(root, path.replace('\\', '/'));
     }
 
-    private static byte[] bytes(Path file) {
+    /** The real path of {@code rel} if it is a regular file inside the repo's real root (S5.32 UC-G32.9). */
+    static Path realInside(String root, String rel) {
         try {
-            if (Files.size(file) > MAX_FILE_BYTES * 8) {
-                throw new IllegalArgumentException("file too large to read: " + file.getFileName());
+            Path base = Path.of(root).toRealPath();
+            Path lexical = base.resolve(rel).normalize();
+            if (lexical.startsWith(base)) {
+                Path real = lexical.toRealPath();
+                if (real.startsWith(base) && Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
+                    return real;
+                }
             }
-            return Files.readAllBytes(file);
+        } catch (IOException | InvalidPathException e) {
+            // reported as out of scope below
+        }
+        throw new DylextToolException(ErrorCode.INVALID_SCOPE, "path is outside the repo or not a file: " + rel);
+    }
+
+    /** Reads a path from {@link #realInside} without following a link swapped in since, then re-checks it. */
+    static byte[] readChecked(String root, Path real) {
+        try (SeekableByteChannel ch = Files.newByteChannel(real, Set.of(StandardOpenOption.READ,
+                LinkOption.NOFOLLOW_LINKS))) {
+            if (ch.size() > MAX_FILE_BYTES * 8) {
+                throw new IllegalArgumentException("file too large to read: " + real.getFileName());
+            }
+            byte[] bytes = new byte[(int) ch.size()];
+            ByteBuffer buf = ByteBuffer.wrap(bytes);
+            while (buf.hasRemaining() && ch.read(buf) > 0) {
+                // fill
+            }
+            if (!real.toRealPath().equals(real) || !real.startsWith(Path.of(root).toRealPath())) {
+                throw new IOException("moved out of the repo while reading");
+            }
+            return buf.position() == bytes.length ? bytes : Arrays.copyOf(bytes, buf.position());
         } catch (IOException e) {
-            throw new DylextToolException(ErrorCode.INVALID_SCOPE, "unreadable file: " + file.getFileName());
+            throw new DylextToolException(ErrorCode.INVALID_SCOPE, "unreadable file: " + real.getFileName());
         }
     }
 

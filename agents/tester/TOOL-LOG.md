@@ -54,3 +54,5 @@ FALLBACK | G17 XS02: where the gateway forwards X-Roles (a header string literal
 FALLBACK | G17 DX08: which file collides symbolPaths (index 20416 != stored 20415) | list_repos/outline | no tool reports per-file duplicate symbolPaths dropped by upsert | scratch Dups.java over the extractor |
 VERIFY | uri writers across langs | impact_of SymbolUri | need non-call refs (uri column writers) | grep src/main
 VERIFY | d2 callers of EvidenceRanker | analyze_impact | ground truth for ExplainSymbolService d2 row | grep ExplainSymbolService | 2026-12-03T23:16:51Z
+FALLBACK | find X-Dylext-Token/X-Roles uses across gateway+sestacon | outline(dylext-gateway) | outline lists symbols only; did not try search_text first (my miss) | grep -rn scoped to src/main | 2026-12-04T14:47:46Z
+FALLBACK | find code-corpus guard in sestacon | search_text(sestacon, regex) | search_text is literal; regex alternation returned 0 | grep -rn scoped src/main/java | 2026-12-04T15:03:03Z

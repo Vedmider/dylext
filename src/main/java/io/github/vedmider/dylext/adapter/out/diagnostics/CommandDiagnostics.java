@@ -2,6 +2,7 @@ package io.github.vedmider.dylext.adapter.out.diagnostics;
 
 import java.util.regex.Pattern;
 import java.util.Optional;
+import java.util.Set;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import io.github.vedmider.dylext.domain.port.out.DiagnosticsCacheStore;
@@ -39,6 +40,7 @@ public class CommandDiagnostics implements DiagnosticsPort {
     private final Duration deadline;
     private final DiagnosticsCacheStore store;
     private final String configHash;
+    private final Map<String, String> env;
     private final Map<String, CompletableFuture<Run>> cache = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, CompletableFuture<Run>> eldest) {
@@ -57,6 +59,13 @@ public class CommandDiagnostics implements DiagnosticsPort {
 
     /** {@code store} null = in-memory cache only (S5.23). */
     public CommandDiagnostics(String name, List<String> command, Duration deadline, DiagnosticsCacheStore store) {
+        this(name, command, deadline, store, sandboxEnv(System.getenv(), Set.of()));
+    }
+
+    /** {@code env}: the analyzer's whole environment, see {@link #sandboxEnv} (S5.32 UC-G32.7). */
+    public CommandDiagnostics(String name, List<String> command, Duration deadline, DiagnosticsCacheStore store,
+                              Map<String, String> env) {
+        this.env = Map.copyOf(env);
         this.name = name;
         this.command = command == null ? List.of() : command.stream().filter(s -> s != null && !s.isBlank()).toList();
         this.deadline = deadline;
@@ -129,7 +138,10 @@ public class CommandDiagnostics implements DiagnosticsPort {
         Path stderr;
         try {
             stderr = Files.createTempFile("dylext-analyzer-", ".err");
-            p = new ProcessBuilder(args).directory(new File(root)).redirectError(stderr.toFile()).start();
+            ProcessBuilder pb = new ProcessBuilder(args).directory(new File(root)).redirectError(stderr.toFile());
+            pb.environment().clear();
+            pb.environment().putAll(env);
+            p = pb.start();
         } catch (IOException e) {
             return new Run(Status.FAILED, null, "cannot start analyzer: " + e.getMessage());
         }
@@ -169,6 +181,20 @@ public class CommandDiagnostics implements DiagnosticsPort {
             p.destroyForcibly();
             return new Run(Status.FAILED, null, String.valueOf(e));
         }
+    }
+
+    /** Variables an analyzer may see; everything else of the server (DB, tokens, keys) is withheld. */
+    static final Set<String> ENV_ALLOW = Set.of("PATH", "HOME", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR",
+            "JAVA_HOME", "GOROOT", "GOPATH", "GOCACHE", "GOPROXY", "GOFLAGS", "PYTHONPATH", "VIRTUAL_ENV", "NODE_PATH");
+
+    public static Map<String, String> sandboxEnv(Map<String, String> parent, Set<String> extraAllowed) {
+        Map<String, String> out = new LinkedHashMap<>();
+        parent.forEach((k, v) -> {
+            if (v != null && (ENV_ALLOW.contains(k) || extraAllowed.contains(k))) {
+                out.put(k, v);
+            }
+        });
+        return out;
     }
 
     private Optional<String> safeFind(String key) {

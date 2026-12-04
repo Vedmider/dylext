@@ -4,6 +4,9 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -17,14 +20,29 @@ import java.security.MessageDigest;
  * local {@code dx} CLI and co-located clients working); a remote caller is allowed only when a token is
  * configured via {@code dylext.mcp.http.token} and presented in {@code X-Dylext-Token}. With no token set,
  * {@code /mcp} is localhost-only. The endpoint runs the full tool dispatcher, so it must not be openly remote.
+ * With {@code dylext.mcp.http.loopback-bypass=false} loopback callers need the token too (behind an authenticating
+ * gateway, specs/S5.32 UC-G32.1).
  */
 @Component
 public class McpHttpAccessFilter extends OncePerRequestFilter {
 
-    private final String token;
+    private static final Logger log = LoggerFactory.getLogger(McpHttpAccessFilter.class);
 
-    public McpHttpAccessFilter(@Value("${dylext.mcp.http.token:}") String token) {
+    private final String token;
+    private final boolean loopbackBypass;
+
+    public McpHttpAccessFilter(String token) {
+        this(token, true);
+    }
+
+    @Autowired
+    public McpHttpAccessFilter(@Value("${dylext.mcp.http.token:}") String token,
+                               @Value("${dylext.mcp.http.loopback-bypass:true}") boolean loopbackBypass) {
         this.token = token == null ? "" : token.trim();
+        this.loopbackBypass = loopbackBypass;
+        if (!loopbackBypass && this.token.isEmpty()) {
+            log.warn("dylext.mcp.http.loopback-bypass=false without dylext.mcp.http.token: every /mcp call is rejected");
+        }
     }
 
     @Override
@@ -35,14 +53,15 @@ public class McpHttpAccessFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (isLoopback(request.getRemoteAddr()) || tokenMatches(request)) {
+        if (loopbackBypass && isLoopback(request.getRemoteAddr()) || tokenMatches(request)) {
             chain.doFilter(request, response);
             return;
         }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
         response.getWriter().write(
-                "{\"error\":\"unauthorized: /mcp requires a loopback caller or a valid X-Dylext-Token\"}");
+                loopbackBypass ? "{\"error\":\"unauthorized: /mcp requires a loopback caller or a valid X-Dylext-Token\"}"
+                        : "{\"error\":\"unauthorized: /mcp requires a valid X-Dylext-Token\"}");
     }
 
     private boolean tokenMatches(HttpServletRequest request) {
