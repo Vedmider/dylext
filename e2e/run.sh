@@ -2,7 +2,7 @@
 # Runs the developer-activity gap finder against a throwaway pgvector, then tears it down.
 #   bash e2e/run.sh                     all cases
 #   bash e2e/run.sh --only O,B05        a subset (group letters or case ids)
-#   bash e2e/run.sh --report docs/DEV-ACTIVITY-GAP-REPORT.md
+#   bash e2e/run.sh --report /tmp/e2e-report.md
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Optional LOCAL, uncommitted overrides (e.g. an internal registry mirror). See .local.env.example.

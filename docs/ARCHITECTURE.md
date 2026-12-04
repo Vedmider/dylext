@@ -184,5 +184,5 @@ See `SKILL.md` → "Session memory".
 
 ## See also
 
-`AI-USAGE.md` (terse routing guide mirrored into tool descriptions), `ARCHITECTURE-ROADMAP.md`
-(where the ecosystem is going), and `EVIDENCE.md` (token-savings measurements).
+`AI-USAGE.md` (routing guide), `TOOLS.md` (every tool and argument), `EVIDENCE.md` (token-savings
+measurements), and `transformation/GAP-FIX-PLAN.md` (current engineering plan).

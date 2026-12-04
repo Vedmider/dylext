@@ -64,7 +64,7 @@ every unresolved call targets stdlib/third-party/dynamic code with no in-repo de
 parser already resolves **100% of what is in-principle resolvable**. (The sampled "methods with ≥1
 inbound caller" proxy reads lower, ~18–28%, because this library/test repo's methods are mostly
 framework entry points with no in-repo caller — a structural property, not a parser limit.) Raising
-this further needs cross-package type inference (Tier 3, `docs/TIER3-PLAN.md`), not better parsing.
+this further needs cross-package type inference, not better parsing.
 The symbol-count jumps come from newly captured structural symbols (Go struct fields / interface
 methods / consts; Python module vars / class attributes).
 

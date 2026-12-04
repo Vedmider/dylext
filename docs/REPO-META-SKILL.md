@@ -1,7 +1,6 @@
 # Skill: analyze-before-ingest (repo purpose/intent meta, C′ half-1)
 
-How an AI agent produces Dylext repo-meta. Pairs with the `set_summary` tool and the roadmap
-(`INGESTION-ROADMAP.md`, workstream B). The rule: **analyze the repo first, then attach purpose/intent
+How an AI agent produces Dylext repo-meta. Pairs with the `set_summary` tool. The rule: **analyze the repo first, then attach purpose/intent
 notes to symbols** — never snapshot structure Dylext already serves live.
 
 ## Rule

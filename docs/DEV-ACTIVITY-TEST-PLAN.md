@@ -7,7 +7,7 @@ Dylext's three layers (static index, live git view, session memory) stay truthfu
 **Method:** black-box. A harness (`e2e/dev_activity.py`) drives the real MCP server against real
 temporary git repos. Every case states the **desired** behaviour (the oracle). Where Dylext falls
 short the case is a **GAP**, reported with the observed evidence. Gaps are *identified* by this suite;
-each GAP becomes a bug fixed test-first. Current state: all 61 cases PASS (see `DEV-ACTIVITY-FINDINGS.md`).
+each GAP becomes a bug fixed test-first. Findings and their fixes: `agents/tester/FINDINGS.md`.
 
 **Statuses:** `PASS` (desired behaviour holds) · `GAP` (it does not) · `ERROR` (harness problem —
 must be investigated, never reported as a gap) · `SKIP` (environment can't run it).
@@ -125,7 +125,5 @@ mvn -B -DskipTests package            # builds target/dylext-1.0.0.jar
 bash e2e/run.sh                       # throwaway Postgres + all cases + teardown
 bash e2e/run.sh --only O,B            # a subset (group letters or case ids)
 bash scripts/dev-local.sh e2e         # same suite with --strict: exits 1 on any GAP/ERROR (CI gate)
-bash e2e/run.sh --report docs/DEV-ACTIVITY-GAP-REPORT.md
+bash e2e/run.sh --report /tmp/e2e-report.md   # per-case evidence as markdown
 ```
-Results of the latest run: `docs/DEV-ACTIVITY-GAP-REPORT.md` (per-case evidence) and
-`docs/DEV-ACTIVITY-FINDINGS.md` (root causes + suggested fix order).
