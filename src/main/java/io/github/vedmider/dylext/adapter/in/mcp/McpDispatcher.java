@@ -528,7 +528,7 @@ public class McpDispatcher {
             Map.entry("repo", "Indexed repo name, as listed by list_repos (e.g. dylext)."),
             Map.entry("workspacePath", "Absolute path inside an indexed repo; used instead of repo when you only know the folder."),
             Map.entry("symbolId", "Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath."),
-            Map.entry("symbol", "Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids."),
+            Map.entry("symbol", "Simple symbol name within repo (e.g. OrderService or save); an ambiguous name returns the candidate ids to pass as symbolId."),
             Map.entry("ids", "Symbol ids (repo:// URIs or legacy), at most 100."),
             Map.entry("path", "Repo-relative file path (e.g. src/main/java/a/B.java)."),
             Map.entry("pathPrefix", "Only results under this repo-relative folder (e.g. web/ or src/main/)."),

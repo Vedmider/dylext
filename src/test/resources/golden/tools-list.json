@@ -824,7 +824,7 @@
         },
         "symbol" : {
           "type" : "string",
-          "description" : "Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids."
+          "description" : "Simple symbol name within repo (e.g. OrderService or save); an ambiguous name returns the candidate ids to pass as symbolId."
         },
         "revision" : {
           "type" : "string",
@@ -879,7 +879,7 @@
         },
         "symbol" : {
           "type" : "string",
-          "description" : "Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids."
+          "description" : "Simple symbol name within repo (e.g. OrderService or save); an ambiguous name returns the candidate ids to pass as symbolId."
         },
         "revision" : {
           "type" : "string",

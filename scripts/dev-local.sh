@@ -54,7 +54,7 @@ test_harness() {
 }
 
 mcp_stdio() {
-  local jar="$REPO/target/dylext-0.1.0.jar"
+  local jar="$REPO/target/dylext-1.0.0.jar"
   [ -f "$jar" ] || ( cd "$REPO" && source env.sh && mvn -B -q -DskipTests package )
   echo "== dylext stdio MCP server (Ctrl-D to quit) =="
   java -Ddylext.mcp.stdio=true \

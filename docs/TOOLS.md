@@ -57,7 +57,7 @@ Blast radius of ONE symbol as persisted evidence: callers and covering tests, ea
 | `symbolId` | string |  | Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath. |
 | `repo` | string |  | Indexed repo name, as listed by list_repos (e.g. dylext). |
 | `workspacePath` | string |  | Absolute path inside an indexed repo; used instead of repo when you only know the folder. |
-| `symbol` | string |  | Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids. |
+| `symbol` | string |  | Simple symbol name within repo (e.g. OrderService or save); an ambiguous name returns the candidate ids to pass as symbolId. |
 | `revision` | string |  | Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served. |
 | `limit` | integer |  | Maximum rows returned (each tool documents its default and maximum). |
 | `tokenBudget` | integer |  | Token ceiling for the whole response; lowest-ranked rows move to omitted (drillable), never silently dropped. |
@@ -73,7 +73,7 @@ Explain ONE symbol: kind, signature, purpose, agent summary (if any), true total
 | `symbolId` | string |  | Symbol id: repo://<repo>/<path>#<symbolPath> (from any tool output) or legacy repo:path:symbolPath. |
 | `repo` | string |  | Indexed repo name, as listed by list_repos (e.g. dylext). |
 | `workspacePath` | string |  | Absolute path inside an indexed repo; used instead of repo when you only know the folder. |
-| `symbol` | string |  | Symbol by name (Type, Type#method, method) within repo; an ambiguous name returns the candidate ids. |
+| `symbol` | string |  | Simple symbol name within repo (e.g. OrderService or save); an ambiguous name returns the candidate ids to pass as symbolId. |
 | `revision` | string |  | Commit to answer at; only the indexed HEAD (HEAD or a sha prefix of it) is served. |
 | `limit` | integer |  | Maximum rows returned (each tool documents its default and maximum). |
 | `tokenBudget` | integer |  | Token ceiling for the whole response; lowest-ranked rows move to omitted (drillable), never silently dropped. |
