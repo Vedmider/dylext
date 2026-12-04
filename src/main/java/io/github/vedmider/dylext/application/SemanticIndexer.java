@@ -62,17 +62,21 @@ public class SemanticIndexer {
     @Scheduled(fixedDelayString = "${dylext.embedder.interval-ms:2000}",
             initialDelayString = "${dylext.embedder.interval-ms:2000}")
     void scheduled() {
-        if (embedder.getIfAvailable() == null || yielding() || !running.compareAndSet(false, true)) {
+        // F-078: under tool traffic only repos an agent is waiting on are embedded; polling must not starve them
+        if (embedder.getIfAvailable() == null || yielding() && wanted().isEmpty()
+                || !running.compareAndSet(false, true)) {
             return;
         }
         worker.execute(() -> {
             try {
                 long until = System.currentTimeMillis() + 60_000;
                 int n;
+                boolean busy;
                 do {
-                    n = runOnce();
-                } while (n >= batch && !yielding() && System.currentTimeMillis() < until);
-                if (n == 0 && System.currentTimeMillis() - lastGc > gcIntervalMs) {
+                    busy = yielding();
+                    n = runOnce(busy);   // busy: one wanted-only batch per tick
+                } while (!busy && n >= batch && !yielding() && System.currentTimeMillis() < until);
+                if (!busy && n == 0 && System.currentTimeMillis() - lastGc > gcIntervalMs) {
                     collectGarbage();
                 }
             } finally {
@@ -88,13 +92,22 @@ public class SemanticIndexer {
 
     /** One batch: backfill keys, embed the most useful missing keys; returns how many were embedded. */
     public int runOnce() {
+        return runOnce(false);
+    }
+
+    /** {@code wantedOnly}: embed only symbols of repos asked for recently. */
+    int runOnce(boolean wantedOnly) {
         Embedder e = embedder.getIfAvailable();
         if (e == null || (role != null && role.reader())) {
             return 0;
         }
         try {
             store.backfillKeys(1000);
-            List<EmbeddingStore.Pending> todo = store.missing(e.model(), batch, wanted());
+            List<String> wanted = wanted();
+            List<EmbeddingStore.Pending> todo = store.missing(e.model(), batch, wanted);
+            if (wantedOnly) {
+                todo = todo.stream().filter(EmbeddingStore.Pending::preferred).toList();
+            }
             if (todo.isEmpty()) {
                 recovered();
                 return 0;

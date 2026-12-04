@@ -938,6 +938,7 @@ c=50 p95 analyze 2.8 s, 0 errors, sync under load 7.7 s vs 2.3 s idle. R0 also f
 ### Final live MCP pass (after all steps)
 Repeat the 35-call pass through the gateway on a fresh fixture; each use case marked "MCP-checkable" (G1.1, G2.1, G3.1,
 G4.1-G4.3, G5.1, G6.1, G7.1, G8.1, G9.1, G11.3, G11.4, G11.7, G12.1, G16.1) is called once with `dx` and its expected outcome recorded in the handoff.
+Result: `e2e/live_pass.py --with-outage`, 16/16 PASS (G12.1 obsolete: vector mode removed in S5.12); found F-078.
 
 ### Deferred
 Nothing. Every known item is planned as G1-G37 (recall embedder quality is part of G11 phase e).

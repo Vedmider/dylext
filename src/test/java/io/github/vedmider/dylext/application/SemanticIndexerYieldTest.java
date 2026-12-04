@@ -7,8 +7,11 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -27,7 +30,7 @@ class SemanticIndexerYieldTest {
         SemanticIndexer s = new SemanticIndexer(store, beans.getBeanProvider(Embedder.class), 32, 600_000, null,
                 activity, 3000);
         when(embedder.model()).thenReturn("m");
-        when(store.missing(anyString(), anyInt(), org.mockito.ArgumentMatchers.anyList())).thenReturn(List.of());
+        when(store.missing(anyString(), anyInt(), anyList())).thenReturn(List.of());
         return s;
     }
 
@@ -39,7 +42,7 @@ class SemanticIndexerYieldTest {
         indexer(activity).scheduled();
         Thread.sleep(200);
 
-        verify(store, never()).missing(anyString(), anyInt(), org.mockito.ArgumentMatchers.anyList());
+        verify(store, never()).missing(anyString(), anyInt(), anyList());
     }
 
     @Test
@@ -47,5 +50,22 @@ class SemanticIndexerYieldTest {
         indexer(new InteractiveActivity()).scheduled();
 
         verify(store, timeout(2000)).missing("m", 32, List.of());
+    }
+
+    @Test
+    void aRepoAnAgentIsWaitingOnIsEmbeddedEvenWhileToolCallsArrive() throws Exception {
+        InteractiveActivity activity = new InteractiveActivity();
+        activity.touch();
+        SemanticIndexer s = indexer(activity);
+        when(store.missing(anyString(), anyInt(), anyList())).thenReturn(List.of(
+                new EmbeddingStore.Pending("k-wanted", "t", true), new EmbeddingStore.Pending("k-other", "t", false)));
+        when(embedder.embed(anyList()))
+                .thenReturn(new Embedder.Batch("m", 2, List.of(new float[] {1, 0})));
+        s.want("r1");
+
+        s.scheduled();
+
+        verify(store, timeout(2000)).save(eq("m"), eq(2), eq(List.of("k-wanted")), any());
+        verify(embedder, timeout(2000)).embed(List.of("t"));
     }
 }

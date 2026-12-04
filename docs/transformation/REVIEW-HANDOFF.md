@@ -795,6 +795,7 @@ Standing rule from the user: after EVERY iteration, update this file in the same
 - G35/S5.35 part 1: SN01-04; F-073 SnapshotJanitor. UC-G35.1-4 need design decisions.
 - G37/S5.37: bounded workflow pool (`dylext.workflow.max-concurrent-steps`), no common-pool work, store-backed `index_activity` (V38/SQLite V13); F-074 `plan_cache_mode=force_custom_plan` (analyze p50 600 -> 150 ms); F-075 orphan test server. c=50 latency is queueing (p95 analyze 2.8 s), criterion corrected.
 - G32/S5.32: internal provider tokens (X-Dylext-Token / X-Sestacon-Token, loopback-bypass=false), startup security posture WARNs, key expiry/rate/reloadable file, gateway.audit with tool, OIDC (nimbus 9.40), relay tokens, client-safe gateway errors, analyzer env allow-list, read_file TOCTOU; docs/SECURITY-HARDENING.md (gateway). F-076 EV01 paging.
+- Final live MCP pass: `e2e/live_pass.py [--with-outage]` through the gateway on a fresh fixture: G1.1, G2.1, G3.1, G4.1-4.3, G5.1, G6.1, G7.1, G8.1, G9.1, G11.3, G11.4, G11.7, G16.1 PASS (16/16, G12.1 obsolete since S5.12). Found F-078 (polling starved embedding).
 - G31/S5.31: binary-search envelope fit; the measured UCs wait for a quiet machine.
 - Flake seen once under load: e2e EV01 (rename event) - passed alone; not reproduced.
 - Harness: gateway.sh runs a jar copy (a rebuild broke the running gateway).

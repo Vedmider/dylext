@@ -5,7 +5,11 @@ import java.util.List;
 /** Symbol vectors keyed by embed text and model (specs/S5.11b). */
 public interface EmbeddingStore {
 
-    record Pending(String embedKey, String text) {
+    /** {@code preferred}: the symbol belongs to one of the repos asked for (embedded even under load, F-078). */
+    record Pending(String embedKey, String text, boolean preferred) {
+        public Pending(String embedKey, String text) {
+            this(embedKey, text, false);
+        }
     }
 
     record Progress(int embedded, int total) {

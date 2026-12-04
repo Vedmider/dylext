@@ -767,3 +767,11 @@ Direct provider calls bypassed gateway auth (Dylext allowed any loopback caller,
 expiry/revocation/per-key limit; no tool in the audit; no OIDC; relay used a bare `X-Roles: indexer`; gateway errors
 echoed upstream bodies and exception text; analyzers inherited the server's environment; `read_file` read the
 unresolved path after checking the real one. Fix and tests: specs/S5.32-security.md.
+
+
+## F-078 An agent polling semantic search starved its own repo's embedding   [status: FIXED] [sev: M] [app: dylext]
+Scenario: final live MCP pass (UC-G11.4). A fresh 23-symbol repo stayed at 9/23 embedded for 2 min while the agent
+polled `search_symbols {mode: semantic}` every 3 s: each call is tool traffic, and `SemanticIndexer` yields all
+embedding while traffic arrived within `quiet-ms` (3 s), so the wanted repo (F-062) never got a batch.
+Fix: under traffic one batch per tick of wanted repos only (`Pending.preferred`), backlog and GC still yield.
+Test `SemanticIndexerYieldTest.aRepoAnAgentIsWaitingOnIsEmbeddedEvenWhileToolCallsArrive` (red first). Live: G11.4 PASS.

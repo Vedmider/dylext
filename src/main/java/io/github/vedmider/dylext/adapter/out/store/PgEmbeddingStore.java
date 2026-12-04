@@ -65,7 +65,7 @@ public class PgEmbeddingStore implements EmbeddingStore {
                 """, rs -> {
             if (out.size() < limit) {
                 out.putIfAbsent(rs.getString(1), new Pending(rs.getString(1), EmbedText.of(rs.getString(2),
-                        rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6))));
+                        rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)), rs.getInt(7) == 0));
             }
         }, args.toArray());
         return new ArrayList<>(out.values());
