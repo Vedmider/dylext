@@ -60,3 +60,8 @@
 ## S5.34 routing rows
 - tester-prompt.md: the routing table lists `find_files`, `read_file` and `search_text` (S5.34) for file lookups,
   verbatim reads and body search, so those needs no longer fall back to grep/read. Takes effect next session.
+
+## gateway.sh runs a copy of the jar
+- Found while re-running the probe: rebuilding the gateway (`mvn package`) under a running gateway broke its class loading
+  (`ClassNotFoundException ch.qos.logback...ThrowableProxy`), every proxied `/api` call timed out and four probe cases
+  read as GAPs. `gateway.sh up` now runs `/tmp/tester-dylext-gateway-run.jar` (as `dylext.sh` already did).

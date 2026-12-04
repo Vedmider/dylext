@@ -6,14 +6,16 @@ JAR="$GW/target/dylext-gateway-0.2.0.jar"
 LOG=/tmp/dylext-gateway.log
 PORT=18070
 ENV=/local/IdeaProjects/dylext/env.sh
-MATCH='[d]ylext-gateway-.*\.jar'   # any version; bracket trick never matches this script's own cmdline
+MATCH='[d]ylext-gateway-.*\.jar|[t]ester-dylext-gateway-run\.jar'   # any version; bracket trick never matches this script's own cmdline
 
 case "${1:-}" in
   up)
     if pgrep -f "$MATCH" >/dev/null 2>&1; then echo "already up http://localhost:$PORT"; exit 0; fi
     [ -f "$JAR" ] || ( cd "$GW" && { [ -f "$ENV" ] && source "$ENV"; } ; mvn -B -q -DskipTests package )
     [ -f "$ENV" ] && source "$ENV"
-    nohup java -jar "$JAR" >"$LOG" 2>&1 </dev/null & disown
+    # run a copy: a later `mvn package` rewrites target/*.jar and breaks lazy class loading in the running JVM
+    RUN_JAR=/tmp/tester-dylext-gateway-run.jar; cp "$JAR" "$RUN_JAR"
+    nohup java -jar "$RUN_JAR" >"$LOG" 2>&1 </dev/null & disown
     for _ in $(seq 1 30); do
       curl -s -m3 http://localhost:$PORT/actuator/health 2>/dev/null | grep -q UP && {
         echo "UP http://localhost:$PORT (pid $(pgrep -f "$MATCH" | head -1))"; exit 0; }
