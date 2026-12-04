@@ -1,5 +1,7 @@
 package io.github.vedmider.dylext.application;
 
+import io.github.vedmider.dylext.domain.analysis.ErrorCode;
+import io.github.vedmider.dylext.domain.analysis.DylextToolException;
 import io.github.vedmider.dylext.domain.port.in.LedgerUseCase;
 import io.github.vedmider.dylext.domain.port.out.Tokenizer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +58,10 @@ public class ContextService implements RetrieveUseCase {
                     + " - index behind HEAD (sync still running or failed); retry in a few seconds");
         }
         if (symbols.isEmpty()) {
+            store.skippedFile(repo, filePath).ifPresent(f -> {
+                throw new DylextToolException(ErrorCode.INVALID_SCOPE, "file is " + f.kind() + " (" + f.language()
+                        + "), not analysable: " + filePath + " - use read_file or search_text for its text");
+            });
             throw new NoSuchElementException("file not indexed in repo " + repo + ": " + filePath
                     + " - check the path (repo-relative) or (re)index the repo");
         }

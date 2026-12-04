@@ -48,6 +48,10 @@ Cursor: `.cursor/mcp.json`; Kiro: `.kiro/settings/mcp.json`):
 }
 ```
 
+Preferred when the gateway runs (code + knowledge tools in one endpoint): point an HTTP MCP client at
+`POST http://localhost:18070/mcp` (remote setups: an API key or OIDC bearer token, see
+`../dylext-gateway/docs/SECURITY-HARDENING.md`).
+
 ### 3. Index this repo once, then verify
 
 ```
@@ -76,9 +80,9 @@ One-line version: **blast-radius / pre-edit context / explain a symbol → the D
 exact where / show / live edits → Dylext (`search_symbols`,
 `outline`, `get_digest`, `expand`, `working_changes`); concept / why / prose → Sestacon
 (the agent calls `/api/retrieve` for chunks or `/api/chat` for a grounded answer); verify code
-citations → Dylext `verify_claims`.** The **agent is the semantic layer** that blends the two. Use
-`grep`/read-whole-file only when the target isn't indexed code (arbitrary text, logs, config) —
-otherwise you're spending tokens this server exists to save.
+citations → Dylext `verify_claims`; config, docs, SQL or any file → `find_files`, `read_file`, `search_text`;
+review your edit or a PR → `review_change`, `review_pull_request`.** The **agent is the semantic layer** that
+blends the two. Plain `grep`/read-whole-file is the last resort — these tools exist to save those tokens.
 
 ## Two ways to adopt the policy
 

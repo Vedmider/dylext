@@ -70,6 +70,7 @@ public class PgDigestStore implements DigestStore {
         atomically(() -> {
             jdbc.update("DELETE FROM edges WHERE repo=?", repo);
             jdbc.update("DELETE FROM symbols WHERE repo=?", repo);   // cascades skeletons + summaries
+            jdbc.update("DELETE FROM repo_skipped_files WHERE repo=?", repo);
             jdbc.update("UPDATE repo_state SET git_cursor=NULL, graph_version = graph_version + 1 WHERE repo=?", repo);
         });
     }
@@ -255,7 +256,30 @@ public class PgDigestStore implements DigestStore {
         jdbc.update("DELETE FROM edges WHERE repo=? AND src_id IN "
                 + "(SELECT id FROM symbols WHERE repo=? AND file_path=?)", repo, repo, filePath);
         jdbc.update("DELETE FROM symbols WHERE repo=? AND file_path=?", repo, filePath);
+        jdbc.update("DELETE FROM repo_skipped_files WHERE repo=? AND file_path=?", repo, filePath);
         bumpGraphVersion(repo);
+    }
+
+    @Override
+    public void saveSkippedFiles(String repo, java.util.Collection<String> paths, List<SkippedFile> files) {
+        atomically(() -> {
+            if (paths == null) {
+                jdbc.update("DELETE FROM repo_skipped_files WHERE repo=?", repo);
+            } else if (!paths.isEmpty()) {
+                jdbc.update("DELETE FROM repo_skipped_files WHERE repo=? AND file_path = ANY (?)", repo,
+                        paths.toArray(String[]::new));
+            }
+            jdbc.batchUpdate("INSERT INTO repo_skipped_files (repo, file_path, language, kind) VALUES (?,?,?,?) "
+                    + "ON CONFLICT (repo, file_path) DO UPDATE SET language = excluded.language, kind = excluded.kind",
+                    files.stream().map(f -> new Object[] {repo, f.path(), f.language(), f.kind()}).toList());
+        });
+    }
+
+    @Override
+    public Optional<SkippedFile> skippedFile(String repo, String path) {
+        return jdbc.query("SELECT file_path, language, kind FROM repo_skipped_files WHERE repo=? AND file_path=?",
+                (rs, i) -> new SkippedFile(rs.getString(1), rs.getString(2), rs.getString(3)), repo, path)
+                .stream().findFirst();
     }
 
     @Override

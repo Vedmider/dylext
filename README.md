@@ -13,46 +13,54 @@ agent spends rediscovering a codebase. A token-savings ledger and an A/B harness
 
 ## What it's for / what questions it answers
 
-Dylext is the **exact-code + live-state layer**, and the **single MCP endpoint** the AI talks to
-(it also federates to the other two). It answers precise, token-cheap questions about code you can
-name, plus what you're editing *right now* — returning one symbol's skeleton or span, never a whole
-file.
+Dylext is the **exact-code + live-state layer** behind the gateway. It answers precise, token-cheap questions
+about code you can name, its blast radius, and what you're editing *right now* — returning skeletons, spans
+and ranked evidence rows, never a whole file unless you ask for it.
 
 Use it to answer:
-- "Jump to `effectiveTopK` / show me `RetrieveController`." → exact symbol, signature, or span.
-- "Give me the outline of this file." → every symbol's one-line skeleton.
-- "Show the body of just this method." → `expand` returns that span only.
-- "What calls this symbol, and which tests cover it?" → `impact_of` (blast radius).
-- "What am I changing right now?" → `working_changes` (uncommitted diff vs HEAD).
-- "What changed recently?" → `recent_changes` (commits).
-- "How many tokens am I saving?" → `ledger`.
+- "Before I edit X, what breaks?" → `analyze_impact` (callers, tests, interface users; `depth` 1..3).
+- "Explain this symbol" → `explain_symbol`; "context for this task" → `prepare_implementation_context`.
+  All three persist their evidence; `get_evidence` drills in, `analysis_metrics` shows whether they pay off.
+- "Jump to / outline / show only this body" → `search_symbols` (lexical | semantic | hybrid), `outline`,
+  `get_digest`, `expand`.
+- "Find a file / read it / grep inside bodies" → `find_files`, `read_file`, `search_text` (any file type).
+- "What am I changing, and is it safe?" → `working_changes`, `change_set`, `review_change`,
+  `review_pull_request` (rules: callers not updated, untested change, override contract, endpoint changed,
+  repo REVIEW.md rules, optional external analyzers via SARIF).
+- "Is this id real?" → `verify_symbols`, `verify_claims`.
+- "How many tokens am I saving?" → `ledger`, `savings`.
 
-Dylext serves **only dynamic code context** — it does not do doc retrieval. Documentation is served by
-**Sestacon**, and both sit behind the **gateway** (`:18070`), which is the single ingress: the AI calls
-the gateway for code (MCP `/mcp` → Dylext) or docs (REST `/api/retrieve` → Sestacon). Neither provider
-calls the other. Full routing and flow in `docs/ARCHITECTURE.md`.
+Dylext serves **code context only**. Documentation is **Sestacon**; both sit behind the **gateway**
+(`:18070`), the single ingress. The gateway adds knowledge tools (`search_knowledge`, `resolve_context`,
+`get_document`, working drafts) and attaches `linkedKnowledge` to `prepare`/`explain`. Dylext never calls
+Sestacon for answers; it only uses it as the embedder for semantic symbol search. See `docs/ARCHITECTURE.md`.
 
 ## Tools (MCP, JSON-RPC over stdio or HTTP `POST /mcp`)
 
-`list_repos` · `repo_overview` · `languages` · `outline` · `search_symbols` · `get_digest` · `expand` · `impact_of` · `recent_changes` ·
-`working_changes` · `index` · `sync` · `verify_claims` · `ledger`
+Discovery: `list_repos` `repo_overview` `languages` `outline` `search_symbols` `get_digest` `expand`
+`find_files` `read_file` `search_text` `code_corpus` · Workflow: `analyze_impact` `explain_symbol`
+`prepare_implementation_context` `get_evidence` `analysis_metrics` · Change review: `change_set` `get_change_set`
+`review_change` `review_pull_request` `get_review_rule` · Live state: `working_changes` `recent_changes`
+`index_events` · Grounding: `verify_symbols` `verify_claims` · Index: `index` `sync` `ingest_signals`
+`set_summary` · Session memory: `session_*` · Accounting: `ledger` `savings` `impact_of` (raw).
 
-`answer` is the unified front door: it classifies the question (code vs doc intent), fans out to
-the symbol index and/or Sestacon docs, and returns merged, evidence-backed citations (symbol
-locations + doc sources). Each side degrades independently.
-
-Every `tools/call` response carries a `tokens` footer (running ledger totals).
+Responses use contract v2 by default (`repo://` URIs, compact evidence rows); `contractVersion: 1` keeps the old
+shape. `tools/list` declares every argument with its JSON type. Reads are fresh: a commit, rebase or edit is
+synced before the answer, bounded by `dylext.freshness.max-wait-ms` (past it: `staleness_unverified`).
+`outline`, `get_digest` and `search_symbols` answer at the indexed HEAD only; another `revision` is rejected.
 
 ## Architecture
 
 Hexagonal. Domain is transport/storage/git-agnostic.
-- **in-ports:** Index, Retrieve, Impact, DynamicContext, Sync, Ledger.
-- **out-ports:** DigestStore, SkeletonExtractor, Summarizer, VcsClient, Tokenizer, LedgerStore.
-- **adapters:** MCP stdio (`adapter/in/mcp`), Postgres (`adapter/out/store`), JavaParser
-  (`adapter/out/parser`), JGit (`adapter/out/vcs`), NoOp summarizer (`adapter/out/summarize`).
+- **in-ports:** Index, Retrieve, Impact, DynamicContext, Sync, Ledger, workflow use cases, Review, FileTools.
+- **out-ports:** DigestStore, SnapshotStore, EmbeddingStore, SkeletonExtractor, VcsClient, Diagnostics, ...
+- **adapters:** MCP stdio + HTTP (`adapter/in/mcp`, one `ToolHandler` bean per tool group), Postgres or SQLite
+  (`adapter/out/store`), JavaParser + sidecars (`adapter/out/parser`), JGit (`adapter/out/vcs`).
 
-Static context is keyed by content hash (cache-friendly, incremental). Dynamic context is computed
-on read from git, never cached stale. Summaries are opt-in (default NoOp = extractive-only).
+Static context is keyed by content hash. Workflow tools read an immutable **snapshot** of the call graph per
+(revision, worktree): edges and symbol membership are stored once per file content (`edge_sets`, `symbol_sets`),
+a snapshot is a manifest of one row per tracked file with its `kind` (source, parse_failed, generated, binary,
+unsupported). Several instances can share one store (opt-in owner lease; readers follow the owner).
 
 ## Languages — swappable parser Lego
 
@@ -91,24 +99,30 @@ docker compose up -d
 
 ```bash
 source env.sh
-mvn -B clean verify     # 130 unit + 67 Testcontainers ITs
-bash scripts/dev-local.sh e2e   # 61 developer-activity cases on real git repos (strict gate)
+mvn -B verify                                  # ~520 unit + ~310 Testcontainers ITs (Postgres)
+mvn -B verify -Ddylext.it.store=sqlite -Dtest=NoSuch -Dsurefire.failIfNoSpecifiedTests=false   # ITs on SQLite
+bash e2e/run.sh --strict                       # ~155 developer-activity cases on real git repos
+python3 e2e/live_pass.py                       # MCP use cases through the gateway on a fresh fixture
+python3 e2e/latency.py [--concurrency 50]      # workflow-tool p50/p95
 ```
-
-The e2e suite (`e2e/dev_activity.py`, plan in `docs/DEV-ACTIVITY-TEST-PLAN.md`) covers fresh
-downloads, git lifecycle, branches, odd files, multi-module repos and agent sessions.
 
 ## Run locally
 
 ```bash
-bash scripts/dev-local.sh up      # build image (mirror) + pgvector + app, wait for health
-bash scripts/dev-local.sh test    # A/B token-savings harness (see docs/EVIDENCE.md)
-bash scripts/dev-local.sh mcp      # run as a stdio MCP server for an MCP client
-bash scripts/dev-local.sh down     # tear down + wipe data
+bash scripts/dev-local.sh up      # pgvector + app as containers, wait for health
+bash scripts/dev-local.sh mcp     # stdio MCP server for an MCP client
+bash scripts/dev-local.sh down    # tear down + wipe data
+java -jar target/dylext-*.jar --spring.profiles.active=sqlite --dylext.sqlite.path=/path/dylext.db   # no Docker
 ```
 
-Persistence always runs in Docker (pgvector). The app itself runs either as a container (compose)
-or as a plain `java -jar` on the host — no Kubernetes required.
+Key settings: `DB_URL` (Postgres) or the `sqlite` profile; `dylext.parsers.<lang>=<url>` (sidecars);
+`dylext.embedder.url` (Sestacon `/api/embed`, enables semantic search); `dylext.diagnostics.command` /
+`dylext.diagnostics.analyzers.<name>` (SARIF analyzers, env allow-list `dylext.diagnostics.env-allow`);
+`dylext.workflow.max-concurrent-steps` (default 8); `dylext.store.lease.enabled` (multi-instance).
+
+Security: `/mcp` over HTTP is loopback-only unless `dylext.mcp.http.token` is set; behind an authenticating
+gateway set `dylext.mcp.http.loopback-bypass=false` so every caller needs `X-Dylext-Token`. See
+`../dylext-gateway/docs/SECURITY-HARDENING.md`.
 
 ## Tester agent (Dylext + Sestacon QA)
 
@@ -118,7 +132,8 @@ bugs and uncovered cases, logs them in `agents/tester/FINDINGS.md`, and fixes th
 
 ```bash
 bash agents/install-agent.sh                 # installs + validates ~/.kiro/agents/dylext-sestacon-tester.json
-bash agents/tester/dylext.sh up              # Dylext on :18090 (own Postgres); agent calls it via agents/tester/dx
+bash agents/tester/dylext.sh up              # Dylext on :18090 (own Postgres)
+bash agents/tester/gateway.sh up             # gateway on :18070; agents/tester/dx calls it
 kiro-cli chat --agent dylext-sestacon-tester # then: "start"
 ```
 
@@ -127,18 +142,9 @@ disabled by Kiro enterprise policy; `dx` uses the HTTP `/mcp` endpoint instead.
 
 ## Standalone vs composed
 
-Dylext and Sestacon run **independently** or **together** — the dependency is one-way
-(Dylext → Sestacon) and optional.
-
-- **Standalone:** run Dylext alone; all code tools work. Only `explain`/`recall`/`answer`'s doc side
-  degrades (empty) when no doc service is reachable — code evidence is still returned.
-- **Composed:** start Sestacon (`bash scripts/dev-local.sh up` in that repo, :18080), then point
-  Dylext at it with `RAG_URL`. The `answer` tool then blends code + docs, propagating the caller's
-  `roles` into Sestacon's RBAC so permission-aware retrieval holds across the boundary.
-  Container: `compose` already defaults `RAG_URL=http://host.docker.internal:18080`; host jar:
-  `RAG_URL=http://localhost:18080 bash scripts/dev-local.sh mcp`.
-
-Sestacon never depends on Dylext, so it is unaffected by whether Dylext is present.
+- **Standalone:** every code tool works; semantic search falls back to lexical (`semantic_unavailable`).
+- **Composed:** run Sestacon (:18080) and the gateway (:18070); point MCP clients at the gateway. Dylext uses
+  Sestacon only as its embedder (`dylext.embedder.url`); prose and knowledge come through the gateway.
 
 ## Token savings
 

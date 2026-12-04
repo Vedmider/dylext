@@ -451,7 +451,9 @@ public class McpDispatcher {
 
     /** Optional arguments per tool (S5.6); required ones come from the {@code tool(...)} call. */
     private static final Map<String, List<String>> OPTIONAL = Map.ofEntries(
-            Map.entry("search_symbols", List.of("topK", "pathPrefix", "mode")),
+            Map.entry("search_symbols", List.of("topK", "pathPrefix", "mode", "revision")),
+            Map.entry("outline", List.of("revision")),
+            Map.entry("get_digest", List.of("revision")),
             Map.entry("find_files", List.of("limit")),
             Map.entry("read_file", List.of("from", "to")),
             Map.entry("search_text", List.of("regex", "pathPrefix", "limit")),

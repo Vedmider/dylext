@@ -775,3 +775,12 @@ polled `search_symbols {mode: semantic}` every 3 s: each call is tool traffic, a
 embedding while traffic arrived within `quiet-ms` (3 s), so the wanted repo (F-062) never got a batch.
 Fix: under traffic one batch per tick of wanted repos only (`Pending.preferred`), backlog and GC still yield.
 Test `SemanticIndexerYieldTest.aRepoAnAgentIsWaitingOnIsEmbeddedEvenWhileToolCallsArrive` (red first). Live: G11.4 PASS.
+
+## F-079 Two concurrent syncs of one repo published a snapshot that did not match its revision   [status: FIXED] [sev: H] [app: dylext]
+Scenario: UC-G35.4 stress (`SnapshotStressFromSpecIT`, two syncs per commit). A READY snapshot at revision r listed
+`p/C2.java` and its symbols although C2 was deleted at r; with one sync per commit every snapshot matched. 48
+"publish failed: snapshot is READY, not BUILDING" WARNs in the same run (the F-043 symptom under real concurrency).
+Root cause: `SyncService.sync` was not serialised; both calls read the same cursor, one applied the diff, the other
+captured an incremental snapshot from a parent/changed-path set computed against the moved cursor.
+Fix: per-repo lock around `sync` (in-process; across instances the owner lease already allows one writer).
+Test: the stress IT (red before, green after, 0 publish WARNs).

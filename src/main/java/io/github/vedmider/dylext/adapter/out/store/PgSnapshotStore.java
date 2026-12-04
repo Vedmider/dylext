@@ -27,7 +27,7 @@ public class PgSnapshotStore implements SnapshotStore {
     private static final RowMapper<Snapshot> MAPPER = PgSnapshotStore::map;
     private static final RowMapper<FileRow> FILE_MAPPER = (rs, i) -> new FileRow(rs.getString("snapshot_id"),
             rs.getString("repo_path"), rs.getString("language"), rs.getString("content_hash"),
-            rs.getString("parse_status"));
+            rs.getString("parse_status"), rs.getString("kind"));
 
     private final JdbcTemplate jdbc;
 
@@ -82,12 +82,30 @@ public class PgSnapshotStore implements SnapshotStore {
     private void copyManifest(String snapshotId, String repo) {
         captured(snapshotId, FILES);
         jdbc.update("DELETE FROM files WHERE snapshot_id = ?", snapshotId);
-        jdbc.update("""
-                INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status)
-                SELECT ?, file_path, language, content_hash,
-                       CASE WHEN content_hash LIKE 'unparsed:%' THEN 'parse_error' ELSE 'parsed' END
-                FROM symbols WHERE repo = ? AND symbol_path = '<module>'
-                """, snapshotId, repo);
+        insertManifest(snapshotId, repo, null);
+    }
+
+    // S5.35b: paths the parser output is not worth analysing as hand-written code
+    static String generated(String col) {
+        return "(" + col + " LIKE 'target/%' OR " + col + " LIKE '%/target/%' OR " + col + " LIKE 'build/%' OR "
+                + col + " LIKE '%/build/%' OR " + col + " LIKE '%node_modules/%' OR " + col + " LIKE '%generated/%' OR "
+                + col + " LIKE '%generated-sources/%' OR " + col + " LIKE '%.min.js' OR " + col + " LIKE '%\\_pb2.py' "
+                + "ESCAPE '\\' OR " + col + " LIKE '%.pb.go')";
+    }
+
+    private void insertManifest(String snapshotId, String repo, String[] onlyPaths) {
+        String only = onlyPaths == null ? "" : " AND file_path = ANY (?)";
+        Object[] args = onlyPaths == null ? new Object[] {snapshotId, repo} : new Object[] {snapshotId, repo, onlyPaths};
+        jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status, kind) "
+                + "SELECT ?, file_path, language, content_hash, "
+                + "CASE WHEN content_hash LIKE 'unparsed:%' THEN 'parse_error' ELSE 'parsed' END, "
+                + "CASE WHEN content_hash LIKE 'unparsed:%' THEN 'parse_failed' WHEN " + generated("file_path")
+                + " THEN 'generated' ELSE 'source' END "
+                + "FROM symbols WHERE repo = ? AND symbol_path = '<module>'" + only
+                + " ON CONFLICT (snapshot_id, repo_path) DO NOTHING", args);
+        jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status, kind) "
+                + "SELECT ?, file_path, language, '', 'skipped', kind FROM repo_skipped_files WHERE repo = ?" + only
+                + " ON CONFLICT (snapshot_id, repo_path) DO NOTHING", args);
     }
 
     @Override
@@ -121,19 +139,11 @@ public class PgSnapshotStore implements SnapshotStore {
         String[] paths = changedPaths.toArray(String[]::new);
         captured(snapshotId, FILES | SYMBOLS);
         jdbc.update("DELETE FROM files WHERE snapshot_id = ?", snapshotId);
-        jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status) "
-                + "SELECT ?, repo_path, language, content_hash, parse_status FROM files "
+        // unchanged files keep the parent's manifest row and symbol set (O(files), no per-symbol copy)
+        jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status, symbol_set, kind) "
+                + "SELECT ?, repo_path, language, content_hash, parse_status, symbol_set, kind FROM files "
                 + "WHERE snapshot_id = ? AND repo_path <> ALL (?)", snapshotId, parentId, paths);
-        jdbc.update("""
-                INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status)
-                SELECT ?, file_path, language, content_hash,
-                       CASE WHEN content_hash LIKE 'unparsed:%' THEN 'parse_error' ELSE 'parsed' END
-                FROM symbols WHERE repo = ? AND symbol_path = '<module>' AND file_path = ANY (?)
-                """, snapshotId, s.repo(), paths);
-        jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", snapshotId);
-        jdbc.update("INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) "
-                + "SELECT ?, symbol_id, version_hash, file_path FROM snapshot_symbols "
-                + "WHERE snapshot_id = ? AND file_path <> ALL (?)", snapshotId, parentId, paths);
+        insertManifest(snapshotId, s.repo(), paths);
         insertSymbols(snapshotId, s.repo(), paths);
         return true;
     }
@@ -242,7 +252,7 @@ public class PgSnapshotStore implements SnapshotStore {
 
     private void copySymbols(String snapshotId, String repo) {
         captured(snapshotId, SYMBOLS);
-        jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", snapshotId);
+        jdbc.update("UPDATE files SET symbol_set = NULL WHERE snapshot_id = ?", snapshotId);
         insertSymbols(snapshotId, repo, null);
     }
 
@@ -269,8 +279,17 @@ public class PgSnapshotStore implements SnapshotStore {
                            skeleton_text, token_count)
                     SELECT id, vh, repo, file_path, language, kind, name, symbol_path, signature, doc_first_line,
                            start_line, end_line, content_hash, arity, skeleton_text, token_count FROM cur
-                    ON CONFLICT (symbol_id, version_hash) DO NOTHING)
-                INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) SELECT ?, id, vh, file_path FROM cur
+                    ON CONFLICT (symbol_id, version_hash) DO NOTHING),
+                sets AS (SELECT file_path, max(language) AS language,
+                                md5(string_agg(id || E'\\x1f' || vh, E'\\x1e' ORDER BY id COLLATE "C")) AS sh
+                         FROM cur GROUP BY file_path),
+                ins2 AS (
+                    INSERT INTO symbol_sets (set_hash, symbol_id, version_hash)
+                    SELECT sets.sh, cur.id, cur.vh FROM cur JOIN sets ON sets.file_path = cur.file_path
+                    ON CONFLICT (set_hash, symbol_id) DO NOTHING)
+                INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status, kind, symbol_set)
+                SELECT ?, file_path, language, '', 'parsed', 'source', sh FROM sets
+                ON CONFLICT (snapshot_id, repo_path) DO UPDATE SET symbol_set = excluded.symbol_set
                 """, args);
     }
 
@@ -289,11 +308,20 @@ public class PgSnapshotStore implements SnapshotStore {
                 + "token_count) SELECT id, vh, repo, file_path, language, kind, name, symbol_path, signature, "
                 + "doc_first_line, start_line, end_line, content_hash, arity, skeleton_text, token_count FROM (" + cur
                 + ") c WHERE true ON CONFLICT (symbol_id, version_hash) DO NOTHING", curArgs);
-        Object[] insArgs = new Object[curArgs.length + 1];
-        insArgs[0] = snapshotId;
-        System.arraycopy(curArgs, 0, insArgs, 1, curArgs.length);
-        jdbc.update("INSERT INTO snapshot_symbols (snapshot_id, symbol_id, version_hash, file_path) "
-                + "SELECT ?, id, vh, file_path FROM (" + cur + ") c WHERE true", insArgs);
+        String sets = "SELECT file_path, max(language) AS language, md5(string_agg(id || E'\\x1f' || vh, E'\\x1e' ORDER BY id COLLATE \"C\")) AS sh "
+                + "FROM (" + cur + ") c GROUP BY file_path";
+        Object[] twice = new Object[curArgs.length * 2];
+        System.arraycopy(curArgs, 0, twice, 0, curArgs.length);
+        System.arraycopy(curArgs, 0, twice, curArgs.length, curArgs.length);
+        jdbc.update("INSERT INTO symbol_sets (set_hash, symbol_id, version_hash) SELECT h.sh, c.id, c.vh FROM (" + cur
+                + ") c JOIN (" + sets + ") h ON h.file_path = c.file_path WHERE true "
+                + "ON CONFLICT (set_hash, symbol_id) DO NOTHING", twice);
+        Object[] ins = new Object[curArgs.length + 1];
+        ins[0] = snapshotId;
+        System.arraycopy(curArgs, 0, ins, 1, curArgs.length);
+        jdbc.update("INSERT INTO files (snapshot_id, repo_path, language, content_hash, parse_status, kind, symbol_set) "
+                + "SELECT ?, file_path, language, '', 'parsed', 'source', sh FROM (" + sets + ") h WHERE true "
+                + "ON CONFLICT (snapshot_id, repo_path) DO UPDATE SET symbol_set = excluded.symbol_set", ins);
     }
 
     private static final String SYMBOL_COLS = "v.symbol_id, v.repo, v.file_path, v.language, v.kind, v.name, "
@@ -321,13 +349,13 @@ public class PgSnapshotStore implements SnapshotStore {
 
     @Override
     public List<FileRow> files(String snapshotId) {
-        return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status FROM files "
+        return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status, kind FROM files "
                 + "WHERE snapshot_id = ? ORDER BY repo_path", FILE_MAPPER, snapshotId);
     }
 
     @Override
     public Optional<FileRow> file(String snapshotId, String repoPath) {
-        return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status FROM files "
+        return jdbc.query("SELECT snapshot_id, repo_path, language, content_hash, parse_status, kind FROM files "
                 + "WHERE snapshot_id = ? AND repo_path = ?", FILE_MAPPER, snapshotId, repoPath).stream().findFirst();
     }
 
@@ -373,11 +401,19 @@ public class PgSnapshotStore implements SnapshotStore {
         String[] ids = doomed.toArray(String[]::new);
         List<String> sets = jdbc.queryForList("SELECT DISTINCT set_hash FROM snapshot_edge_files "
                 + "WHERE snapshot_id = ANY (?)", String.class, (Object) ids);
+        List<String> symbolSets = jdbc.queryForList("SELECT DISTINCT symbol_set FROM files "
+                + "WHERE snapshot_id = ANY (?) AND symbol_set IS NOT NULL", String.class, (Object) ids);
         int deleted = jdbc.update("DELETE FROM snapshots WHERE snapshot_id = ANY (?)", (Object) ids);
+        if (!symbolSets.isEmpty()) {
+            jdbc.update("""
+                    DELETE FROM symbol_sets WHERE set_hash = ANY (?)
+                      AND NOT EXISTS (SELECT 1 FROM files f WHERE f.symbol_set = symbol_sets.set_hash)
+                    """, (Object) symbolSets.toArray(String[]::new));
+        }
         jdbc.update("""
                 DELETE FROM symbol_versions WHERE repo = ? AND NOT EXISTS (
-                    SELECT 1 FROM snapshot_symbols m WHERE m.symbol_id = symbol_versions.symbol_id
-                                                     AND m.version_hash = symbol_versions.version_hash)
+                    SELECT 1 FROM symbol_sets m WHERE m.symbol_id = symbol_versions.symbol_id
+                                                AND m.version_hash = symbol_versions.version_hash)
                 """, repo);
         if (!sets.isEmpty()) {
             jdbc.update("""
@@ -394,7 +430,7 @@ public class PgSnapshotStore implements SnapshotStore {
         transition(snapshotId, Status.READY);
         // F-047: a new snapshot id is absent from planner stats (est. 1 row) until autovacuum analyzes
         try {
-            jdbc.execute("ANALYZE snapshot_edge_files, snapshot_symbols");
+            jdbc.execute("ANALYZE snapshot_edge_files, files");
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(PgSnapshotStore.class).debug("snapshot ANALYZE skipped: {}", e.toString());
         }

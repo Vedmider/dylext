@@ -193,7 +193,7 @@ class SnapshotSymbolsFromSpecIT extends SharedPostgresTestBase {
         assertThat(snapshots.symbols(first.snapshotId())).hasSize(2);
         snapshots.markReady(first.snapshotId());
 
-        jdbc.update("DELETE FROM snapshot_symbols WHERE snapshot_id = ?", first.snapshotId());
+        jdbc.update("UPDATE files SET symbol_set = NULL WHERE snapshot_id = ?", first.snapshotId());   // no membership
         Snapshot second = snapshots.begin(repo, "bbb222", null);
 
         assertThat(snapshots.captureIncremental(second.snapshotId(), List.of("A.java"))).isFalse();

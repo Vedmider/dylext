@@ -84,6 +84,18 @@ public interface DigestStore {
 
     Optional<String> repoRoot(String repo);
 
+    /** A tracked file the indexer does not parse; {@code kind}: generated | binary | unsupported (S5.35b). */
+    record SkippedFile(String path, String language, String kind) {
+    }
+
+    /** Replace the repo's skipped files ({@code paths} null) or only those under {@code paths}. */
+    default void saveSkippedFiles(String repo, java.util.Collection<String> paths, java.util.List<SkippedFile> files) {
+    }
+
+    default Optional<SkippedFile> skippedFile(String repo, String path) {
+        return Optional.empty();
+    }
+
     /** Languages whose files the last full index skipped because their parser was unreachable (S1.19). */
     default void saveUnreachableLanguages(String repo, java.util.Set<String> languages) {
     }

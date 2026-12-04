@@ -18,6 +18,8 @@ import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Incremental sync: first run (no cursor, or a cursor a history rewrite made unreachable) does a full
@@ -52,6 +54,19 @@ public class SyncService implements SyncUseCase {
 
     @Override
     public SyncResult sync(String repo, String root) {
+        // F-079: two syncs of one repo read the same cursor and capture snapshots from each other's half-applied state
+        ReentrantLock lock = locks.computeIfAbsent(repo, r -> new ReentrantLock());
+        lock.lock();
+        try {
+            return syncLocked(repo, root);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+
+    private SyncResult syncLocked(String repo, String root) {
         RootPaths.requireDirectory(root);
         String head = vcs.headSha(root);
         String branch = vcs.currentBranch(root);
@@ -118,8 +133,9 @@ public class SyncService implements SyncUseCase {
         return new SyncResult(repo, cursor.get(), head, touched.size(), false, branch);
     }
 
+    // all changed files: unparsed ones still update the manifest kinds (S5.35b)
     private List<String> committedChanges(String root, String cursor) {
-        return vcs.changedFilesSince(root, cursor).stream().filter(router::supports).toList();
+        return vcs.changedFilesSince(root, cursor);
     }
 
     private List<String> applyCommitted(String repo, String root, String cursor) {
@@ -130,12 +146,22 @@ public class SyncService implements SyncUseCase {
 
     private void applyFromDisk(String repo, String root, Collection<String> rels) {
         List<String> present = new ArrayList<>();
+        List<String> unparsed = new ArrayList<>();
+        List<DigestStore.SkippedFile> skipped = new ArrayList<>();
         for (String rel : rels) {
-            if (Files.exists(Path.of(root).resolve(rel))) {
+            if (!router.supports(rel)) {
+                unparsed.add(rel);
+                if (Files.isRegularFile(Path.of(root).resolve(rel))) {
+                    skipped.add(IndexService.skippedFile(rel, router.route(rel).key()));
+                }
+            } else if (Files.exists(Path.of(root).resolve(rel))) {
                 present.add(rel);
             } else {
                 store.deleteFile(repo, rel);
             }
+        }
+        if (!unparsed.isEmpty()) {
+            store.saveSkippedFiles(repo, unparsed, skipped);
         }
         if (!present.isEmpty()) {
             index.indexFiles(repo, root, present);

@@ -145,6 +145,7 @@ public class IndexService implements IndexUseCase {
         store.saveRepoRoot(repo, rootStr);
 
         Tally tally = new Tally();
+        List<DigestStore.SkippedFile> skipped = new java.util.ArrayList<>();
         java.util.LinkedHashSet<String> remaining = new java.util.LinkedHashSet<>(candidateFiles(base, rootStr));
         while (!remaining.isEmpty()) {
             String rel = nextFile(repo, remaining);
@@ -154,6 +155,7 @@ public class IndexService implements IndexUseCase {
                     if (routing.key() != null) {
                         tally.unsupported.merge(routing.key(), 1, Integer::sum);
                     }
+                    skipped.add(skippedFile(rel, routing.key()));
                 }
                 case UNREACHABLE -> tally.unreachable.merge(routing.key(), 1, Integer::sum);
                 case PARSE -> {
@@ -169,6 +171,7 @@ public class IndexService implements IndexUseCase {
         store.resolvePendingEdges(repo);
         store.saveIndexGeneration(repo, IndexGeneration.CURRENT);
         store.saveUnreachableLanguages(repo, tally.unreachable.keySet());
+        store.saveSkippedFiles(repo, null, skipped);
 
         String head = vcs.headSha(rootStr);
         if (head != null) {
@@ -204,13 +207,17 @@ public class IndexService implements IndexUseCase {
         store.saveRepoRoot(repo, root);
         Set<String> reopened = new HashSet<>();
         int symbols = 0;
+        List<DigestStore.SkippedFile> skipped = new java.util.ArrayList<>();
         for (String rel : relativePaths) {
             LanguageRouter.Routing routing = router.route(rel);
             if (routing.route() == LanguageRouter.Route.PARSE) {
                 symbols += Math.max(indexFileAbsolute(repo, Path.of(root).resolve(rel), rel, routing.extractor(),
                         false, reopened).symbols, 0);
+            } else if (routing.route() == LanguageRouter.Route.UNSUPPORTED && Files.isRegularFile(Path.of(root, rel))) {
+                skipped.add(skippedFile(rel, routing.key()));
             }
         }
+        store.saveSkippedFiles(repo, relativePaths, skipped);
         store.reopenEdgesTo(repo, reopened);
         store.resolvePendingEdges(repo);   // once per batch: a resolve re-tries every pending edge of the repo (F-065)
         return symbols;
@@ -272,6 +279,26 @@ public class IndexService implements IndexUseCase {
     }
 
     /** Non-module symbols only — matches how listRepos/fileStats count (symbol_path <> '<module>'). */
+    private static final Set<String> BINARY_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "bmp", "ico", "webp",
+            "pdf", "zip", "gz", "tgz", "jar", "war", "ear", "class", "so", "dll", "dylib", "exe", "bin", "woff",
+            "woff2", "ttf", "otf", "eot", "mp3", "mp4", "mov", "avi", "wasm", "pyc", "o", "a", "7z", "rar", "xz");
+
+    /** S5.35b: why a tracked file is not parsed; generated wins over binary/unsupported. */
+    static DigestStore.SkippedFile skippedFile(String rel, String language) {
+        String lower = rel.toLowerCase(java.util.Locale.ROOT);
+        int dot = lower.lastIndexOf('.');
+        String ext = dot < 0 || dot < lower.lastIndexOf('/') ? "" : lower.substring(dot + 1);
+        String kind = generatedPath(lower) ? "generated" : BINARY_EXTENSIONS.contains(ext) ? "binary" : "unsupported";
+        return new DigestStore.SkippedFile(rel, language == null ? "unknown" : language, kind);
+    }
+
+    static boolean generatedPath(String rel) {
+        String p = "/" + rel;
+        return p.contains("/target/") || p.contains("/build/") || p.contains("/node_modules/")
+                || p.contains("generated/") || p.contains("generated-sources/") || p.endsWith(".min.js")
+                || p.endsWith("_pb2.py") || p.endsWith(".pb.go");
+    }
+
     private static int realSymbolCount(List<Symbol> symbols) {
         return (int) symbols.stream().filter(s -> s.kind() != SymbolKind.MODULE).count();
     }

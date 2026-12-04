@@ -82,12 +82,22 @@ class CodeToolHandler implements ToolHandler {
     @Override
     public Object call(String name, JsonNode args) {
         return switch (name) {
-            case "outline" -> retrieve.outline(req(args, "repo"), req(args, "path"));
+            case "outline" -> {
+                headOnly(name, args, req(args, "repo"));
+                yield retrieve.outline(req(args, "repo"), req(args, "path"));
+            }
             case "list_repos" -> catalog.listRepos();
             case "repo_overview" -> catalog.overview(req(args, "repo"));
             case "languages" -> catalog.languages();
-            case "search_symbols" -> searchSymbols(args);
-            case "get_digest" -> retrieve.getDigest(req(args, "symbolId"));
+            case "search_symbols" -> {
+                headOnly(name, args, req(args, "repo"));
+                yield searchSymbols(args);
+            }
+            case "get_digest" -> {
+                String id = req(args, "symbolId");
+                headOnly(name, args, id.startsWith("repo://") ? id.substring(7).split("/", 2)[0] : id.split(":", 2)[0]);
+                yield retrieve.getDigest(id);
+            }
             case "set_summary" -> annotate.annotate(req(args, "symbolId"), req(args, "text"));
             case "expand" -> retrieve.expand(req(args, "symbolId"));
             case "impact_of" -> impact.impactOf(req(args, "symbolId"), args.path("limit").asInt(0));
@@ -110,6 +120,24 @@ class CodeToolHandler implements ToolHandler {
             case "ingest_signals" -> signals.ingest(req(args, "repo"), ToolArgs.parseSignals(args));
             default -> throw new IllegalArgumentException("unknown tool: " + name);
         };
+    }
+
+    private void headOnly(String tool, JsonNode args, String repo) {
+        String revision = args.path("revision").asText(null);
+        if (revision != null && !revision.isBlank()) {
+            headOnly(tool, revision, catalog.epochFor(repo).commit());
+        }
+    }
+
+    /** S5.35b UC-G35.2: these reads answer at the indexed HEAD only; another revision is rejected, never ignored. */
+    static void headOnly(String tool, String revision, String head) {
+        if (revision == null || revision.isBlank() || "HEAD".equalsIgnoreCase(revision)
+                || revision.length() >= 7 && head != null && head.startsWith(revision)) {
+            return;
+        }
+        throw new IllegalArgumentException(tool + " answers at the indexed HEAD only (" + (head == null ? "none"
+                : head.substring(0, Math.min(12, head.length()))) + "); revision " + revision + " is not served - "
+                + "omit revision or pass HEAD");
     }
 
     private Object searchSymbols(JsonNode args) {
