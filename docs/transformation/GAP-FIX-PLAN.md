@@ -31,7 +31,7 @@ Priority rule (user): wrong or incomplete answers first; within a tier the easie
 | G17 | [FIXED in Iteration 63] Answer-correctness scenarios never run: DX03 deleted file, DX09 DB down, DX20 repo moved, DX08 restart mid-index, XS02 roles, XS04 self-docs | catalog (not re-checked) | `CATALOG.md` todo rows | 1 | M | FIXED (S5.17: F-056..F-059) |
 | G18 | Input/protocol robustness scenarios never run: DX01, DX02, DX05, DX06, DX10, DX11, DX14, DX17, DX22, SX10 (DX19 obsolete) | catalog (not re-checked) | `CATALOG.md` todo rows | 3 | M | DONE - S5.18 (F-072) |
 | G19 | Verification debt: tests never seen red, F-050 live case, reader role not in e2e, bench/latency/mutation not re-run | handoff | 5b "Verification gaps" | 2 | M | IN PROGRESS - S5.19 (done except UC-G19.4 end-of-plan numbers and ~30 mutation survivors) |
-| G20 | [HARNESS DONE in Iteration 63, schedule pending user] Benchmark arms emulated, not real agent sessions | handoff + plan | plan rows S0.2/S0.3 | 3 | M-L | DECIDED 2A; harness done (S5.20) |
+| G20 | [HARNESS DONE in Iteration 63, schedule pending user] Benchmark arms emulated, not real agent sessions | handoff + plan | plan rows S0.2/S0.3 | 3 | M-L | DROPPED (user: real-session benchmark and daily schedule not wanted; harness removed) |
 | G21 | [FIXED in Iteration 63] ChangeSet: rename+edit = removed+added; `snapshot_id` always null; ChangeSets not persisted | handoff | 5b T4 review | 2 | M | FIXED (S5.21) |
 | G22 | [FIXED in Iteration 63, G22.6 open] Review rules: git-ignored rule files, single-line `forbid`, 300-char cut, linked docs not inlined, reviews not in `analysis_metrics` | handoff | 5b T4 review | 2 | M | FIXED (S5.22; UC-G22.6 dropped by user) |
 | G23 | SARIF: one analyzer, stderr dropped, suppressions/baselineState ignored, cache key/restart | handoff | 5b T4 review | 3 | M | DONE - S5.23 (multi analyzer, stderr reason, suppressions/baseline, persisted cache) |
@@ -586,7 +586,7 @@ Added in Iteration 61 (checkpoint after step 7):
   ResponseCache truth 4 -> 6 files from new tests), not a regression.
 Test: `e2e/bench.py --pinned` reproduces the same numbers on two consecutive commits that do not touch `src/main`.
 
-### G20 Benchmark arms are emulated, not real agent sessions - S5.20 (dylext e2e; needs decision)
+### G20 Benchmark arms are emulated, not real agent sessions - S5.20 - DROPPED (user)
 Use cases:
 - UC-G20.1 Given 10 bench tasks, when a real LLM agent session solves each with only built-ins and again with the
   gateway tools, then tokens, calls and correctness are recorded per task from the session transcript.
