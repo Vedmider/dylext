@@ -78,6 +78,42 @@ class UntestedChangeFromSpecIT extends SharedPostgresTestBase {
         write("src/test/java/p/TTest.java", "package p;\npublic class TTest {\n    void t() {\n        new T().hot();\n    }\n}\n");
 
         assertThat(untested("ut2")).isEmpty();
+        ReviewChangePayload p = (ReviewChangePayload) review.review("ut2", null, null, List.of(), List.of(), 0).payload();
+        assertThat(p.ruleCoverage()).as("coverage of the untested rule names why it found nothing")
+                .anySatisfy(c -> {
+                    assertThat(c.ruleId()).isEqualTo(RULE);
+                    assertThat(c.reason()).isEqualTo("covered_by_changed_test");
+                });
+    }
+
+    @Test
+    void aChangedFieldIsNotAnUntestedChange() throws Exception {
+        init("ut10");
+        write("src/main/java/p/T.java", T.replace("public class T {\n", "public class T {\n    int limit = 5;\n"));
+        try (Git git = Git.open(dir.toFile())) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("field").setAuthor("T", "t@e.com").setSign(false).call();
+        }
+        sync.sync("ut10", dir.toString());
+        write("src/main/java/p/T.java", T.replace("public class T {\n", "public class T {\n    int limit = 6;\n"));
+
+        assertThat(untested("ut10")).isEmpty();
+    }
+
+    @Test
+    void anUntestedChangedConstructorIsReported() throws Exception {
+        init("ut9");
+        write("src/main/java/p/T.java", T.replace("public class T {\n", "public class T {\n    public T() {\n"
+                + "        int k = 2;\n    }\n"));
+        try (Git git = Git.open(dir.toFile())) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("ctor").setAuthor("T", "t@e.com").setSign(false).call();
+        }
+        sync.sync("ut9", dir.toString());
+        write("src/main/java/p/T.java", T.replace("public class T {\n", "public class T {\n    public T() {\n"
+                + "        int k = 3;\n    }\n"));
+
+        assertThat(names(untested("ut9"))).containsExactly("T()");
     }
 
     @Test

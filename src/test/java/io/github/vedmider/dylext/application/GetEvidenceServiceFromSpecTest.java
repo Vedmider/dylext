@@ -98,6 +98,14 @@ class GetEvidenceServiceFromSpecTest {
     }
 
     @Test
+    void aZeroBudgetIsUnboundedAndReturnsEveryRow() {
+        AnalysisEnvelope e = serviceWith(List.of(ev("e1", 5), ev("e2", 7))).getEvidence("A-1", List.of("e1", "e2"), 0);
+        assertThat(((GetEvidencePayload) e.payload()).evidence()).extracting(Evidence::evidenceId)
+                .containsExactly("e1", "e2");
+        assertThat(e.status()).isEqualTo(AnalysisStatus.COMPLETE);
+    }
+
+    @Test
     void unknownEvidenceIdIsReportedAsMissingNotAnError() {
         AnalysisEnvelope e = serviceWith(List.of(ev("e1", 5)))
                 .getEvidence("A-1", List.of("e1", "nope"), 100);

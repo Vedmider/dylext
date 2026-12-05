@@ -47,4 +47,15 @@ class ReaderBranchFromSpecTest {
         assertThat(gate.branchNotIndexed("r")).isFalse();
         assertThat(gate.isStale("r")).isTrue();
     }
+
+    @Test
+    void aReaderAtTheIndexedHeadIsFreshAgainAfterBeingStale() {
+        indexed("main", "abc", "main", "def");
+        gate.ensureFresh("r");
+        indexed("main", "def", "main", "def");
+
+        gate.ensureFresh("r");
+
+        assertThat(gate.isStale("r")).isFalse();
+    }
 }

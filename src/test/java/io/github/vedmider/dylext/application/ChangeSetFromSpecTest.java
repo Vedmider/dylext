@@ -189,6 +189,38 @@ class ChangeSetFromSpecTest {
     }
 
     @Test
+    void aBodyOfExactlyTheMinimumTokenCountIsStillMatchedFuzzily() throws Exception {
+        String method = "    public int computeTotal(int a, int b) {\n        int c = 1;\n        int d = 1;\n"
+                + "        int e = 1;\n        return a;\n    }";
+        assertThat(ChangeSetService.tokens(method.strip())).as("fixture sits exactly on the bound")
+                .hasSize(ChangeSetService.MIN_FUZZY_TOKENS);
+        write("src/p/Calc.java", "package p;\npublic class Calc {\n" + method + "\n}\n");
+        commit("c1");
+        write("src/p/Calc.java", "package p;\npublic class Calc {\n"
+                + method.replace("computeTotal", "calculateTotal").replace("int e = 1;", "int e = 2;") + "\n}\n");
+
+        ChangeSet cs = service.build("r", null, null);
+
+        assertThat(named(cs, "calculateTotal").symbolChange()).isEqualTo("renamed");
+    }
+
+    @Test
+    void aMethodMovedToAnotherClassIsNotARename() throws Exception {
+        String body = "        int sum = a + b;\n        int tax = sum / 10;\n        int fee = 2;\n"
+                + "        return sum + tax + fee;\n";
+        write("src/p/Two.java", "package p;\nclass A {\n    int total(int a, int b) {\n" + body + "    }\n}\n"
+                + "class B {\n}\n");
+        commit("c1");
+        write("src/p/Two.java", "package p;\nclass A {\n}\nclass B {\n    int totalOf(int a, int b) {\n" + body
+                + "    }\n}\n");
+
+        ChangeSet cs = service.build("r", null, null);
+
+        assertThat(symbols(cs)).extracting(SymbolChange::symbolChange).doesNotContain("renamed");
+        assertThat(named(cs, "totalOf").symbolChange()).isEqualTo("added");
+    }
+
+    @Test
     void aLargeRewriteIsRemovedPlusAdded() throws Exception {
         write("src/p/Calc.java", "package p;\npublic class Calc {\n    public int computeTotal(int a, int b) {\n"
                 + "        int sum = a + b;\n        return sum * 2;\n    }\n}\n");

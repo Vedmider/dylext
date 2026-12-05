@@ -31,6 +31,13 @@ class EnvelopeFitterFromSpecTest {
     }
 
     @Test
+    void aZeroBudgetIsUnboundedAndKeepsEveryRow() {
+        AnalysisEnvelope fit = EnvelopeFitter.fit(3, 0, TOKENS, EnvelopeFitterFromSpecTest::envelope);
+
+        assertThat((List<String>) fit.payload()).containsExactly("x".repeat(30));
+    }
+
+    @Test
     void oneTokenLessThanExactDropsARow() {
         int size = EnvelopeFitter.measure(envelope(3, 0), TOKENS);
         int exact = EnvelopeFitter.measure(envelope(3, size), TOKENS) + RESERVE;

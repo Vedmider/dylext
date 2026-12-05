@@ -145,4 +145,45 @@ class RelationshipEdgesFromSpecIT extends SharedPostgresTestBase {
             assertThat(f.message()).contains("GET /api/x -> GET /api/y");
         });
     }
+
+    @Test
+    void aHandlerSignatureChangeWithTheSameRouteIsAMediumEndpointFinding() throws Exception {
+        fixture("rel5");
+        write(MAIN + "Api.java", API.replace("public String x()", "public String x(int page)"));
+
+        ReviewChangePayload p = (ReviewChangePayload) review.review("rel5", null, null, List.of(), List.of(), 0)
+                .payload();
+
+        assertThat(p.findings()).as(p.findings().toString()).anySatisfy(f -> {
+            assertThat(f.ruleId()).isEqualTo("dylext.endpoint_changed");
+            assertThat(f.severity()).isEqualTo("medium");
+            assertThat(f.message()).contains("handler of GET /api/x changed its signature");
+        });
+    }
+
+    @Test
+    void aChangedFieldIsNeverAnOverrideContractFinding() throws Exception {
+        fixture("rel6");
+        write(MAIN + "Impl.java", "package p;\nimport lib.Ext;\npublic class Impl implements Port {\n"
+                + "  int fetch = 2;\n  @Override\n  public String fetch(String q) { return q; }\n}\n");
+
+        ReviewChangePayload p = (ReviewChangePayload) review.review("rel6", null, null, List.of(), List.of(), 0)
+                .payload();
+
+        assertThat(p.findings()).extracting(Finding::ruleId).doesNotContain("dylext.override_contract");
+    }
+
+    @Test
+    void aBodyChangeOfAnOverriddenMethodIsNotAnOverrideContractFinding() throws Exception {
+        write(MAIN + "Base.java", "package p;\npublic class Base {\n  public int run() { return 1; }\n}\n");
+        write(MAIN + "Sub.java", "package p;\npublic class Sub extends Base {\n  @Override\n"
+                + "  public int run() { return 2; }\n}\n");
+        fixture("rel7");
+        write(MAIN + "Base.java", "package p;\npublic class Base {\n  public int run() { return 3; }\n}\n");
+
+        ReviewChangePayload p = (ReviewChangePayload) review.review("rel7", null, null, List.of(), List.of(), 0)
+                .payload();
+
+        assertThat(p.findings()).extracting(Finding::ruleId).doesNotContain("dylext.override_contract");
+    }
 }

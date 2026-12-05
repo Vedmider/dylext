@@ -120,4 +120,18 @@ class SymbolSetsFromSpecIT extends SharedPostgresTestBase {
         assertThatThrownBy(() -> retrieve.outline("ss2", "docs/README.md")).isInstanceOf(DylextToolException.class)
                 .hasMessageContaining("unsupported").hasMessageContaining("not analysable");
     }
+
+    @Test
+    void aSyncRecordsTheKindOfAnAddedFileItDoesNotParse() throws Exception {
+        write("src/A.java", "public class A { void a() {} }\n");
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            commit(git, "one");
+            sync.sync("ss3", dir.toString());
+            write("docs/NOTES.md", "# notes\n");
+            commit(git, "two");
+            sync.sync("ss3", dir.toString());
+        }
+        assertThat(snapshots.files(ready("ss3").snapshotId())).extracting(FileRow::repoPath, FileRow::kind)
+                .contains(org.assertj.core.groups.Tuple.tuple("docs/NOTES.md", "unsupported"));
+    }
 }

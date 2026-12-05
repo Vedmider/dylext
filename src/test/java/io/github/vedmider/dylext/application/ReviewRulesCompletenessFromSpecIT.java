@@ -40,6 +40,11 @@ class ReviewRulesCompletenessFromSpecIT extends SharedPostgresTestBase {
     }
 
     private ReviewChangePayload reviewWorkingTree(String repo, String rulesText, String changed) throws Exception {
+        return reviewWorkingTree(repo, rulesText, changed, 0);
+    }
+
+    private ReviewChangePayload reviewWorkingTree(String repo, String rulesText, String changed, int limit)
+            throws Exception {
         try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
             write("src/p/T.java", T);
             write("REVIEW.md", rulesText);
@@ -49,7 +54,7 @@ class ReviewRulesCompletenessFromSpecIT extends SharedPostgresTestBase {
             write("src/p/T.java", changed);
         }
         return (ReviewChangePayload) review.review(new Request(repo, "working_tree", null, List.of(), List.of(), null,
-                false, 0)).payload();
+                false, limit)).payload();
     }
 
     @Test
@@ -116,5 +121,46 @@ class ReviewRulesCompletenessFromSpecIT extends SharedPostgresTestBase {
         reviewWorkingTree("rr5", "- [K-1] keep it\n", T.replace("int a = 1;", "int a = 2;"));
 
         assertThat(metrics.summary().byWorkflow().getOrDefault("review_change", 0L)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void aForbidRuleReportsAtMostFiftyFindingsPerRule() throws Exception {
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            body.append("        System.out.println(").append(i).append(");\n");
+        }
+        ReviewChangePayload p = reviewWorkingTree("rr50", "- [NO-SYSOUT] no System.out. forbid: `(?s)System\\.out`\n",
+                T.replace("        int a = 1;\n", body.toString()), 200);
+
+        assertThat(p.findings().stream().filter(f -> f.ruleId().equals("NO-SYSOUT")).count()).isEqualTo(50);
+    }
+
+    @Test
+    void aSingleLineForbidAlsoStopsAtFifty() throws Exception {
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            body.append("        int x").append(i).append(" = 0;\n");
+        }
+        ReviewChangePayload p = reviewWorkingTree("rr51", "- [NO-X] no x vars. forbid: `int x[0-9]+`\n",
+                T.replace("        int a = 1;\n", body.toString()), 200);
+
+        assertThat(p.findings().stream().filter(f -> f.ruleId().equals("NO-X")).count()).isEqualTo(50);
+    }
+
+    @Test
+    void getReviewRuleReturnsTheFullRule() throws Exception {
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            write("src/p/T.java", T);
+            write("REVIEW.md", "- [R-1] [high] always log ids. forbid: `printStackTrace`\n");
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("c").setAuthor("T", "t@e.com").setSign(false).call();
+            sync.sync("rr52", dir.toString());
+        }
+        java.util.Map<String, Object> r = review.rule("rr52", "R-1").orElseThrow();
+
+        assertThat(r).containsEntry("ruleId", "R-1").containsKey("source").containsKey("severity")
+                .containsEntry("localOnly", false);
+        assertThat((String) r.get("text")).contains("always log ids");
+        assertThat(r.get("forbid")).isEqualTo("printStackTrace");
     }
 }
