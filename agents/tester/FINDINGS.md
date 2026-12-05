@@ -793,3 +793,10 @@ the completed future was stored and never removed, so every later read re-joined
 Fix: `putIfAbsent` of an own future, completed by the sync task after `remove(repo, mine)`. Test
 `FreshnessGateTest.anInstantlyFailingSyncNeverLeavesItsFutureBehind` (300 rounds; the race is timing-dependent, it
 did not reproduce locally).
+
+## F-081 A gateway upstream timeout was reported as "internal gateway error"   [status: FIXED] [sev: L] [app: gateway]
+Scenario: UC-G19.13 first index of a pinned rw-sec-certm worktree through the gateway took > 60 s
+(`gateway.upstream-timeout-seconds`). The client got `internal gateway error (requestId=...)` - the S5.32 client-safe
+mapping swallowed a normal, actionable condition. Fix: `HttpTimeoutException` -> "the provider did not answer within
+N s; long calls (a first index) keep running there - retry later, or raise gateway.upstream-timeout-seconds".
+Test: `ToolFailureMappingFromSpecTest.aSlowUpstreamIsReportedAsATimeoutNotAnInternalError`.
