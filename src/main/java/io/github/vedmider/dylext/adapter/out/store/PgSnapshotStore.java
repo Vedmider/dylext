@@ -31,6 +31,15 @@ public class PgSnapshotStore implements SnapshotStore {
 
     private final JdbcTemplate jdbc;
 
+    static final int ANALYZE_EVERY = 20;
+    private final java.util.concurrent.atomic.AtomicInteger publishesSinceAnalyze =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicLong analyzeRuns = new java.util.concurrent.atomic.AtomicLong();
+
+    long analyzeRuns() {
+        return analyzeRuns.get();
+    }
+
     public PgSnapshotStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
         this.sqlite = StoreDialect.isSqlite(jdbc);
@@ -428,9 +437,18 @@ public class PgSnapshotStore implements SnapshotStore {
     @Override
     public void markReady(String snapshotId) {
         transition(snapshotId, Status.READY);
-        // F-047: a new snapshot id is absent from planner stats (est. 1 row) until autovacuum analyzes
+        // F-047: a repo's first snapshot is absent from planner stats (est. 1 row); later ones look alike, so one
+        // ANALYZE per ANALYZE_EVERY publishes keeps the estimates (S5.31 UC-G31.2)
+        boolean firstOfRepo = Integer.valueOf(1).equals(jdbc.queryForObject("SELECT count(*) FROM snapshots "
+                + "WHERE status = 'READY' AND repo = (SELECT repo FROM snapshots WHERE snapshot_id = ?)", Integer.class,
+                snapshotId));
+        if (!firstOfRepo && publishesSinceAnalyze.incrementAndGet() < ANALYZE_EVERY) {
+            return;
+        }
+        publishesSinceAnalyze.set(0);
         try {
             jdbc.execute("ANALYZE snapshot_edge_files, files");
+            analyzeRuns.incrementAndGet();
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(PgSnapshotStore.class).debug("snapshot ANALYZE skipped: {}", e.toString());
         }
@@ -473,6 +491,11 @@ public class PgSnapshotStore implements SnapshotStore {
     @Override
     public void setGraphVersion(String snapshotId, long graphVersion) {
         jdbc.update("UPDATE snapshots SET graph_version = ? WHERE snapshot_id = ?", graphVersion, snapshotId);
+    }
+
+    @Override
+    public void discard(String snapshotId) {
+        jdbc.update("DELETE FROM snapshots WHERE snapshot_id = ? AND status = 'BUILDING'", snapshotId);
     }
 
     @Override

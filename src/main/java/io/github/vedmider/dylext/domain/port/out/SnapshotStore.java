@@ -25,6 +25,11 @@ public interface SnapshotStore {
 
     void markFailed(String snapshotId);
 
+    /** Drop a capture a newer commit overtook before it was published (S5.31 UC-G31.3); not a failure. */
+    default void discard(String snapshotId) {
+        markFailed(snapshotId);
+    }
+
     Optional<Snapshot> find(String snapshotId);
 
     Optional<Snapshot> findByIdentity(String repo, String baseRevision, String worktreeFingerprint);

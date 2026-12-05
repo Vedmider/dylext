@@ -191,7 +191,7 @@ public class SnapshotRecorder {
                 return;   // F-043: another sync sharing this snapshot published it first
             }
             if (!stillCurrent.getAsBoolean()) {
-                markFailed(snapshotId);
+                discard(snapshotId);   // a newer commit's sync captures the current state
                 return;
             }
             String repo = current.map(Snapshot::repo).orElse(null);
@@ -210,6 +210,8 @@ public class SnapshotRecorder {
                 store.setGraphVersion(snapshotId, graphBefore);
                 store.markReady(snapshotId);
                 notifyReady(snapshotId);
+            } else if (!stillCurrent.getAsBoolean()) {
+                discard(snapshotId);
             } else {
                 markFailed(snapshotId);
             }
@@ -231,6 +233,14 @@ public class SnapshotRecorder {
                 LOG.warn("snapshot ready listener failed for {}: {}", snapshotId, e.toString());
             }
         }));
+    }
+
+    private void discard(String snapshotId) {
+        try {
+            store.discard(snapshotId);
+        } catch (RuntimeException e) {
+            LOG.warn("snapshot discard failed for {}: {}", snapshotId, e.toString());
+        }
     }
 
     private void markFailed(String snapshotId) {

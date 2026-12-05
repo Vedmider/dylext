@@ -161,25 +161,25 @@ class SnapshotShadowWriteFromSpecTest {
     }
 
     @Test
-    void aRepoThatMovedOnDuringCaptureMarksTheSnapshotFailedInsteadOfReady() {
+    void aRepoThatMovedOnDuringCaptureDiscardsTheSnapshotInsteadOfPublishingIt() {
         SnapshotRecorder recorder = new SnapshotRecorder(snapshots);
         java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
 
         recorder.ready(Optional.of("s1"), null, () -> checks.incrementAndGet() < 2);
 
         verify(snapshots).captureFiles("s1");
-        verify(snapshots).markFailed("s1");
+        verify(snapshots).discard("s1");   // [UPDATED S5.31 UC-G31.3] overtaken, not failed
         verify(snapshots, never()).markReady("s1");
     }
 
     @Test
-    void aRepoThatAlreadyMovedOnBeforeCaptureSkipsTheCaptureAndFails() {
+    void aRepoThatAlreadyMovedOnBeforeCaptureSkipsTheCaptureAndDiscardsIt() {
         SnapshotRecorder recorder = new SnapshotRecorder(snapshots);
 
         recorder.ready(Optional.of("s1"), null, () -> false);
 
         verify(snapshots, never()).captureFiles("s1");
-        verify(snapshots).markFailed("s1");
+        verify(snapshots).discard("s1");
     }
 
     @Test

@@ -49,4 +49,24 @@ class SnapshotStatisticsIT extends SharedPostgresTestBase {
         assertThat(Integer.parseInt(m.group(1))).as("planner row estimate for the new snapshot: " + plan)
                 .isGreaterThan(10);
     }
+
+    @Test
+    void laterPublishesOfARepoReuseItsStatisticsUntilTheAnalyzeInterval(@TempDir Path dir) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(SQLITE, "ANALYZE throttling is Postgres only");
+        PgSnapshotStore store = (PgSnapshotStore) org.springframework.test.util.AopTestUtils.getTargetObject(snapshots);
+        Files.writeString(dir.resolve("T.java"), "public class T { public void hot() {} }\n");
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("one").setAuthor("T", "t@e.com").setSign(false).call();
+            sync.sync("stats2", dir.toString());
+            long afterFirst = store.analyzeRuns();
+            for (int i = 0; i < 5; i++) {
+                Files.writeString(dir.resolve("T.java"), "public class T { public void hot" + i + "() {} }\n");
+                git.add().addFilepattern(".").call();
+                git.commit().setMessage("c" + i).setAuthor("T", "t@e.com").setSign(false).call();
+                sync.sync("stats2", dir.toString());
+            }
+            assertThat(store.analyzeRuns()).as("5 more publishes, interval 20").isEqualTo(afterFirst);
+        }
+    }
 }
