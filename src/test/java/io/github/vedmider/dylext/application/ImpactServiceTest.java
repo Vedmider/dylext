@@ -55,6 +55,39 @@ class ImpactServiceTest {
     }
 
     @Test
+    void theWholeFileBaselineIsOneBatchedLookupAndEachFileIsTokenizedOnce(@org.junit.jupiter.api.io.TempDir
+                                                                         java.nio.file.Path root) throws Exception {
+        java.nio.file.Files.writeString(root.resolve("A.java"), "aaaa");
+        java.nio.file.Files.writeString(root.resolve("B.java"), "bbbbbbbb");
+        String target = Symbol.idOf("r", "T.java", "T#m()");
+        List<String> callers = List.of(Symbol.idOf("r", "A.java", "A#x()"), Symbol.idOf("r", "A.java", "A#y()"),
+                Symbol.idOf("r", "B.java", "B#z()"));
+        when(store.findSymbol(target)).thenReturn(Optional.of(symbol("r", "T.java", "T#m()", "java")));
+        when(store.callersOf(target)).thenReturn(callers);
+        when(store.findSymbols(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(
+                symbol("r", "A.java", "A#x()", "java"), symbol("r", "A.java", "A#y()", "java"),
+                symbol("r", "B.java", "B#z()", "java")));
+        when(store.repoRoot("r")).thenReturn(Optional.of(root.toString()));
+        java.util.concurrent.atomic.AtomicInteger tokenized = new java.util.concurrent.atomic.AtomicInteger();
+        io.github.vedmider.dylext.domain.port.out.Tokenizer chars = s -> {
+            tokenized.incrementAndGet();
+            return s.length();
+        };
+        LanguageRouter router = new LanguageRouter(List.of(extractor("java", CapabilityTier.T2_EDGES)),
+                new LanguageProperties());
+        ImpactService service = new ImpactService(store, ledger, router, signals, freshness, chars);
+
+        service.impactOf(target, 0);
+        service.impactOf(target, 0);
+
+        org.mockito.Mockito.verify(ledger, org.mockito.Mockito.times(2)).recordServed(
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq("impact_of"),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(12));
+        org.mockito.Mockito.verify(store, org.mockito.Mockito.never()).findSymbol(callers.get(0));
+        org.assertj.core.api.Assertions.assertThat(tokenized.get()).as("A and B once each, then cached").isEqualTo(2);
+    }
+
+    @Test
     void thePendingCheckOfAClassIsOneStoreCallWhateverItsMemberCount() {
         String cls = Symbol.idOf("r", "C.java", "C");
         Symbol type = new Symbol(cls, "r", "C.java", "java", SymbolKind.CLASS, "C", "C", "class C", "", 1, 400,

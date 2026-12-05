@@ -23,10 +23,29 @@ public class ImpactService implements ImpactUseCase {
     private final LanguageRouter languages;
     private final io.github.vedmider.dylext.domain.port.out.SignalStore signals;
     private final FreshnessGate freshness;
+    private final io.github.vedmider.dylext.domain.port.out.Tokenizer tokenizer;
+    private record FileTokens(long modified, long size, int tokens) {
+    }
+    private static final int FILE_TOKEN_CACHE = 4096;
+    private final java.util.Map<Path, FileTokens> fileTokens = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<Path, FileTokens> eldest) {
+                    return size() > FILE_TOKEN_CACHE;
+                }
+            });
 
     public ImpactService(DigestStore store, LedgerUseCase ledger, LanguageRouter languages,
                          io.github.vedmider.dylext.domain.port.out.SignalStore signals,
                          FreshnessGate freshness) {
+        this(store, ledger, languages, signals, freshness, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ImpactService(DigestStore store, LedgerUseCase ledger, LanguageRouter languages,
+                         io.github.vedmider.dylext.domain.port.out.SignalStore signals,
+                         FreshnessGate freshness, io.github.vedmider.dylext.domain.port.out.Tokenizer tokenizer) {
+        this.tokenizer = tokenizer;
         this.store = store;
         this.ledger = ledger;
         this.languages = languages;
@@ -44,7 +63,11 @@ public class ImpactService implements ImpactUseCase {
         Impact impact = compute(symbolId, limit, graph);
         if (impact.capabilityNote() == null) {   // a below-T2 note was never a served blast radius
             String served = String.join("\n", impact.callers()) + "\n" + String.join("\n", impact.tests());
-            ledger.recordServed(null, "impact_of", served, wholeFilesOf(impact));
+            if (tokenizer == null) {
+                ledger.recordServed(null, "impact_of", served, wholeFilesOf(impact));
+            } else {
+                ledger.recordServed(null, "impact_of", served, wholeFileTokens(impact));
+            }
         }
         return impact;
     }
@@ -212,6 +235,45 @@ public class ImpactService implements ImpactUseCase {
             });
         }
         return sb.toString();
+    }
+
+    // S5.31 UC-G31.4: one batched symbol lookup per call; each file's tokens cached by mtime and size
+    private int wholeFileTokens(Impact impact) {
+        Set<String> ids = new LinkedHashSet<>(impact.callers());
+        ids.addAll(impact.tests());
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        java.util.Map<String, Path> roots = new java.util.HashMap<>();
+        Set<Path> files = new LinkedHashSet<>();
+        for (Symbol s : store.findSymbols(ids)) {
+            Path root = roots.computeIfAbsent(s.repo(), r -> store.repoRoot(r).map(Path::of).orElse(null));
+            if (root != null) {
+                files.add(root.resolve(s.filePath()));
+            }
+        }
+        int total = 0;
+        for (Path f : files) {
+            total += tokensOf(f);
+        }
+        return total;
+    }
+
+    private int tokensOf(Path file) {
+        try {
+            java.nio.file.attribute.BasicFileAttributes a = Files.readAttributes(file,
+                    java.nio.file.attribute.BasicFileAttributes.class);
+            long modified = a.lastModifiedTime().toMillis();
+            FileTokens c = fileTokens.get(file);
+            if (c != null && c.modified() == modified && c.size() == a.size()) {
+                return c.tokens();
+            }
+            int t = tokenizer.count(Files.readString(file));
+            fileTokens.put(file, new FileTokens(modified, a.size(), t));
+            return t;
+        } catch (IOException | RuntimeException e) {
+            return 0;
+        }
     }
 
     private static String readWhole(Path file) {

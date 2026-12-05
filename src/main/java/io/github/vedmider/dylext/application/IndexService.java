@@ -161,7 +161,7 @@ public class IndexService implements IndexUseCase {
                 case PARSE -> {
                     tally.scanned++;
                     tally.record(rel, indexFileAbsolute(repo, base.resolve(rel), rel, routing.extractor(), rebuild,
-                            reopened));
+                            reopened, fresh));
                 }
             }
         }
@@ -240,6 +240,13 @@ public class IndexService implements IndexUseCase {
 
     private FileOutcome indexFileAbsolute(String repo, Path file, String rel, SkeletonExtractor extractor,
                                           boolean rebuild, java.util.Map<String, java.util.Set<String>> reopened) {
+        return indexFileAbsolute(repo, file, rel, extractor, rebuild, reopened, false);
+    }
+
+    // freshRepo: the repo had no indexed file, so no stored hash or symbol can exist (two queries per file saved)
+    private FileOutcome indexFileAbsolute(String repo, Path file, String rel, SkeletonExtractor extractor,
+                                          boolean rebuild, java.util.Map<String, java.util.Set<String>> reopened,
+                                          boolean freshRepo) {
         String source;
         try {
             source = readSource(file);
@@ -247,7 +254,7 @@ public class IndexService implements IndexUseCase {
             return FileOutcome.failed(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
         String fileHash = Hashing.sha256(source);
-        Optional<String> existing = store.fileContentHash(repo, rel);
+        Optional<String> existing = freshRepo ? Optional.empty() : store.fileContentHash(repo, rel);
         if (!rebuild && existing.isPresent() && existing.get().equals(fileHash)) {
             return FileOutcome.UNCHANGED;
         }
@@ -261,7 +268,7 @@ public class IndexService implements IndexUseCase {
         List<Symbol> toStore = degraded ? symbols.stream().map(IndexService::retryable).toList() : symbols;
 
         store.atomically(() -> {
-            List<Symbol> before = store.symbolsInFile(repo, rel);
+            List<Symbol> before = freshRepo ? List.of() : store.symbolsInFile(repo, rel);
             java.util.Set<String> names = changedNames(before, toStore);
             if (reopened == null) {
                 store.reopenEdgesTo(repo, names);
@@ -269,11 +276,14 @@ public class IndexService implements IndexUseCase {
                 names.forEach(n -> reopened.computeIfAbsent(n, k -> new java.util.HashSet<>()).add(rel));   // batched
             }
             pruneRemovedSymbols(before, toStore);
+            List<Skeleton> skeletons = new java.util.ArrayList<>();
+            java.util.Map<String, List<io.github.vedmider.dylext.domain.model.CodeEdge>> edges = new java.util.HashMap<>();
             for (Symbol s : toStore) {
                 String text = skeletonText(s);
-                store.upsert(s, new Skeleton(s.id(), hashFor(s, fileHash), text, tokenizer.count(text)));
-                store.replaceEdgesFrom(s.id(), callEdges(repo, s));
+                skeletons.add(new Skeleton(s.id(), hashFor(s, fileHash), text, tokenizer.count(text)));
+                edges.put(s.id(), callEdges(repo, s));
             }
+            store.upsertFile(toStore, skeletons, edges);
         });
         return FileOutcome.indexed(realSymbolCount(toStore), degraded);
     }

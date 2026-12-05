@@ -14,6 +14,15 @@ public interface DigestStore {
     /** Upsert a symbol and its skeleton together (one indexed unit). */
     void upsert(Symbol symbol, Skeleton skeleton);
 
+    /** One file's symbols, skeletons and outgoing edges in a few batched statements (S5.31 UC-G31.6). */
+    default void upsertFile(List<Symbol> symbols, List<Skeleton> skeletons,
+                            java.util.Map<String, List<io.github.vedmider.dylext.domain.model.CodeEdge>> edgesBySource) {
+        for (int i = 0; i < symbols.size(); i++) {
+            upsert(symbols.get(i), skeletons.get(i));
+            replaceEdgesFrom(symbols.get(i).id(), edgesBySource.getOrDefault(symbols.get(i).id(), List.of()));
+        }
+    }
+
     Optional<Symbol> findSymbol(String symbolId);
 
     Optional<Skeleton> findSkeleton(String symbolId);

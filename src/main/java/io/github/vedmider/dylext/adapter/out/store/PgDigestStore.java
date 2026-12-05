@@ -103,6 +103,47 @@ public class PgDigestStore implements DigestStore {
     }
 
     @Override
+    public void upsertFile(List<Symbol> symbols, List<Skeleton> skeletons,
+                           java.util.Map<String, List<CodeEdge>> edgesBySource) {
+        if (symbols.isEmpty()) {
+            return;
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO symbols (id, repo, file_path, language, kind, name, symbol_path,
+                                     signature, doc_first_line, start_line, end_line, content_hash, arity, embed_key)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (id) DO UPDATE SET
+                    repo=EXCLUDED.repo, file_path=EXCLUDED.file_path, language=EXCLUDED.language,
+                    kind=EXCLUDED.kind, name=EXCLUDED.name, symbol_path=EXCLUDED.symbol_path,
+                    signature=EXCLUDED.signature, doc_first_line=EXCLUDED.doc_first_line,
+                    start_line=EXCLUDED.start_line, end_line=EXCLUDED.end_line,
+                    content_hash=EXCLUDED.content_hash, arity=EXCLUDED.arity, embed_key=EXCLUDED.embed_key
+                """, symbols.stream().map(s -> new Object[] {s.id(), s.repo(), s.filePath(), s.language(),
+                s.kind().name(), s.name(), s.symbolPath(), s.signature(), s.docFirstLine(), s.startLine(), s.endLine(),
+                s.contentHash(), arityOf(s.symbolPath()), io.github.vedmider.dylext.domain.model.EmbedText.keyOf(s)})
+                .toList());
+        jdbc.batchUpdate("""
+                INSERT INTO skeletons (symbol_id, content_hash, skeleton_text, token_count)
+                VALUES (?,?,?,?)
+                ON CONFLICT (symbol_id) DO UPDATE SET
+                    content_hash=EXCLUDED.content_hash, skeleton_text=EXCLUDED.skeleton_text,
+                    token_count=EXCLUDED.token_count
+                """, skeletons.stream().map(k -> new Object[] {k.symbolId(), k.contentHash(), k.text(), k.tokenCount()})
+                .toList());
+        jdbc.update("DELETE FROM edges WHERE src_id = ANY (?)",
+                (Object) symbols.stream().map(Symbol::id).toArray(String[]::new));
+        List<Object[]> edges = new java.util.ArrayList<>();
+        for (Symbol s : symbols) {
+            for (CodeEdge e : edgesBySource.getOrDefault(s.id(), List.of())) {
+                edges.add(new Object[] {e.repo(), e.srcId(), e.dstId(), e.dstName(), e.kind(), e.dstArity(), e.dstRecv(),
+                        e.dstParamTypes()});
+            }
+        }
+        jdbc.batchUpdate("INSERT INTO edges (repo, src_id, dst_id, dst_name, kind, dst_arity, dst_recv, "
+                + "dst_param_types) VALUES (?,?,?,?,?,?,?,?)", edges);
+    }
+
+    @Override
     public Optional<Symbol> findSymbol(String symbolId) {
         return jdbc.query("SELECT * FROM symbols WHERE id=?", SYMBOL, symbolId).stream().findFirst();
     }
