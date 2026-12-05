@@ -206,14 +206,19 @@ public class ExplainSymbolService implements ExplainSymbolUseCase {
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : (!omitted.isEmpty() || ran.status() != AnalysisStatus.COMPLETE || proj.degraded())
                             ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
+            List<Limitation> lims = withParserUnreachable(withAll(ran.limitations(), proj.limitations()), catalog, repo);
+            int omittedCount = omitted.stream().mapToInt(OmittedEntry::count).sum();
+            io.github.vedmider.dylext.domain.analysis.Sufficiency sufficiency =
+                    io.github.vedmider.dylext.domain.analysis.Sufficiency.of(1, shown.size(),
+                            shown.size() + omittedCount, omittedCount, lims, false);
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new ExplainSymbolPayload(facts.facts(verbosity == Verbosity.FULL ? targetUri : null),
                             callers.size(), tests.size(), callees.size(), otherCalls,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
-                    .limitations(withParserUnreachable(withAll(ran.limitations(), proj.limitations()), catalog, repo))
-                    .limitationDetails(detail).build();
+                    .limitations(lims)
+                    .limitationDetails(detail).sufficiency(sufficiency).build();
         }, k -> explainContent(target, candidates.subList(0, k), verbosity), overheadCeiling);
 
         int shownCount = ((ExplainSymbolPayload) fitted.payload()).evidence().size();

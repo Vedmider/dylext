@@ -16,7 +16,9 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
                                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Limitation> limitations,
                                @JsonInclude(JsonInclude.Include.NON_NULL) String snapshotId,
                                @JsonInclude(JsonInclude.Include.NON_EMPTY)
-                               java.util.Map<String, Object> limitationDetails) {
+                               java.util.Map<String, Object> limitationDetails,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) Sufficiency sufficiency,
+                               @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean dirty) {
 
     public AnalysisEnvelope {
         Objects.requireNonNull(analysisId, "analysisId");
@@ -33,7 +35,7 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
                             Object payload, int tokensUsed, int tokenBudget, List<OmittedEntry> omitted,
                             List<Limitation> limitations, String snapshotId) {
         this(analysisId, repoId, repoRevision, status, payload, tokensUsed, tokenBudget, omitted, limitations,
-                snapshotId, java.util.Map.of());
+                snapshotId, java.util.Map.of(), null, false);
     }
 
     private static List<Limitation> dedup(List<Limitation> in) {
@@ -72,6 +74,8 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         private List<Limitation> limitations;
         private String snapshotId;
         private java.util.Map<String, Object> limitationDetails;
+        private Sufficiency sufficiency;
+        private boolean dirty;
 
         public Builder analysisId(String v) { this.analysisId = v; return this; }
         public Builder repoId(String v) { this.repoId = v; return this; }
@@ -84,11 +88,13 @@ public record AnalysisEnvelope(String analysisId, String repoId, String repoRevi
         public Builder limitations(List<Limitation> v) { this.limitations = v; return this; }
         public Builder snapshotId(String v) { this.snapshotId = v; return this; }
         public Builder limitationDetails(java.util.Map<String, Object> v) { this.limitationDetails = v; return this; }
+        public Builder sufficiency(Sufficiency v) { this.sufficiency = v; return this; }
+        public Builder dirty(boolean v) { this.dirty = v; return this; }
 
         public AnalysisEnvelope build() {
             String id = analysisId != null ? analysisId : UuidV7.generate().toString();
             return new AnalysisEnvelope(id, repoId, repoRevision, status, payload,
-                    tokensUsed, tokenBudget, omitted, limitations, snapshotId, limitationDetails);
+                    tokensUsed, tokenBudget, omitted, limitations, snapshotId, limitationDetails, sufficiency, dirty);
         }
     }
 }

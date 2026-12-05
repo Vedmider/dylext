@@ -101,6 +101,6 @@ final class EnvelopeFitter {
         return AnalysisEnvelope.builder().analysisId(e.analysisId()).repoId(e.repoId())
                 .repoRevision(e.repoRevision()).status(e.status()).payload(e.payload()).tokensUsed(used)
                 .tokenBudget(e.tokenBudget()).omitted(e.omitted()).limitations(limits).snapshotId(e.snapshotId())
-                .limitationDetails(e.limitationDetails()).build();
+                .limitationDetails(e.limitationDetails()).sufficiency(e.sufficiency()).dirty(e.dirty()).build();
     }
 }

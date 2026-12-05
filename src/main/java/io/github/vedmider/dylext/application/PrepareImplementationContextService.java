@@ -224,6 +224,8 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
 
         GraphReader graph = graphFor(repo, epoch.commit());
         String snapshotId = graph == null ? null : graph.snapshotId();
+        DigestStore digestsForDirty = context.digests();
+        boolean dirty = digestsForDirty != null && digestsForDirty.worktreeFingerprint(repo).isPresent();
         List<WorkflowStep> steps = new ArrayList<>();
         java.util.Set<Limitation> projected = java.util.concurrent.ConcurrentHashMap.newKeySet();
         projected.addAll(semanticLimits);
@@ -246,15 +248,21 @@ public class PrepareImplementationContextService implements PrepareContextUseCas
             }
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : !omitted.isEmpty() || degraded.get() ? AnalysisStatus.PARTIAL : ran.status();
+            List<Limitation> lims = ExplainSymbolService.withParserUnreachable(ExplainSymbolService.withAll(
+                    ExplainSymbolService.withAll(ExplainSymbolService.withIndexPartial(ran.limitations(),
+                            building), ruleLimits), projected), catalog, repo);
+            int omittedCount = omitted.stream().mapToInt(io.github.vedmider.dylext.domain.analysis.OmittedEntry::count).sum();
+            io.github.vedmider.dylext.domain.analysis.Sufficiency sufficiency =
+                    io.github.vedmider.dylext.domain.analysis.Sufficiency.of(targets.size(), shown.size(),
+                            shown.size() + omittedCount, omittedCount, lims, targets.isEmpty());
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new PrepareContextPayload(targets, rules,
                             shown.stream().map(e -> EvidenceView.row(e, verbosity, epoch.commit())).toList()))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted)
-                    .limitations(ExplainSymbolService.withParserUnreachable(ExplainSymbolService.withAll(
-                            ExplainSymbolService.withAll(ExplainSymbolService.withIndexPartial(ran.limitations(),
-                                    building), ruleLimits), projected), catalog, repo))
-                    .limitationDetails(ImpactProjection.ambiguityDetail(List.copyOf(ambiguousCallers))).build();
+                    .limitations(lims)
+                    .limitationDetails(ImpactProjection.ambiguityDetail(List.copyOf(ambiguousCallers)))
+                    .sufficiency(sufficiency).dirty(dirty).build();
         }, n -> prepareContent(targets, evidence.subList(0, n), verbosity), overheadCeiling);
 
         int shownCount = ((PrepareContextPayload) fitted.payload()).evidence().size();

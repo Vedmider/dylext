@@ -13,6 +13,7 @@ import io.github.vedmider.dylext.domain.analysis.Evidence;
 import io.github.vedmider.dylext.domain.analysis.EvidenceCategory;
 import io.github.vedmider.dylext.domain.analysis.ImpactCertainty;
 import io.github.vedmider.dylext.domain.analysis.Limitation;
+import io.github.vedmider.dylext.domain.analysis.Sufficiency;
 import io.github.vedmider.dylext.domain.analysis.OmittedEntry;
 import io.github.vedmider.dylext.domain.analysis.SymbolUri;
 import io.github.vedmider.dylext.domain.analysis.WorkflowRequest;
@@ -207,6 +208,9 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
             boolean degraded = !omitted.isEmpty() || proj.degraded() || ran.status() != AnalysisStatus.COMPLETE;
             AnalysisStatus status = ran.status() == AnalysisStatus.FAILED ? AnalysisStatus.FAILED
                     : degraded ? AnalysisStatus.PARTIAL : AnalysisStatus.COMPLETE;
+            int omittedCount = omitted.stream().mapToInt(OmittedEntry::count).sum();
+            Sufficiency sufficiency = Sufficiency.of(1, shown.size(), shown.size() + omittedCount,
+                    omittedCount, List.copyOf(base), false);
             return AnalysisEnvelope.builder().analysisId(ran.analysisId()).repoId(repo)
                     .repoRevision(epoch.commit()).status(status).snapshotId(snapshotId)
                     .payload(new AnalyzeImpactPayload(verbosity == Verbosity.FULL ? targetUri : null,
@@ -214,7 +218,7 @@ public class AnalyzeImpactService implements AnalyzeImpactUseCase {
                             AnalyzeImpactPayload.wire(certainty), im.ambiguousOverload(), im.capabilityNote(),
                             im.callers().size(), endpoints))
                     .tokensUsed(used).tokenBudget(budget).omitted(omitted).limitations(List.copyOf(base))
-                    .limitationDetails(detail).build();
+                    .limitationDetails(detail).sufficiency(sufficiency).build();
         }, k -> k == 0 ? -1 : contentOf(candidates.subList(0, k), verbosity, targetUri), overheadCeiling);
 
         int shownCount = ((AnalyzeImpactPayload) fitted.payload()).evidence().size();
