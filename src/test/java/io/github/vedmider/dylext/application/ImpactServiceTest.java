@@ -55,6 +55,37 @@ class ImpactServiceTest {
     }
 
     @Test
+    void thePendingCheckOfAClassIsOneStoreCallWhateverItsMemberCount() {
+        String cls = Symbol.idOf("r", "C.java", "C");
+        Symbol type = new Symbol(cls, "r", "C.java", "java", SymbolKind.CLASS, "C", "C", "class C", "", 1, 400,
+                List.of(), "h");
+        List<Symbol> members = new java.util.ArrayList<>(List.of(type));
+        for (int i = 0; i < 200; i++) {
+            members.add(symbol("r", "C.java", "C#m" + i + "()", "java"));
+        }
+        when(store.findSymbol(cls)).thenReturn(Optional.of(type));
+        when(store.symbolsInFile("r", "C.java")).thenReturn(members);
+        when(store.hasPendingReopen("r")).thenReturn(true);
+
+        service().pendingReopen(cls);
+
+        org.mockito.Mockito.verify(store, org.mockito.Mockito.never()).hasPendingIncoming(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verify(store).anyPendingIncoming(org.mockito.ArgumentMatchers.argThat(ids -> ids.size() == 201));
+    }
+
+    @Test
+    void aRepoWithoutPendingReopensAsksNothingPerSymbol() {
+        String id = Symbol.idOf("r", "C.java", "C#m()");
+        when(store.findSymbol(id)).thenReturn(Optional.of(symbol("r", "C.java", "C#m()", "java")));
+        when(store.hasPendingReopen("r")).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThat(service().pendingReopen(id)).isFalse();
+
+        org.mockito.Mockito.verify(store, org.mockito.Mockito.never()).anyPendingIncoming(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(store, org.mockito.Mockito.never()).hasPendingIncoming(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
     void impactBelowT2ReturnsACapabilityNoteInsteadOfAMisleadingEmptyResult() {
         String id = Symbol.idOf("r", "f.rb", "C#m");
         when(store.findSymbol(id)).thenReturn(Optional.of(symbol("r", "f.rb", "C#m", "ruby")));

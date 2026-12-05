@@ -456,15 +456,20 @@ public class PgDigestStore implements DigestStore {
     // a caller's binding is not pinned by a receiver type and could move on the reopen
     @Override
     public boolean hasPendingIncoming(String symbolId) {
+        return anyPendingIncoming(List.of(symbolId));
+    }
+
+    @Override
+    public boolean anyPendingIncoming(java.util.Collection<String> symbolIds) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM symbols s JOIN edge_reopen_pending p ON p.repo = s.repo AND p.dst_name = s.name
-                  WHERE s.id = ? AND (
+                  WHERE s.id = ANY (?) AND (
                     NOT EXISTS (SELECT 1 FROM edge_reopen_pending_files f WHERE f.repo = p.repo AND f.dst_name = p.dst_name)
                     OR EXISTS (SELECT 1 FROM edge_reopen_pending_files f WHERE f.repo = p.repo AND f.dst_name = p.dst_name
                                AND f.file_path = s.file_path)
                     OR EXISTS (SELECT 1 FROM edges e WHERE e.repo = s.repo AND e.dst_id = s.id AND e.dst_name = s.name
                                AND (e.ambiguous OR e.dst_recv IS NULL OR e.dst_recv = 'this'))))
-                """, Boolean.class, symbolId));
+                """, Boolean.class, (Object) symbolIds.toArray(String[]::new)));
     }
 
     @Override

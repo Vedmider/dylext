@@ -144,6 +144,11 @@ public interface DigestStore {
         return false;
     }
 
+    /** {@link #hasPendingIncoming} for any of {@code symbolIds}, in one call. */
+    default boolean anyPendingIncoming(java.util.Collection<String> symbolIds) {
+        return symbolIds.stream().anyMatch(this::hasPendingIncoming);
+    }
+
     default boolean hasPendingIncoming(String symbolId) {
         return false;
     }

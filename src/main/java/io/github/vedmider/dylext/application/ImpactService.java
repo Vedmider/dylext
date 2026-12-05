@@ -113,11 +113,18 @@ public class ImpactService implements ImpactUseCase {
     @Override
     public boolean pendingReopen(String symbolId) {
         Symbol sym = store.findSymbol(symbolId).orElse(null);
-        if (store.hasPendingIncoming(symbolId)) {
-            return true;
+        if (sym == null) {
+            return store.hasPendingIncoming(symbolId);
         }
-        return sym != null && isAggregate(sym.kind()) && store.symbolsInFile(sym.repo(), sym.filePath()).stream()
-                .anyMatch(m -> m.id().startsWith(symbolId + "#") && store.hasPendingIncoming(m.id()));
+        if (!store.hasPendingReopen(sym.repo())) {
+            return false;   // the common case: one cheap query instead of one per member
+        }
+        List<String> ids = new java.util.ArrayList<>(List.of(symbolId));
+        if (isAggregate(sym.kind())) {
+            store.symbolsInFile(sym.repo(), sym.filePath()).stream().map(Symbol::id)
+                    .filter(m -> m.startsWith(symbolId + "#")).forEach(ids::add);
+        }
+        return store.anyPendingIncoming(ids);
     }
 
     @Override
