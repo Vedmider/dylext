@@ -7,7 +7,9 @@ Each task asks "what references this class?" in a real repo. Arms are scripted a
   dylext          analyze_impact(repo, symbol=<class name>, limit=20)  (one call; name resolved server-side)
 Measured: discovery tokens served to the agent (ceil(chars/4), the Tokenizer baseline) and discovery calls.
 NOT measured: LLM reasoning/completion tokens, or how a real agent deviates from the script.
-Run: python3 e2e/bench.py [--port 18070] [--truth class|interface] [--out e2e/bench-results-<truth>.json]
+Run: python3 e2e/bench.py [--port 18070] [--truth class|interface] [--pinned] [--out e2e/bench-results-<truth>.json]
+--pinned (UC-G19.13): every repo is read from a detached worktree at the commit in e2e/bench-pins.json (created from
+the current HEADs on first use) and indexed as <repo>-pin, so the truth does not drift with new commits.
 """
 import argparse
 import json
@@ -52,16 +54,51 @@ def tokens(text):
     return int(math.ceil(len(text) / 4.0))
 
 
-def mcp(port, name, args):
+def mcp(port, name, args, timeout=120):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                        "params": {"name": name, "arguments": args}}).encode()
     req = urllib.request.Request("http://localhost:%d/mcp" % port, data=body,
                                  headers={"Content-Type": "application/json"})
-    r = json.loads(urllib.request.urlopen(req, timeout=120).read().decode())
+    r = json.loads(urllib.request.urlopen(req, timeout=timeout).read().decode())
     if "error" in r:
         raise RuntimeError("%s -> %s" % (name, r["error"]))
     payload = r["result"]["content"][0]["json"]
     return payload, json.dumps(payload, separators=(",", ":"))
+
+
+PIN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bench-pins.json")
+PIN_DIR = "/tmp/dylext-bench-pin"
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", root] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          universal_newlines=True, check=True).stdout.strip()
+
+
+def pin_tasks(port, tasks):
+    """Rewrites (repo, root, cls) to frozen worktrees at the pinned commits and indexes each once."""
+    pins = json.load(open(PIN_FILE)) if os.path.exists(PIN_FILE) else {}
+    changed = False
+    out, done = [], {}
+    for repo, root, cls in tasks:
+        if repo not in done:
+            if repo not in pins:
+                pins[repo] = git(root, "rev-parse", "HEAD")
+                changed = True
+            wt = os.path.join(PIN_DIR, repo)
+            if not os.path.isdir(wt) or git(wt, "rev-parse", "HEAD") != pins[repo]:
+                subprocess.run(["git", "-C", root, "worktree", "remove", "--force", wt], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+                os.makedirs(PIN_DIR, exist_ok=True)
+                git(root, "worktree", "add", "--detach", wt, pins[repo])
+            # a first index can outlast the gateway's upstream timeout: set it up on Dylext directly
+            mcp(int(os.environ.get("DYLEXT_PORT", "18090")), "index", {"repo": repo + "-pin", "root": wt}, timeout=1800)
+            done[repo] = wt
+        out.append((repo + "-pin", done[repo], cls))
+    if changed:
+        with open(PIN_FILE, "w") as f:
+            json.dump(pins, f, indent=1, sort_keys=True)
+    return out
 
 
 def java_files(root):
@@ -179,12 +216,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=18070)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--pinned", action="store_true", help="read every repo at the commit in e2e/bench-pins.json")
     ap.add_argument("--truth", choices=("class", "interface"), default="class",
                     help="class: files naming the class; interface: also files naming an implemented port (upper bound)")
     a = ap.parse_args()
     TRUTH["mode"] = a.truth
     rows = []
-    for repo, root, cls in TASKS:
+    for repo, root, cls in (pin_tasks(a.port, TASKS) if a.pinned else TASKS):
         own = {"%s.java" % n for n in [cls] + interfaces_of(root, cls)}   # always exclude port files
         truth = {f for f in {h.split(":", 1)[0] for h in grep_hits(root, cls)}
                  if os.path.basename(f) not in own}
