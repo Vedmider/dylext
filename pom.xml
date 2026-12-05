@@ -13,7 +13,7 @@
 
     <groupId>io.github.vedmider</groupId>
     <artifactId>dylext</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>dylext</name>
     <description>AI code-context MCP server: digest-first compression, static + dynamic context, token-savings ledger</description>
 

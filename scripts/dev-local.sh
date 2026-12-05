@@ -16,7 +16,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MIRROR="${MIRROR:-docker.io}"
 export REGISTRY="${REGISTRY:-$MIRROR/library}"
 export PGVECTOR_IMAGE="${PGVECTOR_IMAGE:-$MIRROR/pgvector/pgvector:pg16}"
-export APP_IMAGE="${APP_IMAGE:-dylext:1.0.0}"
+export APP_IMAGE="${APP_IMAGE:-dylext:1.0.1}"
 export APP_PORT="${APP_PORT:-8080}"
 BASE="http://localhost:${APP_PORT}"
 
@@ -54,7 +54,7 @@ test_harness() {
 }
 
 mcp_stdio() {
-  local jar="$REPO/target/dylext-1.0.0.jar"
+  local jar="$REPO/target/dylext-1.0.1.jar"
   [ -f "$jar" ] || ( cd "$REPO" && source env.sh && mvn -B -q -DskipTests package )
   echo "== dylext stdio MCP server (Ctrl-D to quit) =="
   java -Ddylext.mcp.stdio=true \

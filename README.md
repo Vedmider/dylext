@@ -9,7 +9,7 @@ An AI code-context **MCP server**. It keeps a codebase's **static context** (com
 skeletons: names + signatures + call targets) and **dynamic context** (git history + uncommitted
 working-tree changes) in Postgres, and serves them to an AI agent **digest-first**: cheap skeletons
 on search/outline, raw source spans only on demand via `expand`. The goal is to cut the tokens an
-agent spends rediscovering a codebase. A token-savings ledger and an A/B harness measure it.
+agent spends rediscovering a codebase. A token ledger and a benchmark measure it (see "What it saves").
 
 ## What it's for / what questions it answers
 
@@ -152,18 +152,17 @@ disabled by Kiro enterprise policy; `dx` uses the HTTP `/mcp` endpoint instead.
 - **Composed:** run Sestacon (:18080) and the gateway (:18070); point MCP clients at the gateway. Dylext uses
   Sestacon only as its embedder (`dylext.embedder.url`); prose and knowledge come through the gateway.
 
-## Token savings
+## What it saves (measured, 1.0.1)
 
-See `docs/EVIDENCE.md`. Measured +97% on scattered-symbol tasks against this repo's own source
-(WITH-MCP digests+span vs reading whole candidate files). Reproduce with `scripts/ab-harness.py`
-(real tiktoken) or `HarnessServiceIT` (headless, CI).
+On 20 real "what references X?" tasks (`e2e/bench.py --pinned`): one `analyze_impact` call replaces the grep/read
+round trips (**-79% calls**), returns a complete answer in 95% of tasks (mean recall 0.97), and uses about **half
+the tokens of reading whole files** - but **~40% more** than a grep agent that reads only small windows (and
+often misses callers). Details and caveats: `docs/EVIDENCE.md`.
 
+## Performance (measured, one shared 6-core host)
 
-## Performance (measured)
-
-Indexed a large external Java repo (1259 files → **18k symbols in 58 s**, ~309 symbols/s), then
-tool-call latency over stdio on the warm index: `expand` p50 **3.5 ms**, `get_digest` **4.3 ms**,
-`search_symbols` **24 ms** (p95 29 ms). Single-digit-ms reads are the static-index payoff.
+analyze_impact p50 ~100 ms (p95 113-174 ms), explain_symbol p50 76 ms, prepare p50 ~210 ms; `impact_of` 155
+requests/s at 50 callers; first index ~190 files/s (20,000 files in 54 s); `working_changes` on 20,000 files 0.4 s.
 
 ## How the apps fit together
 
@@ -194,9 +193,9 @@ Source-available under the [Business Source License 1.1](LICENSE) — © 2026 An
 You may read, build from source, modify, and make **non-production** use freely. Production use
 requires a commercial license until the Change Date, when each version converts to Apache-2.0.
 
-- Licensed Work: Dylext v1.0.0
+- Licensed Work: Dylext v1.0.1
 - Additional Use Grant: None
-- Change Date: 2029-12-04 (v1.0.0; each release sets its own, ~3 years out)
+- Change Date: 2029-12-05 (v1.0.1; each release sets its own, ~3 years out)
 - Change License: Apache License, Version 2.0
 
 See [`LICENSE`](LICENSE) for the full text.

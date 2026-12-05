@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
     ap.add_argument("--root", required=True)
-    ap.add_argument("--jar", default="target/dylext-1.0.0.jar")
+    ap.add_argument("--jar", default="target/dylext-1.0.1.jar")
     args = ap.parse_args()
 
     mcp = Mcp(args.jar, {})

@@ -15,7 +15,7 @@ TS_PARSER_URL="${TS_PARSER_URL:-http://localhost:${TS_PARSER_PORT:-9093}}"
 STATE=/tmp/tester-dylext
 PIDF="$STATE/app.pid"
 LOG="$STATE/app.log"
-JAR="$REPO/target/dylext-1.0.0.jar"
+JAR="$REPO/target/dylext-1.0.1.jar"
 mkdir -p "$STATE"
 
 running() { [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; }

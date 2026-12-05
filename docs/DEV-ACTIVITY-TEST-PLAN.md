@@ -121,7 +121,7 @@ uncommitted edits without an explicit `index`; document ingestion (Sestacon's jo
 
 ## Running
 ```bash
-mvn -B -DskipTests package            # builds target/dylext-1.0.0.jar
+mvn -B -DskipTests package            # builds target/dylext-1.0.1.jar
 bash e2e/run.sh                       # throwaway Postgres + all cases + teardown
 bash e2e/run.sh --only O,B            # a subset (group letters or case ids)
 bash scripts/dev-local.sh e2e         # same suite with --strict: exits 1 on any GAP/ERROR (CI gate)

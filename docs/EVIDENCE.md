@@ -1,44 +1,58 @@
-# Token-savings evidence — Dylext
+# Evidence: tokens, calls, completeness and speed (Dylext 1.0.1)
 
-The product metric is **net tokens saved per task**. We prove it with an A/B harness that runs a
-fixed set of real tasks two ways over the same indexed repo:
+What Dylext saves depends on what you compare it with. Measured numbers only; the machine is one shared 6-core
+Linux host, so latency figures are indicative.
 
-- **WITH-MCP** — `search_symbols` → the digests the agent sees, drilling into a raw span with
-  `expand` only when the task needs the body.
-- **WITHOUT** — read, whole, every file that holds a candidate symbol (the naive baseline).
+## Workflow benchmark (`e2e/bench.py --pinned`, 20 real tasks)
 
-Both sides are tokenized with the *same* tokenizer so the comparison is apples-to-apples.
+Task: "what references class X?" in three real repos (dylext, sestacon, sec-certm), each read from a frozen
+checkout (`e2e/bench-pins.json`) so the result moves only when Dylext changes. Three scripted agents answer it:
 
-## Measured (fixture = Dylext's own `src/main/java`)
+| Agent | What it does |
+|---|---|
+| dylext | one `analyze_impact {repo, symbol}` call |
+| grep + window | `grep -rnw` then reads a 30-line window per matching file (at most 8 files) |
+| grep + whole file | `grep -rnw` then reads each matching file whole (at most 8 files) |
 
-| task | hits | files | WITH-MCP | WITHOUT | saved |
-|---|---:|---:|---:|---:|---:|
-| find retrieval service | 4 | 4 | 86 | 3878 | +98% |
-| locate token ledger | 2 | 2 | 51 | 414 | +88% |
-| git working changes | 4 | 4 | 58 | 2041 | +97% |
-| **total** |  |  | **195** | **6333** | **+97%** |
+| Result vs grep + window | Result vs grep + whole file | Answer quality (dylext) |
+|---|---|---|
+| calls -79% | tokens -50% | 95% of tasks with enough evidence (recall >= 0.8) |
+| tokens +40% (more) | calls -79% | mean recall 0.97 |
 
-Numbers above use the in-JVM `EstimatingTokenizer`. The savings are large because the realistic
-agent workflow is *finding scattered code*: the baseline reads several whole files to locate a few
-symbols, while digests return just the signatures and `expand` returns just one span.
+Reading: Dylext replaces many grep/read round trips with one call and returns a ranked, complete list of callers
+and tests. It costs **more** tokens than an agent that greps and reads only small windows (that agent often stops
+with an incomplete answer), and about **half** the tokens of an agent that reads whole files. Only discovery
+tokens and calls are measured; the model's own reasoning tokens are not.
 
-## Reproduce
+## Single lookups (A/B harness, Dylext's own source)
 
-- Headless (CI): `mvn -B verify` runs `HarnessServiceIT`, which asserts the comparison is populated
-  and that WITH-MCP costs strictly fewer tokens than reading whole files in aggregate.
-- External, real tokenizer (tiktoken `cl100k_base`):
-  ```bash
-  mvn -q -DskipTests package
-  ~/.kiro/crew-venv/bin/python3.12 scripts/ab-harness.py --repo self --root src/main/java
-  ```
+`search_symbols` -> digest -> one `expand`, versus reading every candidate file whole, on three "find the
+code" tasks: 195 vs 6,333 tokens. This compares against the worst case (whole files for a name lookup); treat it
+as an upper bound, not as typical savings. Reproduce: `scripts/ab-harness.py --repo self --root src/main/java`.
 
-## Honest caveats
+## Speed (warm, through the gateway unless noted)
 
-- Savings are largest on scattered-symbol tasks (the common agent case). A task that truly needs a
-  whole large file read end-to-end will save little — `expand` returns one symbol span, not a file.
-- The summary **build** cost (when a real summarizer is enabled) is recorded to the ledger as a
-  cost (`summarize:build`), so net savings stay honest once summarization is turned on.
+| Operation | p50 | p95 / throughput |
+|---|---|---|
+| analyze_impact | 97-110 ms | p95 113-174 ms |
+| explain_symbol | 76 ms | p95 94-128 ms |
+| prepare_implementation_context | 202-214 ms | p95 245-273 ms |
+| impact_of (class, direct) | 25 ms | 155 requests/s at 50 callers |
+| first index (1,500 files, e2e O18) | - | 192 files/s; 20,000 files in 54 s |
+| working_changes, 20,000-file repo | 0.4 s | clean tree |
+| snapshot ready after a commit touching a hot name | 1.9-2.9 s | - |
 
+## Correctness (`e2e/golden.py`)
+
+Fixture repos in Java, Python, Go and TypeScript: symbols, callers (precision and recall) and covering tests
+(precision and recall) all 1.00.
+
+## Caveats
+
+- Savings are largest when the code to find is scattered over several files. A task that needs one large file
+  read end to end saves little.
+- The benchmark agents are scripted, not real LLM sessions.
+- An optional summarizer records its build cost to the ledger (`summarize:build`), so net savings stay honest.
 
 ## Parser quality — polyglot fidelity (Tiers 1–2)
 

@@ -14,7 +14,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-JAR = os.environ.get("DYLEXT_JAR", os.path.join(ROOT, "target", "dylext-1.0.0.jar"))
+JAR = os.environ.get("DYLEXT_JAR", os.path.join(ROOT, "target", "dylext-1.0.1.jar"))
 
 
 class Server(object):

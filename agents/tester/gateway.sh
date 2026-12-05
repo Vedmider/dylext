@@ -3,7 +3,7 @@
 # The gateway is the SINGLE INGRESS (:18070) in front of Dylext (/mcp) and Sestacon (/api).
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GW="${GATEWAY_REPO:-$(cd "$HERE/../../.." && pwd)/dylext-gateway}"   # default: dylext-gateway next to dylext
-JAR="$GW/target/dylext-gateway-1.0.0.jar"
+JAR="$GW/target/dylext-gateway-1.0.1.jar"
 LOG=/tmp/dylext-gateway.log
 PORT=18070
 ENV="$HERE/../../env.sh"

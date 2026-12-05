@@ -26,7 +26,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="repla
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-JAR = os.environ.get("DYLEXT_JAR", os.path.join(ROOT, "target", "dylext-1.0.0.jar"))
+JAR = os.environ.get("DYLEXT_JAR", os.path.join(ROOT, "target", "dylext-1.0.1.jar"))
 DB_URL = os.environ.get("DB_URL", "jdbc:postgresql://localhost:55433/dylext")
 WORK = os.environ.get("DEVACT_WORK", "/tmp/devact")
 RUN = str(int(time.time()) % 100000)

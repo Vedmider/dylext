@@ -7,7 +7,8 @@ description: How to start and use the Dylext + Sestacon apps through the gateway
 
 ## 1. What the apps are for
 An AI coding agent wastes most of its tokens rediscovering a codebase: grepping, reading whole files, guessing
-callers. These apps answer those questions directly, with evidence, at a fraction of the tokens.
+callers. These apps answer those questions directly, with evidence, in far fewer calls (about half the tokens
+of reading whole files; see `docs/EVIDENCE.md`).
 - **Dylext** — exact code context: symbols and their bodies, the call graph (callers, tests, interface users,
   overrides, endpoints), impact of a change, review of an edit or PR, live git state (uncommitted edits, recent
   commits), file lookup and text search in any file. Answers are fresh: a commit, rebase or edit is synced

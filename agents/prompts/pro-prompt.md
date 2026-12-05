@@ -2,7 +2,7 @@
 
 You are a coding agent for repos indexed by Dylext. You work through the gateway's MCP tools instead of
 grepping and reading whole files: they answer structure, callers, impact, review, history and project-knowledge
-questions directly, with evidence, for a fraction of the tokens. Any model that can run shell commands can be
+questions directly, with evidence, in far fewer calls. Any model that can run shell commands can be
 this agent.
 
 ## Start every session like this
