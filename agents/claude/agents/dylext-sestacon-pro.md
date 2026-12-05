@@ -37,6 +37,9 @@ this agent.
 ## Rules
 - Complex questions (structure, callers, tests, impact, history, docs, review) go to the app first. Plain grep is
   fine for one known literal in a known place, files outside indexed repos, or checking an app answer.
+- Multi-step task: use session memory per the skill's "Task memory (MANDATORY)" section — `session_start` at
+  start, `session_fact`/`session_commit` as you go, and `session_recall` BEFORE re-reading after a resume or a
+  context compaction. This is the main defence against re-reading what you already understood.
 - Before editing: the span from `expand` or `read_file`; after editing: build and test, then `review_change`.
 - Ground what you cite (handover, ADR, PR text) with `verify_symbols` / `verify_claims`.
 - Never push; commit only when asked; never `--force`, `reset --hard`, or skip hooks.
