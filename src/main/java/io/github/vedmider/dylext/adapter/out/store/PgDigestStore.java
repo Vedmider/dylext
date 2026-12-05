@@ -71,6 +71,7 @@ public class PgDigestStore implements DigestStore {
             jdbc.update("DELETE FROM edges WHERE repo=?", repo);
             jdbc.update("DELETE FROM symbols WHERE repo=?", repo);   // cascades skeletons + summaries
             jdbc.update("DELETE FROM repo_skipped_files WHERE repo=?", repo);
+            jdbc.update("DELETE FROM edge_reopen_pending_files WHERE repo=?", repo);
             jdbc.update("UPDATE repo_state SET git_cursor=NULL, graph_version = graph_version + 1 WHERE repo=?", repo);
         });
     }
@@ -371,6 +372,17 @@ public class PgDigestStore implements DigestStore {
         reopenEdgesTo(repo, names, hotNameThreshold, maxSyncReopen);
     }
 
+    @Override
+    public void reopenEdgesTo(String repo, java.util.Map<String, java.util.Set<String>> filesByName) {
+        reopenEdgesTo(repo, filesByName.keySet(), hotNameThreshold, maxSyncReopen);
+        List<Object[]> rows = new java.util.ArrayList<>();
+        jdbc.queryForList("SELECT dst_name FROM edge_reopen_pending WHERE repo = ? AND dst_name = ANY (?)", String.class,
+                repo, filesByName.keySet().toArray(String[]::new))
+                .forEach(n -> filesByName.get(n).forEach(f -> rows.add(new Object[] {repo, n, f})));
+        jdbc.batchUpdate("INSERT INTO edge_reopen_pending_files (repo, dst_name, file_path) VALUES (?,?,?) "
+                + "ON CONFLICT DO NOTHING", rows);
+    }
+
     /**
      * Reopens names smallest-first; a hot name, or one that would push the synchronous total past {@code maxSync},
      * is deferred: its edges keep their binding and the NAME is queued in {@code edge_reopen_pending} (O(1), specs/S2.10).
@@ -426,6 +438,7 @@ public class PgDigestStore implements DigestStore {
             ps.setArray(2, ps.getConnection().createArrayOf("text", arr));
         });
         jdbc.update("DELETE FROM edge_reopen_pending WHERE repo = ? AND dst_name = ANY(?)", repo, arr);
+        jdbc.update("DELETE FROM edge_reopen_pending_files WHERE repo = ? AND dst_name = ANY(?)", repo, arr);
         jdbc.update("UPDATE edges SET dst_id = NULL, ambiguous = false, "
                 + "resolution_status = NULL, impact_certainty = NULL WHERE repo = ? AND dst_name = ANY(?)", ps -> {
             ps.setString(1, repo);
@@ -439,11 +452,19 @@ public class PgDigestStore implements DigestStore {
                 "SELECT EXISTS(SELECT 1 FROM edge_reopen_pending WHERE repo = ?)", Boolean.class, repo));
     }
 
+    // UC-G31.8: a pending name affects a same-named symbol only if its file changed (or no cause was recorded), or if
+    // a caller's binding is not pinned by a receiver type and could move on the reopen
     @Override
     public boolean hasPendingIncoming(String symbolId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM symbols s JOIN edge_reopen_pending p ON p.repo = s.repo AND p.dst_name = s.name "
-                        + "WHERE s.id = ?)", Boolean.class, symbolId));
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM symbols s JOIN edge_reopen_pending p ON p.repo = s.repo AND p.dst_name = s.name
+                  WHERE s.id = ? AND (
+                    NOT EXISTS (SELECT 1 FROM edge_reopen_pending_files f WHERE f.repo = p.repo AND f.dst_name = p.dst_name)
+                    OR EXISTS (SELECT 1 FROM edge_reopen_pending_files f WHERE f.repo = p.repo AND f.dst_name = p.dst_name
+                               AND f.file_path = s.file_path)
+                    OR EXISTS (SELECT 1 FROM edges e WHERE e.repo = s.repo AND e.dst_id = s.id AND e.dst_name = s.name
+                               AND (e.ambiguous OR e.dst_recv IS NULL OR e.dst_recv = 'this'))))
+                """, Boolean.class, symbolId));
     }
 
     @Override

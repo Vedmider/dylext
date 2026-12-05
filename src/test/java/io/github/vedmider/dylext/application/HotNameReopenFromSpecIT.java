@@ -11,6 +11,7 @@ import io.github.vedmider.dylext.domain.analysis.ImpactCertainty;
 import io.github.vedmider.dylext.domain.analysis.Limitation;
 import io.github.vedmider.dylext.domain.analysis.Verbosity;
 import io.github.vedmider.dylext.domain.port.in.AnalyzeImpactUseCase;
+import io.github.vedmider.dylext.domain.port.in.ImpactUseCase;
 import io.github.vedmider.dylext.domain.port.in.IndexUseCase;
 import io.github.vedmider.dylext.domain.port.in.SyncUseCase;
 import io.github.vedmider.dylext.domain.port.out.DigestStore;
@@ -43,6 +44,8 @@ class HotNameReopenFromSpecIT extends SharedPostgresTestBase {
     private AnalyzeImpactUseCase analyze;
     @Autowired
     private DeferredReopenWorker worker;
+    @Autowired
+    private ImpactUseCase impact;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -97,6 +100,30 @@ class HotNameReopenFromSpecIT extends SharedPostgresTestBase {
                 + "AND impact_certainty = 'direct'", Integer.class, repo, run)).isEqualTo(4);
         assertThat(((AnalyzeImpactPayload) analyze.analyze(run, 20, 0, Verbosity.COMPACT).payload())
                 .effectiveCertainty()).isEqualTo(ImpactCertainty.CONFIRMED);
+    }
+
+    @Test
+    void unrelatedSameNamedSymbolsInOtherTypesStayComplete(@TempDir Path dir) throws Exception {
+        String repo = "hot8";
+        Files.writeString(dir.resolve("Hot.java"), "public class Hot { public static void run() {} }\n");
+        Files.writeString(dir.resolve("Other.java"), "public class Other { public static void run() {} }\n");
+        for (int i = 0; i < 4; i++) {
+            Files.writeString(dir.resolve("C" + i + ".java"), "public class C" + i + " { void c() { Hot.run(); } }\n");
+            Files.writeString(dir.resolve("D" + i + ".java"), "public class D" + i + " { void d() { Other.run(); } }\n");
+        }
+        try (Git git = Git.init().setDirectory(dir.toFile()).call()) {
+            commit(git, "one");
+        }
+        index.index(repo, dir.toString());
+        Files.writeString(dir.resolve("Hot.java"), "public class Hot { public static void run() {} "
+                + "public static void run(int n) {} }\n");
+        index.indexFiles(repo, dir.toString(), List.of("Hot.java"));   // no snapshot publish, so nothing drains
+        assertThat(pending(repo)).as("run is hot (8 edges > 3): deferred").isEqualTo(1);
+
+        // reads would sync the dirty worktree and drain the queue first, so ask the pending check itself
+        assertThat(impact.pendingReopen(repo + ":Hot.java:Hot#run()")).as("the changed type").isTrue();
+        assertThat(impact.pendingReopen(repo + ":Other.java:Other#run()"))
+                .as("same name, untouched type, receiver-typed callers").isFalse();
     }
 
     @Test

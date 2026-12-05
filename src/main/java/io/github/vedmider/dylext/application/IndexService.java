@@ -136,7 +136,7 @@ public class IndexService implements IndexUseCase {
         // re-pointing a repo name at another folder must not leave the old folder's symbols behind
         String replaced = store.repoRoot(repo).filter(old -> !old.equals(rootStr)).orElse(null);
         boolean rebuild = store.indexGeneration(repo) < IndexGeneration.CURRENT;   // older extractor: re-extract all
-        java.util.Set<String> reopened = new java.util.HashSet<>();
+        java.util.Map<String, java.util.Set<String>> reopened = new java.util.HashMap<>();
         if (replaced != null) {
             store.clearRepo(repo);
         }
@@ -205,7 +205,7 @@ public class IndexService implements IndexUseCase {
     @Override
     public int indexFiles(String repo, String root, Collection<String> relativePaths) {
         store.saveRepoRoot(repo, root);
-        Set<String> reopened = new HashSet<>();
+        java.util.Map<String, java.util.Set<String>> reopened = new java.util.HashMap<>();
         int symbols = 0;
         List<DigestStore.SkippedFile> skipped = new java.util.ArrayList<>();
         for (String rel : relativePaths) {
@@ -239,7 +239,7 @@ public class IndexService implements IndexUseCase {
     }
 
     private FileOutcome indexFileAbsolute(String repo, Path file, String rel, SkeletonExtractor extractor,
-                                          boolean rebuild, java.util.Set<String> reopened) {
+                                          boolean rebuild, java.util.Map<String, java.util.Set<String>> reopened) {
         String source;
         try {
             source = readSource(file);
@@ -266,7 +266,7 @@ public class IndexService implements IndexUseCase {
             if (reopened == null) {
                 store.reopenEdgesTo(repo, names);
             } else {
-                reopened.addAll(names);   // batched: one reopen before the walk's resolve
+                names.forEach(n -> reopened.computeIfAbsent(n, k -> new java.util.HashSet<>()).add(rel));   // batched
             }
             pruneRemovedSymbols(before, toStore);
             for (Symbol s : toStore) {

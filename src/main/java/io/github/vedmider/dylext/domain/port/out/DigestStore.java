@@ -127,6 +127,11 @@ public interface DigestStore {
     default void reopenEdgesTo(String repo, java.util.Collection<String> names) {
     }
 
+    /** As {@link #reopenEdgesTo(String, java.util.Collection)}, remembering which files changed each name (UC-G31.8). */
+    default void reopenEdgesTo(String repo, java.util.Map<String, java.util.Set<String>> filesByName) {
+        reopenEdgesTo(repo, filesByName.keySet());
+    }
+
     Optional<String> repoCursor(String repo);
 
     /** Bumped whenever the repo's live call graph changes (F-040); a snapshot answers only at the version it captured. */
